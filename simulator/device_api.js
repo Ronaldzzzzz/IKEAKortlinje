@@ -11,7 +11,7 @@
 
   const THEMES = ['小精靈', '恐龍', '瑪利歐', '太空侵略者', '寶可夢', '街機接關', '藍屏', '俄羅斯方塊', '貪食蛇', '笨鳥先飛', '節奏音軌', '公路賽車', '乒乓球'];
   const PAIR_SECONDS = 30, PAIR_MAX_TRIES = 5, MAX_DEVICES = 8;
-  const PAIR_COOLDOWN = 30;                                // 兩次產生驗證碼至少間隔 (秒)
+  const PAIR_COOLDOWN = 3;                                 // 兩次產生驗證碼至少間隔 (秒)：只擋連點；猜碼由每組 5 次 + 每小時 20 次上限擋
   const PAIR_FAIL_WINDOW = 3600, PAIR_FAIL_LIMIT = 20, PAIR_LOCKOUT = 600;   // 1 小時內錯 20 次 → 鎖 10 分鐘
   const LAST_USED_SAVE_EVERY = 86400;                      // lastUsed 只放 RAM，一天最多存一次 (避免 NVS 磨損)
   const DEVICES_KEY = 'kortlinje_devices_v1';
@@ -137,7 +137,7 @@
       host.log('網頁要求配對');
       return ok({ seconds: PAIR_SECONDS });
     });
-    // 取消驗證碼：時鐘任一實體鍵、或網頁離開畫面時。保留 started，30 秒冷卻照算
+    // 取消驗證碼：時鐘任一實體鍵、或網頁離開畫面時。保留 started，冷卻照算
     function cancelPair(reason) {
       host.hidePairCode();
       const now = host.now();

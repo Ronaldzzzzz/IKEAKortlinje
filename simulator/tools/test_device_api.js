@@ -92,7 +92,7 @@ test('pairFlow', () => {
   for (let i = 0; i < 4; i++) assert.equal(call(api, 'POST', '/api/pair/confirm', { code: wrong, name: 'x' }).json.error, 'code');
   assert.equal(call(api, 'POST', '/api/pair/confirm', { code: wrong, name: 'x' }).json.error, 'locked');
   assert.equal(call(api, 'POST', '/api/pair/confirm', { code: h.shownCode, name: 'x' }).json.error, 'locked');
-  h.t += 30;   // 產生驗證碼有 30 秒冷卻
+  h.t += 3;    // 產生驗證碼有 3 秒冷卻
   call(api, 'POST', '/api/pair/start');
   assert.equal(h.shownSec, 30, 'clock shows the code for 30 s');
   h.t += 31;   // 驗證碼 30 秒有效
@@ -267,8 +267,11 @@ test('pairStartCooldown', () => {
   assert.equal(r.status, 429);
   assert.equal(r.json.error, 'wait');
   assert.equal(h.shownCode, first, 'code on screen unchanged');
-  h.t += 30;
+  h.t += 3;    // 「重新產生」只擋連點：3 秒後就能換新的一組
   assert.equal(call(api, 'POST', '/api/pair/start').status, 200);
+  assert.notEqual(h.shownCode, first, 'a new code is on screen');
+  assert.notEqual(call(api, 'POST', '/api/pair/confirm', { code: first, name: 'x' }).status, 200, 'old code no longer works');
+  assert.equal(call(api, 'POST', '/api/pair/confirm', { code: h.shownCode, name: 'x' }).status, 200);
 });
 
 test('pairGlobalLockout', () => {
@@ -294,10 +297,10 @@ test('pairCancelByClockKey', () => {
   api.cancelPair('按鍵');
   assert.equal(h.hidden, hidden + 1, 'code hidden from the screen');
   assert.equal(call(api, 'POST', '/api/pair/confirm', { code, name: 'x' }).json.error, 'expired');
-  assert.equal(call(api, 'POST', '/api/pair/start').json.error, 'wait', 'cancel keeps the 30 s cooldown');
-  h.t += 12;
-  assert.equal(call(api, 'POST', '/api/pair/start').json.retryAfter, 18, 'tells the page when to retry');
-  h.t += 18;
+  assert.equal(call(api, 'POST', '/api/pair/start').json.error, 'wait', 'cancel keeps the cooldown');
+  h.t += 1;
+  assert.equal(call(api, 'POST', '/api/pair/start').json.retryAfter, 2, 'tells the page when to retry');
+  h.t += 2;
   assert.equal(call(api, 'POST', '/api/pair/start').status, 200);
 });
 

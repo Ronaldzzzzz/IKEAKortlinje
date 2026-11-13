@@ -320,6 +320,7 @@ function renderNav() {
 $('nav').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-tab]');
   if (!b) return;
+  if (pairingShown() && b.dataset.tab !== tab) { cancelPairCode(); pairing = null; }   // 離開配對畫面：時鐘收起驗證碼
   tab = b.dataset.tab;
   for (const [k] of TABS) $('tab-' + k).classList.toggle('hidden', k !== tab);
   renderNav();
