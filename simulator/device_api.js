@@ -22,6 +22,40 @@
     (root.crypto || globalThis.crypto).getRandomValues(a);
     return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
   }
+  // Log 環形緩衝：以字元數近似 bytes，超過上限從最舊的丟掉；seq 從 1 遞增
+  function createLog(limit) {
+    const lines = [];
+    let seq = 0, chars = 0;
+    return {
+      add(t, text) {
+        lines.push({ seq: ++seq, t, text });
+        chars += text.length;
+        while (chars > limit && lines.length > 1) chars -= lines.shift().text.length;
+      },
+      since(n) { return { lines: lines.filter((l) => l.seq > n), next: seq }; },
+    };
+  }
+
+  const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const inRange = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+  // 設定驗證：回傳錯誤欄位名或 null
+  function validateSettings(b) {
+    if ('tz' in b && !(typeof b.tz === 'string' && b.tz.length > 0 && b.tz.length <= 64)) return 'tz';
+    if ('brightness' in b && !inRange(b.brightness, 1, 8)) return 'brightness';
+    if ('nightDim' in b) {
+      const n = b.nightDim;
+      if (!n || typeof n.enabled !== 'boolean' || !HHMM.test(n.from) || !HHMM.test(n.to) || !inRange(n.level, 1, 8)) return 'nightDim';
+    }
+    if ('clockStyle' in b && b.clockStyle !== 'original' && b.clockStyle !== 'hybrid') return 'clockStyle';
+    if ('ringMin' in b && !inRange(b.ringMin, 1, 10)) return 'ringMin';
+    if ('maxAuto' in b && !inRange(b.maxAuto, 0, 5)) return 'maxAuto';
+    if ('defaultSnooze' in b && !inRange(b.defaultSnooze, 1, 30)) return 'defaultSnooze';
+    if ('wifi' in b && !(b.wifi && typeof b.wifi.ssid === 'string' && b.wifi.ssid.length > 0 && b.wifi.ssid.length <= 32 &&
+        typeof b.wifi.pass === 'string' && b.wifi.pass.length <= 64)) return 'wifi';
+    return null;
+  }
+  const TEST_CMD = /^(theme:(\d|1[0-2])(:clip:\d{1,2})?|simple|missed|pet:(hunger|mood|poop|sick|power|snack|battle|challenge|evolve|fill|reset|skip \d{1,5}))$/;
+
   const randomCode = () => String(parseInt(randomHex(4), 16) % 1000000).padStart(6, '0');
 
   function create(host) {
@@ -110,15 +144,53 @@
     });
 
     // ---- 需配對 ----
-    route('GET', '/api/settings', () => ok(host.getSettings()));
+    const ALARM_KEYS = ['ringMin', 'maxAuto', 'defaultSnooze'];
+    route('GET', '/api/settings', () => ok(Object.assign({}, host.getSettings(), host.state().settings)));
+    route('POST', '/api/settings', (_, body) => {
+      const b = body || {};
+      const err = validateSettings(b);
+      if (err) return fail(400, err);
+      const st = host.state();
+      const rest = {};
+      for (const k of Object.keys(b)) {
+        if (ALARM_KEYS.includes(k)) st.settings[k] = b[k];
+        else rest[k] = b[k];
+      }
+      host.save();
+      if (Object.keys(rest).length) host.applySettings(rest);
+      host.log(`網頁修改設定：${Object.keys(b).join(', ')}`);
+      return ok();
+    });
+    route('GET', '/api/system', () => ok(host.system()));
+    route('GET', '/api/log', (m, b, path) => {
+      const q = /[?&]since=(\d+)/.exec(path);
+      return ok(host.logSince(q ? +q[1] : 0));
+    });
+    route('POST', '/api/test', (_, body) => {
+      const cmd = body && typeof body.cmd === 'string' ? body.cmd : '';
+      if (!TEST_CMD.test(cmd)) return fail(400, 'cmd');
+      host.log(`遠端測試：${cmd}`);
+      return host.runTest(cmd) === false ? fail(409, 'busy') : ok();
+    });
+    route('GET', '/api/devices', (m, b, path, dev) =>
+      ok(devices.map((d) => ({ id: d.id, name: d.name, pairedAt: d.pairedAt, lastUsed: d.lastUsed, self: d === dev }))));
+    route('DELETE', '/api/devices/:id', (m) => {
+      const i = devices.findIndex((d) => d.id === +m[1]);
+      if (i < 0) return fail(404, 'notfound');
+      host.log(`取消配對：${devices[i].name}`);
+      devices.splice(i, 1);
+      saveDevices();
+      return ok();
+    });
 
     function handle(method, path, body, token) {
       const p = String(path).split('?')[0];
-      if (PROTECTED.some((x) => p === x || p.startsWith(x + '/')) && !authorize(token)) return fail(401, 'pair');
+      let dev = null;
+      if (PROTECTED.some((x) => p === x || p.startsWith(x + '/')) && !(dev = authorize(token))) return fail(401, 'pair');
       for (const r of routes) {
         if (r.method !== method) continue;
         const m = r.re.exec(p);
-        if (m) return r.fn(m, body, path);
+        if (m) return r.fn(m, body, path, dev);
       }
       return fail(404, 'notfound');
     }
@@ -126,7 +198,7 @@
     return { handle };
   }
 
-  const api = { create, THEMES };
+  const api = { create, createLog, validateSettings, THEMES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DeviceApi = api;
 })(typeof window !== 'undefined' ? window : globalThis);

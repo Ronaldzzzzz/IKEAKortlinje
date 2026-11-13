@@ -134,6 +134,71 @@ test('monsterShape', () => {
   assert.equal(r.json.dex.filter((d) => d.active).length, 1);
 });
 
+test('settingsValidate', () => {
+  const { h, api } = mk();
+  const tok = pair(h, api);
+  const post = (b) => call(api, 'POST', '/api/settings', b, tok);
+  assert.equal(post({ ringMin: 0 }).json.error, 'ringMin');
+  assert.equal(post({ maxAuto: 6 }).json.error, 'maxAuto');
+  assert.equal(post({ brightness: 9 }).json.error, 'brightness');
+  assert.equal(post({ defaultSnooze: 31 }).json.error, 'defaultSnooze');
+  assert.equal(post({ clockStyle: 'fancy' }).json.error, 'clockStyle');
+  assert.equal(post({ nightDim: { enabled: true, from: '25:00', to: '07:00', level: 1 } }).json.error, 'nightDim');
+  assert.equal(post({ tz: '' }).json.error, 'tz');
+  assert.equal(post({ ringMin: 3, maxAuto: 0, defaultSnooze: 5, brightness: 8, clockStyle: 'original' }).status, 200);
+  assert.deepEqual(h.st.settings, { ringMin: 3, maxAuto: 0, defaultSnooze: 5 });
+  assert.equal(h.settings.brightness, 8);
+  assert.equal(h.settings.clockStyle, 'original');
+  const g = call(api, 'GET', '/api/settings', null, tok).json;
+  assert.equal(g.ringMin, 3);
+  assert.equal(g.brightness, 8);
+});
+
+test('logRing', () => {
+  const log = DeviceApi.createLog(16384);
+  for (let i = 0; i < 400; i++) log.add(1000 + i, 'x'.repeat(50) + i);
+  const all = log.since(0);
+  const chars = all.lines.reduce((n, l) => n + l.text.length, 0);
+  assert.ok(chars <= 16384, 'chars ' + chars);
+  for (let i = 1; i < all.lines.length; i++) assert.equal(all.lines[i].seq, all.lines[i - 1].seq + 1);
+  assert.equal(all.next, 400);
+  assert.deepEqual(log.since(398).lines.map((l) => l.seq), [399, 400]);
+  const { h, api } = mk();
+  h.logSince = (n) => log.since(n);
+  const tok = pair(h, api);
+  assert.deepEqual(call(api, 'GET', '/api/log?since=399', null, tok).json.lines.map((l) => l.seq), [400]);
+});
+
+test('testCommands', () => {
+  const { h, api } = mk();
+  h.runTest = (cmd) => { h.tests.push(cmd); return true; };
+  const tok = pair(h, api);
+  for (const cmd of ['theme:0', 'theme:12:clip:3', 'simple', 'missed', 'pet:poop', 'pet:skip 60']) {
+    assert.equal(call(api, 'POST', '/api/test', { cmd }, tok).status, 200, cmd);
+  }
+  assert.deepEqual(h.tests, ['theme:0', 'theme:12:clip:3', 'simple', 'missed', 'pet:poop', 'pet:skip 60']);
+  for (const cmd of ['theme:13', 'rm -rf', 'pet:', '']) assert.equal(call(api, 'POST', '/api/test', { cmd }, tok).status, 400, cmd);
+});
+
+test('systemInfo', () => {
+  const { h, api } = mk();
+  h.system = () => ({ version: 'v0.1' });
+  const tok = pair(h, api);
+  assert.deepEqual(call(api, 'GET', '/api/system', null, tok).json, { version: 'v0.1' });
+});
+
+test('revokeDevice', () => {
+  const { h, api } = mk();
+  const a = pair(h, api, 'A');
+  const b = pair(h, api, 'B');
+  const list = call(api, 'GET', '/api/devices', null, a).json;
+  assert.deepEqual(list.map((d) => [d.name, d.self]), [['A', true], ['B', false]]);
+  assert.ok(list.every((d) => !('token' in d)), 'tokens never leave the device');
+  assert.equal(call(api, 'DELETE', `/api/devices/${list[1].id}`, null, a).status, 200);
+  assert.equal(call(api, 'GET', '/api/settings', null, b).status, 401);
+  assert.equal(call(api, 'GET', '/api/settings', null, a).status, 200);
+});
+
 test('unknownRoute', () => {
   const { api } = mk();
   assert.equal(call(api, 'GET', '/api/nope').status, 404);

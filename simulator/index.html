@@ -4057,15 +4057,10 @@
     }
     let ALARM_STATE = loadAlarms();
 
-    // 模擬序列埠 Log (網頁設定介面的 Log 頁讀取)，總長約 16 KB
-    const SIM_LOG = [];
-    let simLogSeq = 0, simLogChars = 0;
-    const SIM_LOG_LIMIT = 16384;
+    // 模擬序列埠 Log (網頁設定介面的 Log 頁讀取)，RAM 環形緩衝約 16 KB
+    const SIM_LOG = DeviceApi.createLog(16384);
     function simLog(text) {
-      const line = { seq: ++simLogSeq, t: simNow(), text };
-      SIM_LOG.push(line);
-      simLogChars += text.length;
-      while (simLogChars > SIM_LOG_LIMIT && SIM_LOG.length > 1) simLogChars -= SIM_LOG.shift().text.length;
+      SIM_LOG.add(simNow(), text);
       console.log('[clock]', text);
     }
 
@@ -4199,6 +4194,52 @@
       };
     }
 
+    // 一般設定 (模擬器只套用時鐘樣式；時區沿用瀏覽器、亮度與 Wi-Fi 只記錄)
+    const SIM_SETTINGS_KEY = 'kortlinje_settings_v1';
+    const SIM_SETTINGS = Object.assign(
+      { tz: 'CST-8', brightness: 6, nightDim: { enabled: true, from: '23:00', to: '07:00', level: 1 }, wifi: { ssid: 'MyHome-2.4G', rssi: -58 } },
+      (() => { try { return JSON.parse(localStorage.getItem(SIM_SETTINGS_KEY) || '{}'); } catch (e) { return {}; } })());
+    function applySimSettings(b) {
+      if (b.clockStyle) setClockStyle(b.clockStyle);
+      for (const k of ['tz', 'brightness', 'nightDim']) if (k in b) SIM_SETTINGS[k] = b[k];
+      if (b.tz) simLog(`時區改為 ${b.tz}（模擬器沿用瀏覽器時區）`);
+      if (b.wifi) { SIM_SETTINGS.wifi = { ssid: b.wifi.ssid, rssi: -60 }; simLog(`Wi-Fi 改為連線到「${b.wifi.ssid}」（模擬）`); }
+      try { localStorage.setItem(SIM_SETTINGS_KEY, JSON.stringify(SIM_SETTINGS)); } catch (e) { /* 忽略 */ }
+    }
+    const simBootSec = simNow();
+    function simSystemInfo() {
+      return {
+        version: 'v0.1+sim', buildTime: '2026-11-13 10:00', ip: '192.168.1.42', host: 'ikea-pixel-clock.local', mac: '40:4C:CA:12:34:56',
+        rssi: SIM_SETTINGS.wifi.rssi, uptimeSec: simNow() - simBootSec, resetReason: 'POWERON', heapFree: 214000,
+        flashUsed: 1503232, flashTotal: 1966080, otaSlot: 'app0', ntp: { synced: true, last: simBootSec }, mode: currentMode, nvsUsed: 3100, nvsTotal: 20480,
+      };
+    }
+    // 遠端測試指令 (格式已由 device_api 驗證)
+    function runRemoteTest(cmd) {
+      let m;
+      if ((m = /^theme:(\d+)(?::clip:(\d+))?$/.exec(cmd))) {
+        const name = ALARM_THEME_NAMES[+m[1]], clip = m[2] == null ? null : +m[2];
+        snakeForcedPlan = null; racerForcedPlan = null; pongForcedPlan = null;
+        if (clip == null) playTheme(name);
+        else if (name === 'pacman') playPacmanVariant(Math.min(clip, 3) + 1);
+        else if (name === 'snake') playSnakePlan(clip);
+        else if (name === 'racer') playRacerPlan(clip);
+        else if (name === 'pong') playPongPlan(clip);
+        else playTheme(name);
+      } else if (cmd === 'simple') startSimpleAlarm();
+      else if (cmd === 'missed') {
+        let a = ALARM_STATE.alarms[0];
+        if (!a) { AlarmCore.addAlarm(ALARM_STATE, { hour: 7, minute: 0, days: 0, style: 0, enabled: false, label: '測試' }, simNow()); a = ALARM_STATE.alarms[0]; }
+        const prev = ALARM_STATE.missed.find((x) => x.id === a.id);
+        if (prev) prev.count++; else ALARM_STATE.missed.push({ id: a.id, count: 1, last: simNow() });
+        saveAlarms();
+      } else if (cmd.startsWith('pet:')) {
+        const c = cmd.slice(4);
+        if (c.startsWith('skip ')) monSkipMinutes(+c.slice(5)); else monDebug(c);
+      }
+      return true;
+    }
+
     const DEVICE = DeviceApi.create({
       now: simNow,
       state: () => ALARM_STATE,
@@ -4210,8 +4251,11 @@
         set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 忽略 */ } },
       },
       monster: monsterStatus,
-      getSettings: () => ({ clockStyle: currentClockStyle }),
-      applySettings: () => {},
+      getSettings: () => Object.assign({}, SIM_SETTINGS, { clockStyle: currentClockStyle }),
+      applySettings: applySimSettings,
+      system: simSystemInfo,
+      logSince: (n) => SIM_LOG.since(n),
+      runTest: runRemoteTest,
     });
     window.addEventListener('message', (e) => {
       const q = e.data && e.data.kortlinjeApi;
