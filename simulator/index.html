@@ -924,6 +924,12 @@
         return;
       }
 
+      // 螢幕正在顯示配對驗證碼：任一鍵取消驗證碼、回到原畫面 (吃掉這次按鍵)
+      if (pairCode && pairCode.untilMs > performance.now()) {
+        DEVICE.cancelPair('時鐘按鍵');
+        return;
+      }
+
       // 時鐘上有錯過鬧鐘提示：任一鍵先確認 (吃掉這次按鍵)
       if (currentMode === 'CLOCK' && ALARM_STATE.missed.length) {
         AlarmCore.ackAllMissed(ALARM_STATE);

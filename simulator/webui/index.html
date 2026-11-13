@@ -195,7 +195,7 @@ const STR = {
     intro: '請看時鐘螢幕上的 6 位數驗證碼，輸入後即可配對這個裝置。左側 5 顆燈號是剩餘時間（共 30 秒），全熄就要重新產生。',
     name: '裝置名稱', confirm: '配對', again: '重新產生驗證碼',
     errors: { code: '驗證碼不正確', expired: '驗證碼已過期，請重新產生', locked: '錯誤太多次，請重新產生驗證碼' },
-    startErrors: { wait: '請稍候 30 秒再產生新的驗證碼', locked: '錯誤太多次，請 10 分鐘後再試' },
+    startErrors: { wait: '請稍候，馬上會再產生一組驗證碼…', locked: '錯誤太多次，請 10 分鐘後再試' },
   },
   set: {
     panes: { general: '一般', net: '網路', sys: '系統', debug: '除錯' },
@@ -501,20 +501,40 @@ function showPairing(target, onPaired) {
       <div class="btns"><button class="btn" data-pair="again">${P.again}</button></div></div>`;
   const q = (k) => target.querySelector(`[data-pair="${k}"]`);
   const start = async () => {
+    clearTimeout(pairRetryTimer);
     const r = await api('POST', '/api/pair/start');
     const code = r.json && r.json.error;
     q('err').textContent = r.status === 200 ? '' : (P.startErrors[code] || errText(code));
+    // 冷卻中 (例如剛切回這個畫面)：時間到自動再要一次
+    if (code === 'wait' && r.json.retryAfter) pairRetryTimer = setTimeout(() => { if (pairingVisible()) start(); }, r.json.retryAfter * 1000);
     q('code').value = '';
     q('code').focus();
   };
+  pairing = { target, start };
   q('again').onclick = start;
   q('ok').onclick = async () => {
     const r = await api('POST', '/api/pair/confirm', { code: q('code').value.trim(), name: q('name').value.trim() });
-    if (r.status === 200) { store.set(TOKEN_KEY, r.json.token); onPaired(); }
+    if (r.status === 200) { store.set(TOKEN_KEY, r.json.token); pairing = null; onPaired(); }
     else q('err').textContent = P.errors[r.json && r.json.error] || errText(r.json && r.json.error);
   };
   start();
 }
+// 配對表單顯示中，手機切到別的 App / 關螢幕：通知時鐘收起驗證碼；回來時重新要一組
+let pairing = null, pairRetryTimer = null;
+const pairingVisible = () => pairing && !document.hidden && !pairing.target.classList.contains('hidden') &&
+  !pairing.target.closest('section').classList.contains('hidden');
+function cancelPairCode() {
+  clearTimeout(pairRetryTimer);
+  if (API_MODE === 'http' && navigator.sendBeacon) navigator.sendBeacon('/api/pair/cancel');   // 頁面關閉中也送得出去
+  else api('POST', '/api/pair/cancel');
+}
+const pairingShown = () => pairing && !pairing.target.classList.contains('hidden') && !pairing.target.closest('section').classList.contains('hidden');
+document.addEventListener('visibilitychange', () => {
+  if (!pairingShown()) return;
+  if (document.hidden) cancelPairCode(); else pairing.start();
+});
+window.addEventListener('pagehide', () => { if (pairingShown()) cancelPairCode(); });
+
 // 受保護分頁：先試一次，401 就顯示配對
 async function guarded(pairEl, bodyEl, load) {
   const ok = await load();

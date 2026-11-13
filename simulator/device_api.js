@@ -2,7 +2,7 @@
  * 模擬的時鐘端 HTTP API (規格書「五、網頁設定介面與鬧鐘管理」)
  *
  * 網頁介面 simulator/webui/index.html 只依賴這份路由表；日後韌體的 Web 伺服器照抄同一組路徑與 JSON。
- * DeviceApi.create(host).handle(method, path, body, token) -> { status, json }
+ * DeviceApi.create(host).handle(method, path, body, token) -> { status, json }；.cancelPair(reason) 給時鐘按鍵用
  * host 由模擬器 (或 Node 測試) 提供：now() / state() / save() / showPairCode(code, sec) / hidePairCode() /
  *   log(text) / storage {get,set} / getSettings() / applySettings(obj) / monster() / system() / logSince(seq) / runTest(cmd)
  * ===================================================================== */
@@ -131,16 +131,25 @@
     route('POST', '/api/pair/start', () => {
       const now = host.now();
       if (pairLocked(now)) return fail(429, 'locked');
-      if (pair && now < pair.started + PAIR_COOLDOWN) return fail(429, 'wait');
+      if (pair && now < pair.started + PAIR_COOLDOWN) return { status: 429, json: { error: 'wait', retryAfter: Math.ceil(pair.started + PAIR_COOLDOWN - now) } };
       pair = { code: randomCode(), started: now, expires: now + PAIR_SECONDS, tries: 0, locked: false };
       host.showPairCode(pair.code, PAIR_SECONDS);
       host.log('網頁要求配對');
       return ok({ seconds: PAIR_SECONDS });
     });
+    // 取消驗證碼：時鐘任一實體鍵、或網頁離開畫面時。保留 started，30 秒冷卻照算
+    function cancelPair(reason) {
+      host.hidePairCode();
+      const now = host.now();
+      if (!pair || pair.locked || now > pair.expires) return;
+      pair.expires = now - 1;
+      host.log(`配對驗證碼已取消（${reason}）`);
+    }
+    route('POST', '/api/pair/cancel', () => { cancelPair('網頁離開'); return ok(); });
     route('POST', '/api/pair/confirm', (_, body) => {
       if (!pair) return fail(403, 'expired');
       if (pair.locked) return fail(403, 'locked');
-      if (host.now() > pair.expires) { pair = null; return fail(403, 'expired'); }
+      if (host.now() > pair.expires) return fail(403, 'expired');   // 保留紀錄，冷卻照算
       if (!body || String(body.code) !== pair.code) {
         pairFails.push(host.now());
         if (++pair.tries >= PAIR_MAX_TRIES) { pair.locked = true; host.hidePairCode(); return fail(403, 'locked'); }
@@ -247,7 +256,7 @@
       return fail(404, 'notfound');
     }
 
-    return { handle };
+    return { handle, cancelPair };
   }
 
   const api = { create, createLog, validateSettings, THEMES };

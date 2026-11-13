@@ -287,6 +287,30 @@ test('pairGlobalLockout', () => {
   assert.equal(call(api, 'POST', '/api/pair/confirm', { code: h.shownCode, name: 'ok' }).status, 200);
 });
 
+test('pairCancelByClockKey', () => {
+  const { h, api } = mk();
+  call(api, 'POST', '/api/pair/start');
+  const code = h.shownCode, hidden = h.hidden;
+  api.cancelPair('按鍵');
+  assert.equal(h.hidden, hidden + 1, 'code hidden from the screen');
+  assert.equal(call(api, 'POST', '/api/pair/confirm', { code, name: 'x' }).json.error, 'expired');
+  assert.equal(call(api, 'POST', '/api/pair/start').json.error, 'wait', 'cancel keeps the 30 s cooldown');
+  h.t += 12;
+  assert.equal(call(api, 'POST', '/api/pair/start').json.retryAfter, 18, 'tells the page when to retry');
+  h.t += 18;
+  assert.equal(call(api, 'POST', '/api/pair/start').status, 200);
+});
+
+test('pairCancelRoute', () => {
+  const { h, api } = mk();
+  assert.equal(call(api, 'POST', '/api/pair/cancel').status, 200, 'cancel with nothing pending is harmless');
+  call(api, 'POST', '/api/pair/start');
+  const code = h.shownCode, hidden = h.hidden;
+  assert.equal(call(api, 'POST', '/api/pair/cancel').status, 200);
+  assert.equal(h.hidden, hidden + 1);
+  assert.equal(call(api, 'POST', '/api/pair/confirm', { code, name: 'x' }).json.error, 'expired');
+});
+
 test('unknownRoute', () => {
   const { api } = mk();
   assert.equal(call(api, 'GET', '/api/nope').status, 404);
