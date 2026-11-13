@@ -22,7 +22,8 @@ const SCRIPT = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</scri
 const el = () => ({ classList: { add() {}, remove() {}, toggle() {} }, style: {}, textContent: '', value: '', addEventListener() {},
                     getContext: () => new Proxy({}, { get: () => () => {} }) });
 const g = { document: { getElementById: el, addEventListener() {}, querySelectorAll: () => [] }, window: { addEventListener() {} },
-            performance: { now: () => 0 }, requestAnimationFrame: () => {}, setTimeout: () => 0, clearTimeout() {}, console };
+            performance: { now: () => 0 }, requestAnimationFrame: () => {}, setTimeout: () => 0, clearTimeout() {}, console,
+            AlarmCore: require(path.join(__dirname, '..', 'alarm_core.js')) };
 const names = Object.keys(g);
 const S = new Function(...names, `${SCRIPT}
 ;return { MON_FORMS, MON_SPECIES, MON_ICONS, TEXT_FONT_3x5, NUM_FONT_3x5, monFormKey };`)(...names.map(n => g[n]));

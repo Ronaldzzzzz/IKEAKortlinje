@@ -452,6 +452,34 @@
       </div>
     </div>
 
+    <!-- 鬧鐘排程測試面板 -->
+    <div class="card" id="alarmCard">
+      <h3>⏰ 鬧鐘排程（測試面板）</h3>
+      <div class="status-row"><span>模擬時間：</span><span class="status-val" id="alarmSimTime">-</span></div>
+      <div class="status-row"><span>鬧鐘：</span><span class="status-val" id="alarmSummary">-</span></div>
+      <div class="status-row"><span>進行中：</span><span class="status-val" id="alarmActive">-</span></div>
+      <div class="status-row"><span>錯過：</span><span class="status-val" id="alarmMissed">-</span></div>
+      <div style="font-size:0.8rem; color:#cbd5e1; margin:8px 0 4px; font-weight:600;">⏩ 時間偏移（時鐘與鬧鐘共用）</div>
+      <div class="btn-group">
+        <button class="opt-btn" onclick="simShift(60)">+1 分</button>
+        <button class="opt-btn" onclick="simShift(600)">+10 分</button>
+        <button class="opt-btn" onclick="simShift(3600)">+1 時</button>
+        <button class="opt-btn" onclick="simShift(-simOffsetSec)">歸零</button>
+      </div>
+      <div style="font-size:0.8rem; color:#cbd5e1; margin:8px 0 4px; font-weight:600;">🔔 響鈴操作（實體鍵映射待定；4 顆鍵目前一律為「解除」）</div>
+      <div class="btn-group">
+        <button class="opt-btn" onclick="userSnooze()">💤 貪睡</button>
+        <button class="opt-btn" onclick="userDismiss()">✋ 解除</button>
+      </div>
+      <div style="font-size:0.8rem; color:#cbd5e1; margin:8px 0 4px; font-weight:600;">🧪 測試用</div>
+      <div class="btn-group">
+        <button class="opt-btn" onclick="quickAlarm(AlarmCore.STYLE.RANDOM)">+1 分鐘後鬧鐘（盲盒）</button>
+        <button class="opt-btn" onclick="quickAlarm(AlarmCore.STYLE.SIMPLE)">+1 分鐘後鬧鐘（簡單）</button>
+        <button class="opt-btn" onclick="showPairCode(String(Math.floor(Math.random() * 1e6)).padStart(6, '0'))">顯示配對碼</button>
+        <button class="opt-btn" onclick="clearAlarms()">清空鬧鐘</button>
+      </div>
+    </div>
+
     <!-- 點陣輸出工具 -->
     <div class="card">
       <h3>🛠️ 點陣代碼導出工具</h3>
@@ -464,6 +492,7 @@
 
   </div>
 
+  <script src="alarm_core.js"></script>
   <script>
     /* =====================================================================
      * 1. 42x9 點陣 LED 模擬器核心繪圖引擎
@@ -858,9 +887,17 @@
     function handleButtonPress(k) {
       playTone(2000, 20); // 實體鍵點擊微嗶反饋
 
-      // 若當前在鬧鐘響起狀態 -> 任一鍵關閉鬧鐘並觸發反轉彩蛋！
-      if (currentMode === 'ALARM' && !alarmDismissed) {
-        dismissAlarm();
+      // 若當前在鬧鐘響起狀態 -> 任一鍵關閉鬧鐘並觸發反轉彩蛋！(貪睡鍵映射待硬體完成後定案)
+      if ((currentMode === 'ALARM' && !alarmDismissed) || currentMode === 'SIMPLE') {
+        userDismiss();
+        return;
+      }
+
+      // 時鐘上有錯過鬧鐘提示：任一鍵先確認 (吃掉這次按鍵)
+      if (currentMode === 'CLOCK' && ALARM_STATE.missed.length) {
+        AlarmCore.ackAllMissed(ALARM_STATE);
+        saveAlarms();
+        simLog('錯過鬧鐘提示已在時鐘上確認');
         return;
       }
 
@@ -1938,8 +1975,7 @@
     }
 
     function triggerRandomAlarm() {
-      const themes = ['pacman', 'dino', 'mario', 'invaders', 'pokemon', 'continue', 'bsod', 'tetris', 'snake', 'flappy', 'rhythm', 'racer', 'pong'];
-      const pick = themes[Math.floor(Math.random() * themes.length)];
+      const pick = ALARM_THEME_NAMES[Math.floor(Math.random() * ALARM_THEME_NAMES.length)];
       snakeForcedPlan = null;
       racerForcedPlan = null;
       pongForcedPlan = null;
@@ -2931,7 +2967,7 @@
 
       // A. 一般時鐘模式 (支援「原廠 / VIPnytt」與「折衷版」即時切換)
       if (currentMode === 'CLOCK') {
-        const d = new Date();
+        const d = new Date(simNow() * 1000);
         const h = d.getHours();
         const m = d.getMinutes();
         const s = d.getSeconds();
@@ -2977,6 +3013,12 @@
           drawSprite(TINY_SECONDS_3x5[Math.floor(s / 10)], 3, 5, 34, 4);
           drawSprite(TINY_SECONDS_3x5[s % 10], 3, 5, 38, 4);
         }
+        renderMissedIcon(performance.now());
+      }
+
+      // A-2. 簡單響法：全螢幕閃爍 + 嗶聲
+      else if (currentMode === 'SIMPLE') {
+        renderSimpleAlarm(performance.now());
       }
 
       // B. 像素怪獸養成模式
@@ -3872,6 +3914,8 @@
         }
       }
 
+      alarmTick();
+      renderPairCode(performance.now());
       renderMatrix();
       requestAnimationFrame(gameLoop);
     }
@@ -3971,7 +4015,162 @@
       document.getElementById('txtExport').value = out;
     };
 
+    /* =====================================================================
+     * 9. 鬧鐘排程 (alarm_core.js) 與時鐘端畫面：簡單響法、錯過提示、配對碼
+     * ===================================================================== */
+    // 順序與韌體 AlarmClips::THEME_xxx 相同
+    const ALARM_THEME_NAMES = ['pacman', 'dino', 'mario', 'invaders', 'pokemon', 'continue', 'bsod', 'tetris', 'snake', 'flappy', 'rhythm', 'racer', 'pong'];
+    const ALARM_SAVE_KEY = 'kortlinje_alarms_v1';
+
+    let simOffsetSec = 0;
+    const simNow = () => Math.floor(Date.now() / 1000) + simOffsetSec;
+    function simShift(sec) { simOffsetSec += sec; simLog(`時間偏移 ${sec >= 0 ? '+' : ''}${sec} 秒`); }
+
+    // 瀏覽器所在時區的本地時間 (韌體為 localtime_r + TZ)
+    const localParts = (t) => {
+      const d = new Date(t * 1000);
+      const wd = d.getDay();
+      return { wday: wd === 0 ? 7 : wd, hour: d.getHours(), minute: d.getMinutes(),
+        midnight: t - (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()) };
+    };
+
+    function loadAlarms() {
+      try {
+        const raw = localStorage.getItem(ALARM_SAVE_KEY);
+        if (raw) return Object.assign(AlarmCore.createState(), JSON.parse(raw));
+      } catch (e) { /* 無痕視窗等情況：從空白開始 */ }
+      return AlarmCore.createState();
+    }
+    function saveAlarms() {
+      try { localStorage.setItem(ALARM_SAVE_KEY, JSON.stringify(ALARM_STATE)); } catch (e) { /* 忽略 */ }
+    }
+    let ALARM_STATE = loadAlarms();
+
+    // 模擬序列埠 Log (網頁設定介面的 Log 頁讀取)，總長約 16 KB
+    const SIM_LOG = [];
+    let simLogSeq = 0, simLogChars = 0;
+    const SIM_LOG_LIMIT = 16384;
+    function simLog(text) {
+      const line = { seq: ++simLogSeq, t: simNow(), text };
+      SIM_LOG.push(line);
+      simLogChars += text.length;
+      while (simLogChars > SIM_LOG_LIMIT && SIM_LOG.length > 1) simLogChars -= SIM_LOG.shift().text.length;
+      console.log('[clock]', text);
+    }
+
+    let scheduledAlarmId = null;   // 目前由排程觸發、正在響的鬧鐘
+    let simpleStartMs = 0, simpleLastBeat = -1;
+
+    function alarmEvent(ev) {
+      const a = ALARM_STATE.alarms.find((x) => x.id === ev.id);
+      const name = a ? `${String(a.hour).padStart(2, '0')}:${String(a.minute).padStart(2, '0')}${a.label ? '（' + a.label + '）' : ''}` : `#${ev.id}`;
+      simLog(`鬧鐘 ${name}：${{ ring: '響鈴', snoozed: ev.auto ? '無人處理，自動貪睡' : '貪睡', dismissed: '解除', missed: '錯過', stop: '被下一個鬧鐘接手' }[ev.type]}`);
+      if (ev.type === 'ring') {
+        scheduledAlarmId = ev.id;
+        if (ev.style === AlarmCore.STYLE.SIMPLE) startSimpleAlarm();
+        else if (ev.style === AlarmCore.STYLE.THEME) { snakeForcedPlan = null; racerForcedPlan = null; pongForcedPlan = null; playTheme(ALARM_THEME_NAMES[ev.theme]); }
+        else triggerRandomAlarm();
+      } else if (ev.type !== 'dismissed' && scheduledAlarmId === ev.id) {
+        scheduledAlarmId = null;
+        if (currentMode === 'ALARM' || currentMode === 'SIMPLE') switchMode('CLOCK');   // 貪睡 / 接手 / 錯過：安靜回到時鐘
+      }
+    }
+    function handleAlarmEvents(evs) {
+      for (const ev of evs) alarmEvent(ev);
+      if (evs.length) saveAlarms();
+    }
+
+    let alarmTickLast = 0;
+    function alarmTick() {
+      const now = simNow();
+      if (now === alarmTickLast) return;
+      alarmTickLast = now;
+      handleAlarmEvents(AlarmCore.tick(ALARM_STATE, now, localParts));
+      updateAlarmPanel();
+    }
+
+    function userDismiss() {
+      if (ALARM_STATE.active) handleAlarmEvents(AlarmCore.dismiss(ALARM_STATE, simNow()));
+      scheduledAlarmId = null;
+      if (currentMode === 'SIMPLE') switchMode('CLOCK');
+      else if (currentMode === 'ALARM' && !alarmDismissed) dismissAlarm();
+    }
+    function userSnooze() {
+      if (ALARM_STATE.active && ALARM_STATE.active.phase === 'ring') handleAlarmEvents(AlarmCore.snooze(ALARM_STATE, simNow()));
+      else if (currentMode === 'ALARM' || currentMode === 'SIMPLE') switchMode('CLOCK');   // 手動試播的鬧鐘沒有排程，直接回時鐘
+    }
+
+    function startSimpleAlarm() {
+      initAudio();
+      currentMode = 'SIMPLE';
+      simpleStartMs = performance.now();
+      simpleLastBeat = -1;
+      document.getElementById('indAL1').classList.add('active');
+      document.getElementById('modeDesc').textContent = '🔔 簡單響法：全螢幕閃爍＋嗶聲（任一鍵解除）';
+    }
+    function renderSimpleAlarm(nowMs) {
+      const beat = Math.floor((nowMs - simpleStartMs) / 500);
+      if (beat % 2 === 0) for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) setPixel(x, y);
+      if (beat !== simpleLastBeat && beat % 2 === 0) playTone(2000, 200);
+      simpleLastBeat = beat;
+    }
+
+    // 錯過提示 (無文字)：折衷版右上角 3x3 閃爍 X；原廠版冒號中間 2 點閃爍
+    function renderMissedIcon(nowMs) {
+      if (!ALARM_STATE.missed.length || Math.floor(nowMs / 500) % 2) return;
+      if (currentClockStyle === 'hybrid') {
+        for (const [x, y] of [[39, 0], [41, 0], [40, 1], [39, 2], [41, 2]]) setPixel(x, y);
+      } else {
+        setPixel(20, 4); setPixel(21, 4);
+      }
+    }
+
+    // 配對碼：6 位數 6x9 粗體，蓋過時鐘 / 怪獸 60 秒，最後 10 秒閃爍；鬧鐘響鈴中不顯示
+    let pairCode = null;
+    function showPairCode(code, sec = 60) {
+      pairCode = { code, untilMs: performance.now() + sec * 1000 };
+      simLog(`配對碼已顯示於螢幕 (${sec} 秒)`);
+    }
+    function hidePairCode() { pairCode = null; }
+    function renderPairCode(nowMs) {
+      if (!pairCode) return;
+      const left = pairCode.untilMs - nowMs;
+      if (left <= 0) { pairCode = null; return; }
+      if (currentMode === 'ALARM' || currentMode === 'SIMPLE') return;
+      clearBuffer();
+      if (left < 10000 && Math.floor(nowMs / 500) % 2) return;
+      for (let i = 0; i < 6; i++) drawSprite(KORTLINJE_BOLD_6x9[+pairCode.code[i]], 6, 9, i * 7, 0);
+    }
+
+    function quickAlarm(style) {
+      const t = new Date((simNow() + 60) * 1000);
+      const r = AlarmCore.addAlarm(ALARM_STATE, { hour: t.getHours(), minute: t.getMinutes(), days: 0, style }, simNow());
+      saveAlarms();
+      simLog(r.id ? `新增鬧鐘 #${r.id} ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}` : `新增鬧鐘失敗：${r.error}`);
+      updateAlarmPanel();
+    }
+    function clearAlarms() {
+      ALARM_STATE = AlarmCore.createState();
+      saveAlarms();
+      simLog('已清空所有鬧鐘');
+      updateAlarmPanel();
+    }
+
+    function updateAlarmPanel() {
+      const fmt = (t) => new Date(t * 1000).toLocaleString('zh-TW', { hour12: false });
+      const hm = (a) => `${String(a.hour).padStart(2, '0')}:${String(a.minute).padStart(2, '0')}`;
+      document.getElementById('alarmSimTime').textContent = fmt(simNow()) + (simOffsetSec ? `（偏移 ${Math.round(simOffsetSec / 60)} 分）` : '');
+      document.getElementById('alarmSummary').textContent = ALARM_STATE.alarms.length
+        ? ALARM_STATE.alarms.map((a) => hm(a) + (a.enabled ? '' : '(關)')).join('、') : '（無）';
+      const act = ALARM_STATE.active;
+      document.getElementById('alarmActive').textContent = act
+        ? `#${act.id} ${act.phase === 'ring' ? '響鈴中' : '貪睡中'}，自動貪睡 ${act.auto} 輪` : '（無）';
+      document.getElementById('alarmMissed').textContent = ALARM_STATE.missed.length
+        ? ALARM_STATE.missed.map((m) => `#${m.id}×${m.count}`).join('、') : '（無）';
+    }
+
     // 啟動主迴圈
+    simLog('模擬時鐘開機');
     monLoad();
     monUpdateUI();
     switchMode('CLOCK');
