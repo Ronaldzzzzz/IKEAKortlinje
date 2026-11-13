@@ -161,6 +161,18 @@
       box-shadow: 0 0 20px rgba(0,0,0,0.8);
     }
 
+    /* 整體版面：左邊時鐘 + 測試面板，右邊固定手機框 */
+    .workspace { display: flex; gap: 24px; align-items: flex-start; justify-content: center; width: 100%; max-width: 1440px; }
+    .main-col { flex: 1 1 auto; min-width: 0; max-width: 980px; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+    .phone-col { flex: none; position: sticky; top: 16px; }
+    .phone-col .card { padding: 14px 16px; }
+    .phone-frame { display: block; width: 395px; max-width: 100%; height: min(800px, calc(100vh - 110px)); min-height: 560px;
+      border: 10px solid #111; border-radius: 36px; background: #000; }
+    @media (max-width: 1260px) {
+      .workspace { flex-direction: column; align-items: center; }
+      .phone-col { position: static; }
+    }
+
     /* 控制面板區塊 */
     .controls-grid {
       display: grid;
@@ -268,6 +280,9 @@
     <p>完全硬體擬真 · 13 大復古主題 · 像素怪獸養成 · Web Audio 方波合成 · <a href="firmware_preview.html" style="color:#38bdf8">🔌 韌體播放預覽</a></p>
   </header>
 
+  <div class="workspace">
+  <div class="main-col">
+
   <!-- 時鐘外觀模擬 -->
   <div class="clock-chassis">
     <!-- 頂部 4 顆實體按鍵 -->
@@ -337,16 +352,6 @@
       <p style="margin-top:10px; font-size:0.8rem; color:var(--text-muted);" id="modeDesc">
         🕒 目前為【折衷版】：保留原廠雙線粗胖筆畫 (6×9) 顯示 HH:MM + 2×2 恆亮粗冒號 + 右下角 3×5 小秒數。
       </p>
-    </div>
-
-    <!-- 手機設定網頁 (正式介面，之後直接嵌入韌體) -->
-    <div class="card" id="phoneCard" style="grid-row: span 2;">
-      <h3>📱 手機設定網頁</h3>
-      <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:8px;">與時鐘連動的設定網頁；韌體版會由 ESP32 直接提供同一個頁面。</p>
-      <div style="display:flex; justify-content:center;">
-        <iframe id="phoneFrame" src="webui/index.html" title="手機設定網頁"
-          style="width:375px; max-width:100%; height:720px; border:10px solid #111; border-radius:36px; background:#fff;"></iframe>
-      </div>
     </div>
 
     <!-- 13 大復古主題直選測試 -->
@@ -501,6 +506,21 @@
     </div>
 
   </div>
+  </div><!-- /main-col -->
+
+  <!-- 右側固定：手機設定網頁 -->
+  <aside class="phone-col">
+  <!-- 手機設定網頁 (正式介面，之後直接嵌入韌體) -->
+  <div class="card" id="phoneCard">
+    <h3>📱 手機設定網頁</h3>
+    <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:8px;">與時鐘連動的設定網頁；韌體版會由 ESP32 直接提供同一個頁面。</p>
+    <div style="display:flex; justify-content:center;">
+      <iframe id="phoneFrame" src="webui/index.html" title="手機設定網頁"
+        class="phone-frame"></iframe>
+    </div>
+  </div>
+  </aside>
+  </div><!-- /workspace -->
 
   <script src="alarm_core.js"></script>
   <script src="device_api.js"></script>
@@ -4135,21 +4155,44 @@
       }
     }
 
-    // 配對碼：6 位數 6x9 粗體，蓋過時鐘 / 怪獸 60 秒，最後 10 秒閃爍；鬧鐘響鈴中不顯示
+    // 配對碼：6 位數 6x9 粗體 (不閃，方便抄)，蓋過時鐘 / 怪獸 60 秒；鬧鐘響鈴中不顯示。
+    // 剩餘時間用左側 5 顆指示燈 (AM/PM/AL1/ZZ/AL2) 當倒數條：每顆代表 1/5 時間，由下往上熄滅，
+    // 正在消耗的那顆慢閃 (每 0.5 秒)，最後一顆快閃 (每 0.25 秒)。
+    const PAIR_LAMPS = ['indAM', 'indPM', 'indAL1', 'indZZ', 'indAL2'];
     let pairCode = null;
+    let pairLampsOwned = false;
     function showPairCode(code, sec = 60) {
-      pairCode = { code, untilMs: performance.now() + sec * 1000 };
+      const now = performance.now();
+      pairCode = { code, untilMs: now + sec * 1000, totalMs: sec * 1000 };
       simLog(`配對碼已顯示於螢幕 (${sec} 秒)`);
     }
-    function hidePairCode() { pairCode = null; }
+    function hidePairCode() { pairCode = null; releasePairLamps(); }
+    function pairLampStates(leftMs, totalMs, nowMs) {
+      const lit = Math.min(5, Math.max(1, Math.ceil(leftMs / (totalMs / 5))));
+      const period = lit === 1 ? 250 : 500;
+      const blinkOn = Math.floor(nowMs / period) % 2 === 0;
+      return PAIR_LAMPS.map((_, i) => i < lit - 1 || (i === lit - 1 && blinkOn));
+    }
+    // 還給原本的指示燈邏輯：AM/PM 由時鐘下一幀重算，AL1 只在響鈴時亮
+    function releasePairLamps() {
+      if (!pairLampsOwned) return;
+      pairLampsOwned = false;
+      const ringing = currentMode === 'ALARM' || currentMode === 'SIMPLE';
+      for (const id of PAIR_LAMPS) {
+        if (id === 'indAL1' && ringing) continue;
+        document.getElementById(id).classList.remove('active');
+      }
+    }
     function renderPairCode(nowMs) {
       if (!pairCode) return;
       const left = pairCode.untilMs - nowMs;
-      if (left <= 0) { pairCode = null; return; }
-      if (currentMode === 'ALARM' || currentMode === 'SIMPLE') return;
+      if (left <= 0) { pairCode = null; releasePairLamps(); return; }
+      if (currentMode === 'ALARM' || currentMode === 'SIMPLE') { releasePairLamps(); return; }
       clearBuffer();
-      if (left < 10000 && Math.floor(nowMs / 500) % 2) return;
       for (let i = 0; i < 6; i++) drawSprite(KORTLINJE_BOLD_6x9[+pairCode.code[i]], 6, 9, i * 7, 0);
+      const on = pairLampStates(left, pairCode.totalMs, nowMs);
+      PAIR_LAMPS.forEach((id, i) => document.getElementById(id).classList.toggle('active', on[i]));
+      pairLampsOwned = true;
     }
 
     function quickAlarm(style) {
