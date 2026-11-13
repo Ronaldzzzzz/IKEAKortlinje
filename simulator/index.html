@@ -4155,13 +4155,13 @@
       }
     }
 
-    // 配對碼：6 位數 6x9 粗體 (不閃，方便抄)，蓋過時鐘 / 怪獸 60 秒；鬧鐘響鈴中不顯示。
+    // 配對碼：6 位數 6x9 粗體 (不閃，方便抄)，蓋過時鐘 / 怪獸 30 秒；鬧鐘響鈴中不顯示。
     // 剩餘時間用左側 5 顆指示燈 (AM/PM/AL1/ZZ/AL2) 當倒數條：每顆代表 1/5 時間，由下往上熄滅，
     // 正在消耗的那顆慢閃 (每 0.5 秒)，最後一顆快閃 (每 0.25 秒)。
     const PAIR_LAMPS = ['indAM', 'indPM', 'indAL1', 'indZZ', 'indAL2'];
     let pairCode = null;
     let pairLampsOwned = false;
-    function showPairCode(code, sec = 60) {
+    function showPairCode(code, sec = 30) {
       const now = performance.now();
       pairCode = { code, untilMs: now + sec * 1000, totalMs: sec * 1000 };
       simLog(`配對碼已顯示於螢幕 (${sec} 秒)`);

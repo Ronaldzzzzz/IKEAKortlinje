@@ -14,7 +14,7 @@ function fakeHost() {
     now: () => h.t,
     state: () => h.st,
     save: () => { h.saves++; },
-    showPairCode: (c) => { h.shownCode = c; },
+    showPairCode: (c, sec) => { h.shownCode = c; h.shownSec = sec; },
     hidePairCode: () => { h.hidden++; },
     log: (text) => h.logs.push(text),
     storage: { get: (k) => h.store[k], set: (k, v) => { h.store[k] = v; } },
@@ -94,7 +94,8 @@ test('pairFlow', () => {
   assert.equal(call(api, 'POST', '/api/pair/confirm', { code: h.shownCode, name: 'x' }).json.error, 'locked');
   h.t += 30;   // 產生驗證碼有 30 秒冷卻
   call(api, 'POST', '/api/pair/start');
-  h.t += 61;
+  assert.equal(h.shownSec, 30, 'clock shows the code for 30 s');
+  h.t += 31;   // 驗證碼 30 秒有效
   assert.equal(call(api, 'POST', '/api/pair/confirm', { code: h.shownCode, name: 'x' }).json.error, 'expired');
   const token = pair(h, api);
   assert.match(token, /^[0-9a-f]{32}$/);

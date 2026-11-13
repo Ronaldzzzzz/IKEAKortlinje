@@ -3,14 +3,14 @@
  *
  * 網頁介面 simulator/webui/index.html 只依賴這份路由表；日後韌體的 Web 伺服器照抄同一組路徑與 JSON。
  * DeviceApi.create(host).handle(method, path, body, token) -> { status, json }
- * host 由模擬器 (或 Node 測試) 提供：now() / state() / save() / showPairCode(code) / hidePairCode() /
+ * host 由模擬器 (或 Node 測試) 提供：now() / state() / save() / showPairCode(code, sec) / hidePairCode() /
  *   log(text) / storage {get,set} / getSettings() / applySettings(obj) / monster() / system() / logSince(seq) / runTest(cmd)
  * ===================================================================== */
 (function (root) {
   const AC = (typeof module !== 'undefined' && module.exports) ? require('./alarm_core.js') : root.AlarmCore;
 
   const THEMES = ['小精靈', '恐龍', '瑪利歐', '太空侵略者', '寶可夢', '街機接關', '藍屏', '俄羅斯方塊', '貪食蛇', '笨鳥先飛', '節奏音軌', '公路賽車', '乒乓球'];
-  const PAIR_SECONDS = 60, PAIR_MAX_TRIES = 5, MAX_DEVICES = 8;
+  const PAIR_SECONDS = 30, PAIR_MAX_TRIES = 5, MAX_DEVICES = 8;
   const PAIR_COOLDOWN = 30;                                // 兩次產生驗證碼至少間隔 (秒)
   const PAIR_FAIL_WINDOW = 3600, PAIR_FAIL_LIMIT = 20, PAIR_LOCKOUT = 600;   // 1 小時內錯 20 次 → 鎖 10 分鐘
   const LAST_USED_SAVE_EVERY = 86400;                      // lastUsed 只放 RAM，一天最多存一次 (避免 NVS 磨損)
@@ -133,7 +133,7 @@
       if (pairLocked(now)) return fail(429, 'locked');
       if (pair && now < pair.started + PAIR_COOLDOWN) return fail(429, 'wait');
       pair = { code: randomCode(), started: now, expires: now + PAIR_SECONDS, tries: 0, locked: false };
-      host.showPairCode(pair.code);
+      host.showPairCode(pair.code, PAIR_SECONDS);
       host.log('網頁要求配對');
       return ok({ seconds: PAIR_SECONDS });
     });
