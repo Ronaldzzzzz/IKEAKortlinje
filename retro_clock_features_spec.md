@@ -627,6 +627,7 @@ firmware/
 ├── ikea_clock.ino           // ⏳ 主迴圈、網路、時間對時與狀態機調度
 ├── RetroAlarms.h            // 鬧鐘「播放引擎」：挑主題 / 挑劇本、依時間軸顯示畫格與發聲、按鍵解除
 ├── AlarmClips.h             // ⚠️ 自動產生：13 大主題全部劇本的預錄畫格 + 音效事件表 (PROGMEM，約 450 KB)
+├── AlarmSchedule.h          // 鬧鐘排程：資料 + 響鈴 / 貪睡 / 錯過狀態機 + 斷電補判 + NVS，逐行移植自 simulator/alarm_core.js
 ├── Tamagotchi.h             // 像素怪獸養成：規則層 (每遊戲分鐘結算) + 圖鑑 + 動畫 + NVS 記憶，逐行移植自模擬器
 ├── MonsterSprites.h         // ⚠️ 自動產生：40 種怪獸造型 + 圖示 + 3x5 字型 (PROGMEM)
 ├── RetroSounds.h            // 非阻塞蜂鳴器引擎 (單音 / 指數滑音 / 樂譜) + 寵物呼叫音

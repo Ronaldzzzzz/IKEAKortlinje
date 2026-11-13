@@ -35,12 +35,20 @@
   const FIELDS = ['hour', 'minute', 'days', 'enabled', 'style', 'theme', 'snooze', 'label'];
   const pick = (f) => { const o = {}; for (const k of FIELDS) if (f[k] !== undefined) o[k] = f[k]; return o; };
 
+  // id 為 1..255 循環配發 (韌體以 uint8_t 存)，跳過仍在使用中的
+  function allocId(state) {
+    let id = state.nextId;
+    while (state.alarms.some((a) => a.id === id)) id = id % 255 + 1;
+    state.nextId = id % 255 + 1;
+    return id;
+  }
+
   function addAlarm(state, fields, now) {
     if (state.alarms.length >= MAX_ALARMS) return { error: 'full' };
     const a = Object.assign({ enabled: true, theme: 0, snooze: state.settings.defaultSnooze, label: '' }, pick(fields));
     const err = validate(a);
     if (err) return { error: err };
-    a.id = state.nextId++;
+    a.id = allocId(state);
     a.armedAt = now;
     a.lastFired = 0;
     state.alarms.push(a);

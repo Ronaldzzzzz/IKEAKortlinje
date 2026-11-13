@@ -188,4 +188,9 @@ test('missedMergeAndAck', () => {
   assert.deepEqual(st.missed, []);
 });
 
+test('idWrapsWithin255', () => {
+  const st = fresh(); const keep = add(st, {});
+  for (let i = 0; i < 300; i++) { const id = add(st, {}); assert.ok(id >= 1 && id <= 255 && id !== keep); AC.deleteAlarm(st, id); }
+});
+
 console.log(`${passed} passed`);
