@@ -4183,6 +4183,22 @@
     /* =====================================================================
      * 10. 模擬時鐘端 API (device_api.js)：手機框網頁經 postMessage 呼叫
      * ===================================================================== */
+    // 怪獸分頁 (唯讀)：目前怪獸 + 圖鑑；造型點陣一併回傳，網頁不內建 40 張造型
+    function monsterStatus() {
+      const spName = (m) => (m.species >= 0 ? MON_SPECIES[m.species].name : '');
+      const stage = monStage();
+      return {
+        form: MON.form, species: MON.species, speciesName: spName(MON), formName: MON_FORMS[MON.form].name,
+        stage, stageName: MON_STAGE_NAMES[stage], ageMin: MON.ageMin,
+        hunger: MON.hunger, mood: MON.mood, power: MON.power, poop: MON.poop, sick: !!MON.sick, sleeping: monSleeping(),
+        wins: MON.wins, losses: MON.losses,
+        nextEvolveMin: stage <= 3 ? Math.max(0, MON_EVOLVE_AT[stage] - MON.ageMin) : null,
+        sprite: MON_FORMS[MON.form].frames[0],
+        dex: DEX.map((m, i) => ({ form: m.form, speciesName: spName(m), formName: MON_FORMS[m.form].name, stage: monStageOf(m),
+          ageMin: m.ageMin, active: i === monActive, sprite: MON_FORMS[m.form].frames[0] })),
+      };
+    }
+
     const DEVICE = DeviceApi.create({
       now: simNow,
       state: () => ALARM_STATE,
@@ -4193,6 +4209,7 @@
         get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
         set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 忽略 */ } },
       },
+      monster: monsterStatus,
       getSettings: () => ({ clockStyle: currentClockStyle }),
       applySettings: () => {},
     });

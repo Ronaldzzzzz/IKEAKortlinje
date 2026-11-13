@@ -67,6 +67,21 @@
   .quick .btn { padding: 6px 10px; font-size: 13px; }
   .err { color: var(--danger); font-size: 13px; min-height: 18px; margin-top: 10px; }
   .counter { float: right; }
+  /* 怪獸分頁 */
+  .pet { text-align: center; }
+  .pet svg { width: 60%; max-width: 220px; height: auto; color: var(--text); }
+  .pet h2 { margin: 8px 0 0; font-size: 20px; }
+  .stat { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .stat:last-child { border-bottom: 0; }
+  .gauge { display: flex; gap: 4px; }
+  .gauge i { width: 18px; height: 10px; border-radius: 3px; background: var(--chip); }
+  .gauge i.on { background: var(--ok); }
+  .gauge.low i.on { background: var(--danger); }
+  .shelf { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .shelf .card { margin: 0; text-align: center; padding: 10px 6px; }
+  .shelf svg { width: 70%; height: auto; color: var(--text); }
+  .shelf .cur { outline: 2px solid var(--accent); }
+  h3.sec { font-size: 13px; color: var(--muted); font-weight: 600; margin: 18px 4px 8px; }
 </style>
 </head>
 <body>
@@ -83,7 +98,7 @@
     <button class="btn block add" id="addBtn"></button>
   </section>
 
-  <section id="tab-monster" class="hidden"><div class="placeholder" data-str="building"></div></section>
+  <section id="tab-monster" class="hidden"><div id="petBox"></div></section>
   <section id="tab-settings" class="hidden"><div class="placeholder" data-str="building"></div></section>
   <section id="tab-update" class="hidden"><div class="placeholder" data-str="building"></div></section>
 </main>
@@ -134,6 +149,13 @@ const STR = {
     `${time}${label ? '（' + label + '）' : ''} 響了 ${rounds} 輪沒人關${count > 1 ? `（共 ${count} 次）` : ''} —— 是不是忘了關，或是不小心開了？`,
   missedDisable: '關閉這個鬧鐘', missedKeep: '保留',
   confirmDelete: '確定刪除這個鬧鐘？',
+  pet: {
+    day: (n) => `第 ${n} 天`, hunger: '飽食', mood: '心情', power: '力量', record: '戰績',
+    winLoss: (w, l) => `${w} 勝 ${l} 敗`, care: '狀態', poop: (n) => `便便 ×${n}`, sick: '生病', sleeping: '睡覺中', fine: '一切正常',
+    next: '下次進化', nextIn: (h) => `約 ${h} 小時後`, final: '已是完全體', dex: (n) => `圖鑑（${n} / 12）`, current: '目前在養',
+    careHint: '餵食、打掃等照顧只能用時鐘上的按鍵',
+    stages: ['蛋', '幼年期', '成長期', '成熟期', '完全體'],
+  },
   bytes: (n, max) => `${n} / ${max} bytes`,
   errors: {
     hour: '時間不正確', minute: '時間不正確', days: '重複設定不正確', style: '響法不正確', theme: '請選擇主題',
@@ -225,6 +247,7 @@ $('nav').addEventListener('click', (e) => {
   tab = b.dataset.tab;
   for (const [k] of TABS) $('tab-' + k).classList.toggle('hidden', k !== tab);
   renderNav();
+  if (tab === 'monster') refreshMonster();
 });
 
 /* ---------------------------------------------------------------------
@@ -337,6 +360,47 @@ $('edDelete').addEventListener('click', async () => {
 });
 
 /* ---------------------------------------------------------------------
+ * 怪獸分頁 (唯讀)
+ * --------------------------------------------------------------------- */
+// 造型點陣 → SVG：'#' 身體、'o' 眼睛 (不亮)、'.' 空白
+function spriteSvg(rows) {
+  const h = rows.length, w = rows[0].length;
+  let rects = '';
+  rows.forEach((r, y) => { for (let x = 0; x < w; x++) if (r[x] === '#') rects += `<rect x="${x}" y="${y}" width="1" height="1"/>`; });
+  return `<svg viewBox="-0.5 -0.5 ${w + 1} ${h + 1}" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">${rects}</svg>`;
+}
+const gauge = (n) => `<span class="gauge ${n <= 1 ? 'low' : ''}">${[0, 1, 2, 3].map((i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
+function renderMonster(m) {
+  const P = STR.pet;
+  const care = [m.poop ? P.poop(m.poop) : '', m.sick ? '🤒 ' + P.sick : '', m.sleeping ? '😴 ' + P.sleeping : ''].filter(Boolean).join('　') || P.fine;
+  const next = m.nextEvolveMin == null ? P.final : P.nextIn(Math.ceil(m.nextEvolveMin / 60));
+  $('petBox').innerHTML = `
+    <div class="card pet">${spriteSvg(m.sprite)}
+      <h2>${esc([m.speciesName, m.formName].filter(Boolean).join('・'))}</h2>
+      <div class="sub">${esc(m.stageName)}　${P.day(Math.floor(m.ageMin / 1440) + 1)}</div></div>
+    <div class="card">
+      <div class="stat"><span>${P.hunger}</span>${gauge(m.hunger)}</div>
+      <div class="stat"><span>${P.mood}</span>${gauge(m.mood)}</div>
+      <div class="stat"><span>${P.power}</span><b>${m.power}</b></div>
+      <div class="stat"><span>${P.care}</span><span>${care}</span></div>
+      <div class="stat"><span>${P.record}</span><span>${P.winLoss(m.wins, m.losses)}</span></div>
+      <div class="stat"><span>${P.next}</span><span>${next}</span></div>
+    </div>
+    <p class="sub" style="text-align:center">${P.careHint}</p>
+    <h3 class="sec">${P.dex(m.dex.length)}</h3>
+    <div class="shelf">${m.dex.map((d) => `
+      <div class="card ${d.active ? 'cur' : ''}">${spriteSvg(d.sprite)}
+        <div>${esc(d.speciesName || d.formName)}</div>
+        <div class="sub">${d.active ? P.current : esc(STR_STAGE(d.stage))}</div></div>`).join('')}</div>`;
+}
+const STR_STAGE = (n) => STR.pet.stages[n] || '';
+async function refreshMonster() {
+  const r = await api('GET', '/api/monster');
+  if (r.status === 200) renderMonster(r.json);
+  else $('petBox').innerHTML = `<div class="placeholder">${STR.errors.network}</div>`;
+}
+
+/* ---------------------------------------------------------------------
  * 輪詢與啟動
  * --------------------------------------------------------------------- */
 async function refresh() {
@@ -347,6 +411,7 @@ async function refresh() {
   $('clock').textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   renderMissed();
   if (editing == null && $('editor').classList.contains('hidden')) renderAlarms();
+  if (tab === 'monster') refreshMonster();
 }
 
 for (const el of document.querySelectorAll('[data-str]')) el.textContent = STR[el.dataset.str];

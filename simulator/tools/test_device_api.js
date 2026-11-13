@@ -121,6 +121,19 @@ test('deviceLimit', () => {
   assert.equal(call(api, 'GET', '/api/settings', null, tokens[1]).status, 401);
 });
 
+test('monsterShape', () => {
+  const { h, api } = mk();
+  assert.equal(call(api, 'GET', '/api/monster').status, 503);
+  const mon = { form: 'sp3_4', species: 3, speciesName: '角角獸', formName: '戰角', stage: 4, stageName: '完全體', ageMin: 20000,
+    hunger: 3, mood: 2, power: 40, poop: 1, sick: false, sleeping: false, wins: 5, losses: 2, nextEvolveMin: null,
+    sprite: ['#..#', '####'], dex: [{ form: 'sp3_4', speciesName: '角角獸', formName: '戰角', stage: 4, ageMin: 20000, active: true, sprite: ['#'] }] };
+  h.monster = () => mon;
+  const r = call(DeviceApi.create(h), 'GET', '/api/monster');
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json, mon);
+  assert.equal(r.json.dex.filter((d) => d.active).length, 1);
+});
+
 test('unknownRoute', () => {
   const { api } = mk();
   assert.equal(call(api, 'GET', '/api/nope').status, 404);
