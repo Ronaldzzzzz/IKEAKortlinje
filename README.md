@@ -36,6 +36,7 @@
 ```bash
 node simulator/tools/export_firmware.js   # 鬧鐘主題 → firmware/AlarmClips.h
 node simulator/tools/export_monster.js    # 怪獸圖元 → firmware/MonsterSprites.h
+bash tests/host/run.sh                   # 電腦上跑韌體測試 (假 Arduino 環境)
 ```
 
 ## 致謝

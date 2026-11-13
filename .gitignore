@@ -30,3 +30,6 @@ build/
 .stignore
 .stignore-shared
 *.sync-conflict-*
+
+# 主機測試編譯產物
+tests/host/build/
