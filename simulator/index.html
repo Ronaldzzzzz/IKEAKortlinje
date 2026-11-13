@@ -339,6 +339,16 @@
       </p>
     </div>
 
+    <!-- 手機設定網頁 (正式介面，之後直接嵌入韌體) -->
+    <div class="card" id="phoneCard" style="grid-row: span 2;">
+      <h3>📱 手機設定網頁</h3>
+      <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:8px;">與時鐘連動的設定網頁；韌體版會由 ESP32 直接提供同一個頁面。</p>
+      <div style="display:flex; justify-content:center;">
+        <iframe id="phoneFrame" src="webui/index.html" title="手機設定網頁"
+          style="width:375px; max-width:100%; height:720px; border:10px solid #111; border-radius:36px; background:#fff;"></iframe>
+      </div>
+    </div>
+
     <!-- 13 大復古主題直選測試 -->
     <div class="card" style="grid-column: span 2;">
       <h3>🎮 13 大復古主題即時演出（點擊試看試聽）</h3>
@@ -493,6 +503,7 @@
   </div>
 
   <script src="alarm_core.js"></script>
+  <script src="device_api.js"></script>
   <script>
     /* =====================================================================
      * 1. 42x9 點陣 LED 模擬器核心繪圖引擎
@@ -4168,6 +4179,29 @@
       document.getElementById('alarmMissed').textContent = ALARM_STATE.missed.length
         ? ALARM_STATE.missed.map((m) => `#${m.id}×${m.count}`).join('、') : '（無）';
     }
+
+    /* =====================================================================
+     * 10. 模擬時鐘端 API (device_api.js)：手機框網頁經 postMessage 呼叫
+     * ===================================================================== */
+    const DEVICE = DeviceApi.create({
+      now: simNow,
+      state: () => ALARM_STATE,
+      save: () => { saveAlarms(); updateAlarmPanel(); },
+      showPairCode, hidePairCode,
+      log: simLog,
+      storage: {
+        get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+        set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 忽略 */ } },
+      },
+      getSettings: () => ({ clockStyle: currentClockStyle }),
+      applySettings: () => {},
+    });
+    window.addEventListener('message', (e) => {
+      const q = e.data && e.data.kortlinjeApi;
+      if (!q || !e.source) return;
+      const r = DEVICE.handle(q.method, q.path, q.body, q.token);
+      e.source.postMessage({ kortlinjeApiReply: { id: q.id, status: r.status, json: JSON.parse(JSON.stringify(r.json)) } }, '*');
+    });
 
     // 啟動主迴圈
     simLog('模擬時鐘開機');

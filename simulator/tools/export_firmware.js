@@ -42,6 +42,7 @@ function makeSandbox() {
     clearTimeout: id => { env.timers = env.timers.filter(t => t.id !== id); },
     console,
     AlarmCore: require(path.join(__dirname, '..', 'alarm_core.js')),
+    DeviceApi: require(path.join(__dirname, '..', 'device_api.js')),
   };
   const code = `${SCRIPT}
 ;initAudio = () => {}; renderMatrix = () => {};

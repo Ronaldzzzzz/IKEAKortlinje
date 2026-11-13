@@ -23,7 +23,8 @@ const el = () => ({ classList: { add() {}, remove() {}, toggle() {} }, style: {}
                     getContext: () => new Proxy({}, { get: () => () => {} }) });
 const g = { document: { getElementById: el, addEventListener() {}, querySelectorAll: () => [] }, window: { addEventListener() {} },
             performance: { now: () => 0 }, requestAnimationFrame: () => {}, setTimeout: () => 0, clearTimeout() {}, console,
-            AlarmCore: require(path.join(__dirname, '..', 'alarm_core.js')) };
+            AlarmCore: require(path.join(__dirname, '..', 'alarm_core.js')),
+            DeviceApi: require(path.join(__dirname, '..', 'device_api.js')) };
 const names = Object.keys(g);
 const S = new Function(...names, `${SCRIPT}
 ;return { MON_FORMS, MON_SPECIES, MON_ICONS, TEXT_FONT_3x5, NUM_FONT_3x5, monFormKey };`)(...names.map(n => g[n]));

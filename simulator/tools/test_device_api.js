@@ -1,0 +1,129 @@
+// 模擬時鐘端 API (simulator/device_api.js) 測試：node simulator/tools/test_device_api.js
+const assert = require('node:assert/strict');
+const path = require('path');
+const AC = require(path.join(__dirname, '..', 'alarm_core.js'));
+const DeviceApi = require(path.join(__dirname, '..', 'device_api.js'));
+
+const T0 = Date.UTC(2026, 10, 16, 0, 0, 0) / 1000;
+
+// 假的時鐘端：記錄 API 對它做了什麼
+function fakeHost() {
+  const h = {
+    t: T0, st: AC.createState(), saves: 0, shownCode: null, hidden: 0, logs: [], tests: [], store: {},
+    settings: { tz: 'CST-8', brightness: 5, nightDim: { enabled: true, from: '23:00', to: '07:00', level: 1 }, clockStyle: 'hybrid' },
+    now: () => h.t,
+    state: () => h.st,
+    save: () => { h.saves++; },
+    showPairCode: (c) => { h.shownCode = c; },
+    hidePairCode: () => { h.hidden++; },
+    log: (text) => h.logs.push(text),
+    storage: { get: (k) => h.store[k], set: (k, v) => { h.store[k] = v; } },
+    getSettings: () => h.settings,
+    applySettings: (s) => { Object.assign(h.settings, s); },
+  };
+  return h;
+}
+const mk = () => { const h = fakeHost(); return { h, api: DeviceApi.create(h) }; };
+const call = (api, m, p, body, token) => api.handle(m, p, body, token);
+const pair = (h, api, name = 'iPhone') => {
+  call(api, 'POST', '/api/pair/start');
+  return call(api, 'POST', '/api/pair/confirm', { code: h.shownCode, name }).json.token;
+};
+
+let passed = 0;
+const test = (name, fn) => {
+  try { fn(); passed++; console.log('✓', name); }
+  catch (e) { console.log('✗', name, '\n ', e.message); process.exitCode = 1; }
+};
+
+test('stateShape', () => {
+  const { api } = mk();
+  const r = call(api, 'GET', '/api/state');
+  assert.equal(r.status, 200);
+  for (const k of ['now', 'timeValid', 'alarms', 'settings', 'active', 'missed', 'themes']) assert.ok(k in r.json, k);
+  assert.equal(r.json.themes.length, 13);
+  assert.deepEqual(r.json.settings, { ringMin: 2, maxAuto: 3, defaultSnooze: 9 });
+});
+
+test('crudAlarm', () => {
+  const { h, api } = mk();
+  const c = call(api, 'POST', '/api/alarms', { hour: 7, minute: 10, days: 0x1F, style: 0, label: '上班' });
+  assert.equal(c.status, 200);
+  const id = c.json.id;
+  assert.equal(h.st.alarms[0].snooze, 9);
+  assert.equal(h.st.alarms[0].armedAt, T0);
+  assert.equal(call(api, 'PUT', `/api/alarms/${id}`, { minute: 20, enabled: false }).status, 200);
+  assert.equal(h.st.alarms[0].minute, 20);
+  assert.equal(h.st.alarms[0].enabled, false);
+  assert.equal(call(api, 'DELETE', `/api/alarms/${id}`).status, 200);
+  assert.equal(h.st.alarms.length, 0);
+  assert.equal(call(api, 'DELETE', `/api/alarms/${id}`).status, 404);
+  assert.ok(h.saves >= 3);
+});
+
+test('rejectsInvalid', () => {
+  const { api } = mk();
+  const base = { hour: 7, minute: 0, days: 0, style: 0 };
+  const err = (b) => { const r = call(api, 'POST', '/api/alarms', Object.assign({}, base, b)); assert.equal(r.status, 400); return r.json.error; };
+  assert.equal(err({ snooze: 0 }), 'snooze');
+  assert.equal(err({ snooze: 31 }), 'snooze');
+  assert.equal(err({ label: '一二三四五六' }), 'label');
+  for (let i = 0; i < 64; i++) assert.equal(call(api, 'POST', '/api/alarms', base).status, 200);
+  assert.equal(err({}), 'full');
+});
+
+test('missedAction', () => {
+  const { h, api } = mk();
+  const id = call(api, 'POST', '/api/alarms', { hour: 7, minute: 0, days: 0x7F, style: 0 }).json.id;
+  h.st.missed.push({ id, count: 2, last: T0 });
+  assert.equal(call(api, 'POST', `/api/missed/${id}`, { action: 'disable' }).status, 200);
+  assert.equal(h.st.alarms[0].enabled, false);
+  assert.deepEqual(h.st.missed, []);
+  assert.equal(call(api, 'POST', `/api/missed/${id}`, { action: 'bogus' }).status, 400);
+});
+
+test('pairFlow', () => {
+  const { h, api } = mk();
+  assert.equal(call(api, 'GET', '/api/settings').status, 401);
+  assert.equal(call(api, 'GET', '/api/settings').json.error, 'pair');
+  assert.equal(call(api, 'POST', '/api/pair/start').status, 200);
+  assert.match(h.shownCode, /^\d{6}$/);
+  const wrong = h.shownCode === '000000' ? '111111' : '000000';
+  for (let i = 0; i < 4; i++) assert.equal(call(api, 'POST', '/api/pair/confirm', { code: wrong, name: 'x' }).json.error, 'code');
+  assert.equal(call(api, 'POST', '/api/pair/confirm', { code: wrong, name: 'x' }).json.error, 'locked');
+  assert.equal(call(api, 'POST', '/api/pair/confirm', { code: h.shownCode, name: 'x' }).json.error, 'locked');
+  call(api, 'POST', '/api/pair/start');
+  h.t += 61;
+  assert.equal(call(api, 'POST', '/api/pair/confirm', { code: h.shownCode, name: 'x' }).json.error, 'expired');
+  const token = pair(h, api);
+  assert.match(token, /^[0-9a-f]{32}$/);
+  assert.ok(h.hidden >= 1, 'pair code hidden after success');
+  assert.equal(call(api, 'GET', '/api/settings', null, token).status, 200);
+  assert.equal(call(api, 'GET', '/api/settings', null, 'nope').status, 401);
+});
+
+test('pairingPersists', () => {
+  const h = fakeHost();
+  const token = pair(h, DeviceApi.create(h));
+  const again = DeviceApi.create(h);   // 重開機
+  assert.equal(call(again, 'GET', '/api/settings', null, token).status, 200);
+});
+
+test('deviceLimit', () => {
+  const { h, api } = mk();
+  const tokens = [];
+  for (let i = 0; i < 8; i++) { tokens.push(pair(h, api, 'd' + i)); h.t += 10; }
+  call(api, 'GET', '/api/settings', null, tokens[0]);   // d0 剛用過，d1 變成最久未使用
+  h.t += 10;
+  const ninth = pair(h, api, 'd8');
+  assert.equal(call(api, 'GET', '/api/settings', null, ninth).status, 200);
+  assert.equal(call(api, 'GET', '/api/settings', null, tokens[0]).status, 200);
+  assert.equal(call(api, 'GET', '/api/settings', null, tokens[1]).status, 401);
+});
+
+test('unknownRoute', () => {
+  const { api } = mk();
+  assert.equal(call(api, 'GET', '/api/nope').status, 404);
+});
+
+console.log(`${passed} passed`);
