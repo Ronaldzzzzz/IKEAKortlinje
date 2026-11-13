@@ -199,6 +199,41 @@ test('revokeDevice', () => {
   assert.equal(call(api, 'GET', '/api/settings', null, a).status, 200);
 });
 
+test('updateFlow', () => {
+  const { h, api } = mk();
+  h.isRinging = () => false;
+  h.onUpdated = (name) => { h.updated = name; };
+  const tok = pair(h, api);
+  const status = () => call(api, 'GET', '/api/update/status', null, tok).json;
+  assert.deepEqual(status(), { phase: 'idle', pct: 0, error: null });
+  assert.equal(call(api, 'POST', '/api/update', { name: 'ikea_clock.ino.bin', size: 1500000 }, tok).status, 200);
+  assert.equal(status().phase, 'upload');
+  assert.equal(call(api, 'POST', '/api/update', { name: 'x.bin', size: 1000 }, tok).json.error, 'busy');
+  const seen = new Set();
+  for (let i = 0; i < 20; i++) { h.t += 1; const s = status(); seen.add(s.phase); assert.ok(s.pct >= 0 && s.pct <= 100); }
+  assert.deepEqual([...seen], ['upload', 'verify', 'reboot', 'done']);
+  assert.equal(h.updated, 'ikea_clock.ino.bin');
+  assert.equal(status().pct, 100);
+  assert.equal(call(api, 'POST', '/api/update', { name: 'again.bin', size: 1000 }, tok).status, 200, 'can update again after done');
+});
+
+test('updateRejects', () => {
+  const { h, api } = mk();
+  let ringing = false;
+  h.isRinging = () => ringing;
+  h.onUpdated = () => {};
+  const tok = pair(h, api);
+  const up = (b) => call(api, 'POST', '/api/update', b, tok);
+  assert.equal(up({ name: 'x.bin', size: 1920 * 1024 + 1 }).json.error, 'size');
+  assert.equal(up({ name: 'x.bin', size: 0 }).json.error, 'size');
+  assert.equal(up({ name: 'x.hex', size: 1000 }).json.error, 'type');
+  ringing = true;
+  const r = up({ name: 'x.bin', size: 1000 });
+  assert.equal(r.status, 409);
+  assert.equal(r.json.error, 'ringing');
+  assert.equal(call(api, 'POST', '/api/update', { name: 'x.bin', size: 1000 }).status, 401, 'needs pairing');
+});
+
 test('unknownRoute', () => {
   const { api } = mk();
   assert.equal(call(api, 'GET', '/api/nope').status, 404);

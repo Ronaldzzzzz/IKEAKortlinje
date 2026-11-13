@@ -95,6 +95,7 @@
   .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
   .btns .btn { padding: 8px 12px; font-size: 14px; }
   .ok { color: var(--ok); font-size: 13px; min-height: 18px; margin-top: 6px; }
+  progress { width: 100%; height: 10px; margin-top: 10px; accent-color: var(--accent); }
   h3.sec { font-size: 13px; color: var(--muted); font-weight: 600; margin: 18px 4px 8px; }
 </style>
 </head>
@@ -117,7 +118,10 @@
     <div id="pairBox" class="hidden"></div>
     <div id="settingsBox" class="hidden"></div>
   </section>
-  <section id="tab-update" class="hidden"><div class="placeholder" data-str="building"></div></section>
+  <section id="tab-update" class="hidden">
+    <div id="pairBox2" class="hidden"></div>
+    <div id="updateBox" class="hidden"></div>
+  </section>
 </main>
 
 <nav id="nav"></nav>
@@ -153,7 +157,6 @@
 const STR = {
   title: 'KORTLINJE',
   tabs: { alarms: '鬧鐘', monster: '怪獸', settings: '設定', update: '更新' },
-  building: '建置中',
   add: '＋ 新增鬧鐘', full: '鬧鐘已滿（最多 64 個）', empty: '還沒有鬧鐘',
   newAlarm: '新增鬧鐘', editAlarm: '編輯鬧鐘', cancel: '取消', save: '儲存', del: '刪除鬧鐘',
   repeat: '重複', style: '響法', theme: '主題', snooze: '貪睡', label: '名稱（選填）',
@@ -190,6 +193,12 @@ const STR = {
     saved: '已儲存',
     errors: { tz: '時區不正確', brightness: '亮度需為 1～8', nightDim: '夜間時段不正確', clockStyle: '時鐘樣式不正確',
       ringMin: '每次響鈴需為 1～10 分鐘', maxAuto: '自動貪睡需為 0～5 輪', defaultSnooze: '貪睡需為 1～30 分鐘', wifi: '請輸入網路名稱' },
+  },
+  upd: {
+    current: '目前版本', built: '編譯時間', pick: '選擇電腦編譯好的 .bin 檔', start: '開始更新', hint: '更新失敗時會繼續使用目前版本。鬧鐘響鈴中無法更新。',
+    phases: { idle: '', upload: '上傳中…', verify: '驗證中…', reboot: '重新開機中…', done: '更新完成', error: '更新失敗' },
+    newVersion: (v) => `已更新為 ${v}`,
+    errors: { size: '檔案大小不符（需小於 1920 KB）', type: '請選擇 .bin 韌體檔', ringing: '鬧鐘響鈴中，請稍後再更新', busy: '已有更新正在進行' },
   },
   pet: {
     day: (n) => `第 ${n} 天`, hunger: '飽食', mood: '心情', power: '力量', record: '戰績',
@@ -291,6 +300,7 @@ $('nav').addEventListener('click', (e) => {
   renderNav();
   if (tab === 'monster') refreshMonster();
   if (tab === 'settings') openSettings();
+  if (tab === 'update') openUpdate();
 });
 
 /* ---------------------------------------------------------------------
@@ -626,6 +636,63 @@ async function pollLog() {
   logNext = r.json.next;
 }
 const openSettings = () => guarded($('pairBox'), $('settingsBox'), loadSettings);
+
+/* ---------------------------------------------------------------------
+ * 更新分頁 (OTA)
+ * --------------------------------------------------------------------- */
+let otaTimer = null;
+async function loadUpdate() {
+  const r = await api('GET', '/api/system');
+  if (r.status === 401) return false;
+  const U = STR.upd, v = r.json || {};
+  $('updateBox').innerHTML = `<div class="card">
+      <div class="kv"><span>${U.current}</span><span id="updVer">${esc(v.version || '-')}</span></div>
+      <div class="kv"><span>${U.built}</span><span>${esc(v.buildTime || '-')}</span></div></div>
+    <div class="card">
+      <label class="f">${U.pick}</label><input type="file" id="updFile" accept=".bin,application/octet-stream">
+      <button class="btn primary block" id="updGo" style="margin-top:12px">${U.start}</button>
+      <progress id="updBar" max="100" value="0" class="hidden"></progress>
+      <div class="sub" id="updPhase"></div><div class="err" id="updErr"></div>
+      <p class="sub">${U.hint}</p></div>`;
+  $('updGo').onclick = startUpdate;
+  return true;
+}
+async function startUpdate() {
+  const U = STR.upd;
+  const f = $('updFile').files[0];
+  $('updErr').textContent = '';
+  if (!f) { $('updErr').textContent = U.errors.type; return; }
+  // 模擬器只送檔名與大小；韌體版直接上傳二進位內容
+  const r = API_MODE === 'http'
+    ? await fetch('/api/update', { method: 'POST', headers: { 'X-Kortlinje-Token': store.get(TOKEN_KEY) || '', 'X-File-Name': encodeURIComponent(f.name) }, body: f })
+        .then((x) => x.json().then((json) => ({ status: x.status, json }))).catch(() => ({ status: 0, json: { error: 'network' } }))
+    : await api('POST', '/api/update', { name: f.name, size: f.size });
+  if (r.status !== 200) { $('updErr').textContent = U.errors[r.json && r.json.error] || errText(r.json && r.json.error); return; }
+  $('updGo').disabled = true;
+  $('updBar').classList.remove('hidden');
+  clearInterval(otaTimer);
+  otaTimer = setInterval(pollUpdate, 500);
+}
+async function pollUpdate() {
+  const U = STR.upd;
+  const r = await api('GET', '/api/update/status');
+  if (r.status !== 200) return;   // 重開機期間連不上是正常的
+  const st = r.json;
+  $('updBar').value = st.pct;
+  $('updPhase').textContent = U.phases[st.phase] || '';
+  if (st.phase === 'done' || st.phase === 'error') {
+    clearInterval(otaTimer);
+    $('updGo').disabled = false;
+    if (st.phase === 'error') $('updErr').textContent = U.errors[st.error] || errText(st.error);
+    else {
+      await loadUpdate();   // 重新顯示新版本與編譯時間
+      const sys = await api('GET', '/api/system');
+      if (sys.status === 200) $('updPhase').textContent = U.newVersion(sys.json.version);
+      refresh();
+    }
+  }
+}
+const openUpdate = () => guarded($('pairBox2'), $('updateBox'), loadUpdate);
 
 /* ---------------------------------------------------------------------
  * 輪詢與啟動

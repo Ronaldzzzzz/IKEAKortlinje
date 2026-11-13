@@ -4206,10 +4206,11 @@
       if (b.wifi) { SIM_SETTINGS.wifi = { ssid: b.wifi.ssid, rssi: -60 }; simLog(`Wi-Fi 改為連線到「${b.wifi.ssid}」（模擬）`); }
       try { localStorage.setItem(SIM_SETTINGS_KEY, JSON.stringify(SIM_SETTINGS)); } catch (e) { /* 忽略 */ }
     }
-    const simBootSec = simNow();
+    let simBootSec = simNow();
+    let simVersion = 'v0.1+sim', simBuildTime = '2026-11-13 10:00';
     function simSystemInfo() {
       return {
-        version: 'v0.1+sim', buildTime: '2026-11-13 10:00', ip: '192.168.1.42', host: 'ikea-pixel-clock.local', mac: '40:4C:CA:12:34:56',
+        version: simVersion, buildTime: simBuildTime, ip: '192.168.1.42', host: 'ikea-pixel-clock.local', mac: '40:4C:CA:12:34:56',
         rssi: SIM_SETTINGS.wifi.rssi, uptimeSec: simNow() - simBootSec, resetReason: 'POWERON', heapFree: 214000,
         flashUsed: 1503232, flashTotal: 1966080, otaSlot: 'app0', ntp: { synced: true, last: simBootSec }, mode: currentMode, nvsUsed: 3100, nvsTotal: 20480,
       };
@@ -4256,6 +4257,14 @@
       system: simSystemInfo,
       logSince: (n) => SIM_LOG.since(n),
       runTest: runRemoteTest,
+      isRinging: () => currentMode === 'ALARM' || currentMode === 'SIMPLE',
+      onUpdated: (name) => {
+        const d = new Date(simNow() * 1000), p2 = (n) => String(n).padStart(2, '0');
+        simVersion = `v0.1+sim（${name}）`;
+        simBuildTime = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+        simBootSec = simNow();
+        simLog('重新開機（OTA 更新後）');
+      },
     });
     window.addEventListener('message', (e) => {
       const q = e.data && e.data.kortlinjeApi;

@@ -172,6 +172,39 @@
       host.log(`遠端測試：${cmd}`);
       return host.runTest(cmd) === false ? fail(409, 'busy') : ok();
     });
+    // OTA 更新 (模擬)：上傳 4 秒 → 驗證 1 秒 → 重開機 2 秒 → 完成。韌體版改為接收二進位檔並寫入 Update，回報同一組 phase
+    const OTA_MAX_BYTES = 1920 * 1024;
+    let ota = null;   // { name, start }
+    let otaLast = { phase: 'idle', pct: 0, error: null };
+    function otaStatus() {
+      if (!ota) return otaLast;
+      const e = host.now() - ota.start;
+      let st;
+      if (e < 4) st = { phase: 'upload', pct: Math.round(e / 4 * 100), error: null };
+      else if (e < 5) st = { phase: 'verify', pct: 100, error: null };
+      else if (e < 7) st = { phase: 'reboot', pct: 100, error: null };
+      else {
+        st = { phase: 'done', pct: 100, error: null };
+        host.onUpdated(ota.name);
+        host.log(`OTA 更新完成：${ota.name}`);
+        ota = null;
+      }
+      otaLast = st;
+      return st;
+    }
+    route('POST', '/api/update', (_, body) => {
+      const b = body || {};
+      if (ota) return fail(409, 'busy');
+      if (host.isRinging()) return fail(409, 'ringing');
+      if (typeof b.name !== 'string' || !/\.bin$/i.test(b.name)) return fail(400, 'type');
+      if (!Number.isInteger(b.size) || b.size <= 0 || b.size > OTA_MAX_BYTES) return fail(400, 'size');
+      ota = { name: b.name, start: host.now() };
+      otaLast = { phase: 'upload', pct: 0, error: null };
+      host.log(`OTA 更新開始：${b.name}（${b.size} bytes）`);
+      return ok();
+    });
+    route('GET', '/api/update/status', () => ok(otaStatus()));
+
     route('GET', '/api/devices', (m, b, path, dev) =>
       ok(devices.map((d) => ({ id: d.id, name: d.name, pairedAt: d.pairedAt, lastUsed: d.lastUsed, self: d === dev }))));
     route('DELETE', '/api/devices/:id', (m) => {
