@@ -13,7 +13,7 @@
  * 用法 (主迴圈)：
  *   alarms.begin();                                  // setup()，NVS 命名空間 "alarms"
  *   // 時區由主程式 setenv("TZ", ...) + tzset() 設定；NTP 校時成功前不要呼叫 tick()
- *   AlarmSchedule::Event ev[8];
+ *   AlarmSchedule::Event ev[8];                      // 緩衝不夠時會少報 EV_MISSED，但一定保留 EV_RING
  *   uint8_t n = alarms.tick(time(nullptr), ev, 8);   // 每秒一次
  *   for (i < n) EV_RING → 依 alarms.find(ev[i].id)->style 播放；EV_SNOOZED / EV_STOP / EV_MISSED → 停止響鈴回時鐘；
  *               EV_DISMISSED → 播反轉彩蛋
@@ -42,6 +42,7 @@ struct Event { EventType type; uint8_t id; bool autoSnooze; };
 class Scheduler {
 public:
   void begin() {
+    bootPending = true;   // 開機後第一次 tick 重新發出目前響鈴狀態 (避免接回後第一輪靜音)
     prefs.begin("alarms", false);
     if (prefs.getUChar("ver", 0) != 1) { save(); return; }
     prefs.getBytes("set", &cfg, sizeof(cfg));
@@ -75,7 +76,9 @@ public:
     return a.id;
   }
 
-  bool update(uint8_t id, const Alarm &in, uint32_t now) {
+  // 修改 / 刪除正在響或貪睡的鬧鐘會產生 EV_STOP (寫入 out，數量寫入 *nOut)
+  bool update(uint8_t id, const Alarm &in, uint32_t now, Event *out = nullptr, uint8_t *nOut = nullptr) {
+    if (nOut) *nOut = 0;
     Alarm *a = find(id);
     if (!a) return false;
     Alarm m = in;
@@ -84,17 +87,18 @@ public:
     if (!valid(m)) return false;
     m.armedAt = now;
     *a = m;
-    if (act.id == id) act = Active();
+    clearActiveIf(id, out, nOut);
     save();
     return true;
   }
 
-  bool remove(uint8_t id) {
+  bool remove(uint8_t id, Event *out = nullptr, uint8_t *nOut = nullptr) {
+    if (nOut) *nOut = 0;
     int i = indexOf(id);
     if (i < 0) return false;
     memmove(&list[i], &list[i + 1], (n - i - 1) * sizeof(Alarm));
     n--;
-    if (act.id == id) act = Active();
+    clearActiveIf(id, out, nOut);
     for (int k = 0; k < nMissed;) {
       if (missed[k].id == id) { memmove(&missed[k], &missed[k + 1], (nMissed - k - 1) * sizeof(Missed)); nMissed--; }
       else k++;
@@ -104,7 +108,8 @@ public:
   }
 
   uint8_t tick(uint32_t now, Event *out, uint8_t max) {
-    const Active before = act;
+    const Active before = bootPending ? Active() : act;
+    bootPending = false;
     uint8_t missedIds[MAX_ALARMS + 1];
     uint8_t nm = 0;
 
@@ -125,7 +130,7 @@ public:
     for (uint8_t k = 0; k < nd; k++) {
       advance(due[k].occ, missedIds, nm);
       find(due[k].id)->lastFired = due[k].occ;
-      if (act.id && act.occurrence == due[k].occ) continue;  // 同一分鐘只響一次
+      if (act.id && act.occurrence == due[k].occ) { disableIfOneShot(due[k].id); continue; }  // 同一分鐘只響一次
       if (act.id) disableIfOneShot(act.id);                   // 被新鬧鐘接手
       act = Active();
       act.id = due[k].id; act.occurrence = due[k].occ; act.phaseStart = due[k].occ;
@@ -138,13 +143,14 @@ public:
     const bool same = before.id && act.id && before.id == act.id && before.occurrence == act.occurrence;
     bool beforeMissed = false;
     for (uint8_t k = 0; k < nm; k++) if (missedIds[k] == before.id) beforeMissed = true;
-    if (before.id && !same && !beforeMissed) push(EV_STOP, before.id, false);
-    for (uint8_t k = 0; k < nm; k++) push(EV_MISSED, missedIds[k], false);
-    if (act.id) {
-      const bool changed = !same || before.phase != act.phase || before.phaseStart != act.phaseStart;
-      if (changed && act.phase == 0) push(EV_RING, act.id, false);
-      else if (changed && same && act.phase == 1) push(EV_SNOOZED, act.id, true);
-    }
+    const bool changed = act.id && (!same || before.phase != act.phase || before.phaseStart != act.phaseStart);
+    const bool ring = changed && act.phase == 0;
+    const uint8_t room = (ring && max) ? max - 1 : max;   // 緩衝不夠時保留最後一格給 EV_RING，錯過事件可以少報，響鈴不能
+    auto pushLimited = [&](EventType t, uint8_t id, bool au) { if (ne < room) out[ne++] = {t, id, au}; };
+    if (before.id && !same && !beforeMissed) pushLimited(EV_STOP, before.id, false);
+    for (uint8_t k = 0; k < nm; k++) pushLimited(EV_MISSED, missedIds[k], false);
+    if (ring) push(EV_RING, act.id, false);
+    else if (changed && same && act.phase == 1) push(EV_SNOOZED, act.id, true);
     if (dirty || ne) save();
     return ne;
   }
@@ -210,6 +216,7 @@ private:
   Settings cfg;
   Alarm list[MAX_ALARMS];
   uint8_t n = 0, nextId = 1, nMissed = 0;
+  bool bootPending = false;
   Active act;
   Missed missed[MAX_ALARMS];
 
@@ -227,6 +234,12 @@ private:
     while (indexOf(id) >= 0) id = id % 255 + 1;
     nextId = id % 255 + 1;
     return id;
+  }
+
+  void clearActiveIf(uint8_t id, Event *out, uint8_t *nOut) {
+    if (act.id != id) return;
+    act = Active();
+    if (out && nOut) { out[0] = {EV_STOP, id, false}; *nOut = 1; }
   }
 
   void disableIfOneShot(uint8_t id) { Alarm *a = find(id); if (a && a->days == 0) a->enabled = 0; }

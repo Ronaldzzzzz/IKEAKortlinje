@@ -4048,7 +4048,11 @@
     function loadAlarms() {
       try {
         const raw = localStorage.getItem(ALARM_SAVE_KEY);
-        if (raw) return Object.assign(AlarmCore.createState(), JSON.parse(raw));
+        if (raw) {
+          const st = Object.assign(AlarmCore.createState(), JSON.parse(raw));
+          AlarmCore.markBooted(st);   // 響鈴中重新整理 (= 重開機)：下一次 tick 接回響鈴
+          return st;
+        }
       } catch (e) { /* 無痕視窗等情況：從空白開始 */ }
       return AlarmCore.createState();
     }
@@ -4245,6 +4249,7 @@
       now: simNow,
       state: () => ALARM_STATE,
       save: () => { saveAlarms(); updateAlarmPanel(); },
+      onAlarmEvents: handleAlarmEvents,
       showPairCode, hidePairCode,
       log: simLog,
       storage: {

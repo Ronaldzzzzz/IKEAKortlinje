@@ -57,6 +57,18 @@
 
   const find = (state, id) => state.alarms.find((a) => a.id === id);
 
+  // 正在響 / 貪睡的鬧鐘被修改或刪除：停止並通知呼叫端
+  function clearActiveIf(state, id) {
+    if (!state.active || state.active.id !== id) return [];
+    state.active = null;
+    return [{ type: 'stop', id }];
+  }
+
+  // 開機 (從存檔讀回) 後呼叫：下一次 tick 會重新發出目前響鈴狀態的事件，避免接回後第一輪靜音
+  function markBooted(state) {
+    state.booted = true;
+  }
+
   function updateAlarm(state, id, fields, now) {
     const a = find(state, id);
     if (!a) return { error: 'notfound' };
@@ -64,17 +76,16 @@
     const err = validate(merged);
     if (err) return { error: err };
     Object.assign(a, merged, { armedAt: now });
-    if (state.active && state.active.id === id) state.active = null;
-    return { ok: true };
+    return { ok: true, events: clearActiveIf(state, id) };
   }
 
   function deleteAlarm(state, id) {
     const i = state.alarms.findIndex((a) => a.id === id);
     if (i < 0) return { error: 'notfound' };
     state.alarms.splice(i, 1);
-    if (state.active && state.active.id === id) state.active = null;
+    const events = clearActiveIf(state, id);
     state.missed = state.missed.filter((m) => m.id !== id);
-    return { ok: true };
+    return { ok: true, events };
   }
 
   // 最近一次應觸發時間 (≤ now 且 > now - 24h)，沒有則回傳 0
@@ -131,7 +142,8 @@
   }
 
   function tick(state, now, localParts) {
-    const before = state.active ? Object.assign({}, state.active) : null;
+    const before = state.active && !state.booted ? Object.assign({}, state.active) : null;
+    delete state.booted;
     const missedIds = [];
 
     // 1. 未觸發的應響時間，依時間先後 (同時間 id 小者優先) 逐一處理
@@ -146,7 +158,7 @@
     for (const { a, occ } of due) {
       advance(state, occ, missedIds);
       a.lastFired = occ;
-      if (state.active && state.active.occurrence === occ) continue; // 同一分鐘只響一次
+      if (state.active && state.active.occurrence === occ) { disableIfOneShot(state, a.id); continue; } // 同一分鐘只響一次
       if (state.active) disableIfOneShot(state, state.active.id);    // 被新鬧鐘接手
       state.active = { id: a.id, occurrence: occ, phase: 'ring', phaseStart: occ, auto: 0 };
     }
@@ -199,7 +211,7 @@
   const api = {
     MAX_ALARMS, STYLE, THEME_COUNT, LABEL_MAX_BYTES,
     createState, validate, addAlarm, updateAlarm, deleteAlarm,
-    tick, snooze, dismiss, ackMissed, ackAllMissed, latestOccurrence,
+    tick, snooze, dismiss, ackMissed, ackAllMissed, latestOccurrence, markBooted,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.AlarmCore = api;

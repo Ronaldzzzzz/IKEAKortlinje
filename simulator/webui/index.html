@@ -173,6 +173,7 @@ const STR = {
     intro: '請看時鐘螢幕上的 6 位數驗證碼，輸入後即可配對這個裝置（60 秒內有效）。',
     name: '裝置名稱', confirm: '配對', again: '重新產生驗證碼',
     errors: { code: '驗證碼不正確', expired: '驗證碼已過期，請重新產生', locked: '錯誤太多次，請重新產生驗證碼' },
+    startErrors: { wait: '請稍候 30 秒再產生新的驗證碼', locked: '錯誤太多次，請 10 分鐘後再試' },
   },
   set: {
     general: '一般', tz: '時區', brightness: '亮度', clockStyle: '時鐘樣式', styles: { hybrid: '折衷版（含秒數）', original: '原廠粗體' },
@@ -400,8 +401,9 @@ $('edSave').addEventListener('click', async () => {
   const label = $('edLabel').value.trim();
   if (utf8Len(label) > 15) { $('edErr').textContent = errText('label'); return; }
   const body = { hour: h, minute: m, days: edDays, style: +$('edStyle').value, theme: +$('edTheme').value, snooze: +$('edSnooze').value, label };
-  const r = editing == null ? await api('POST', '/api/alarms', Object.assign({ enabled: true }, body))
-    : await api('PUT', `/api/alarms/${editing}`, body);
+  // 儲存一律啟用：使用者改了時間就是要它響 (例如已響過而自動關閉的「只響一次」鬧鐘)
+  body.enabled = true;
+  const r = editing == null ? await api('POST', '/api/alarms', body) : await api('PUT', `/api/alarms/${editing}`, body);
   if (r.status === 200) closeEditor();
   else $('edErr').textContent = errText(r.json && r.json.error);
 });
@@ -474,7 +476,8 @@ function showPairing(target, onPaired) {
   const q = (k) => target.querySelector(`[data-pair="${k}"]`);
   const start = async () => {
     const r = await api('POST', '/api/pair/start');
-    q('err').textContent = r.status === 200 ? '' : errText(r.json && r.json.error);
+    const code = r.json && r.json.error;
+    q('err').textContent = r.status === 200 ? '' : (P.startErrors[code] || errText(code));
     q('code').value = '';
     q('code').focus();
   };

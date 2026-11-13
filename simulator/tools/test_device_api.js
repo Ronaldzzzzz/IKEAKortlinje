@@ -92,6 +92,7 @@ test('pairFlow', () => {
   for (let i = 0; i < 4; i++) assert.equal(call(api, 'POST', '/api/pair/confirm', { code: wrong, name: 'x' }).json.error, 'code');
   assert.equal(call(api, 'POST', '/api/pair/confirm', { code: wrong, name: 'x' }).json.error, 'locked');
   assert.equal(call(api, 'POST', '/api/pair/confirm', { code: h.shownCode, name: 'x' }).json.error, 'locked');
+  h.t += 30;   // 產生驗證碼有 30 秒冷卻
   call(api, 'POST', '/api/pair/start');
   h.t += 61;
   assert.equal(call(api, 'POST', '/api/pair/confirm', { code: h.shownCode, name: 'x' }).json.error, 'expired');
@@ -232,6 +233,57 @@ test('updateRejects', () => {
   assert.equal(r.status, 409);
   assert.equal(r.json.error, 'ringing');
   assert.equal(call(api, 'POST', '/api/update', { name: 'x.bin', size: 1000 }).status, 401, 'needs pairing');
+});
+
+test('editingRingingAlarmNotifiesHost', () => {
+  const { h, api } = mk();
+  h.events = [];
+  h.onAlarmEvents = (evs) => h.events.push(...evs);
+  const id = call(api, 'POST', '/api/alarms', { hour: 0, minute: 0, days: 0x7F, style: 1 }).json.id;
+  h.st.active = { id, occurrence: T0, phase: 'ring', phaseStart: T0, auto: 0 };
+  call(api, 'PUT', `/api/alarms/${id}`, { minute: 30 });
+  assert.deepEqual(h.events, [{ type: 'stop', id }]);
+  h.st.active = { id, occurrence: T0, phase: 'snooze', phaseStart: T0, auto: 1 };
+  call(api, 'DELETE', `/api/alarms/${id}`);
+  assert.deepEqual(h.events, [{ type: 'stop', id }, { type: 'stop', id }]);
+});
+
+test('pollingDoesNotWearStorage', () => {
+  const { h, api } = mk();
+  const tok = pair(h, api);
+  let writes = 0;
+  const set = h.storage.set;
+  h.storage.set = (k, v) => { writes++; set(k, v); };
+  for (let i = 0; i < 1800; i++) { h.t += 2; call(api, 'GET', '/api/settings', null, tok); }   // 1 小時、每 2 秒
+  assert.ok(writes <= 2, 'writes ' + writes);
+});
+
+test('pairStartCooldown', () => {
+  const { h, api } = mk();
+  assert.equal(call(api, 'POST', '/api/pair/start').status, 200);
+  const first = h.shownCode;
+  const r = call(api, 'POST', '/api/pair/start');
+  assert.equal(r.status, 429);
+  assert.equal(r.json.error, 'wait');
+  assert.equal(h.shownCode, first, 'code on screen unchanged');
+  h.t += 30;
+  assert.equal(call(api, 'POST', '/api/pair/start').status, 200);
+});
+
+test('pairGlobalLockout', () => {
+  const { h, api } = mk();
+  const wrong = (c) => (c === '000000' ? '111111' : '000000');
+  for (let round = 0; round < 4; round++) {
+    assert.equal(call(api, 'POST', '/api/pair/start').status, 200);
+    for (let i = 0; i < 5; i++) call(api, 'POST', '/api/pair/confirm', { code: wrong(h.shownCode) });
+    h.t += 30;
+  }
+  const r = call(api, 'POST', '/api/pair/start');   // 已累計 20 次錯誤
+  assert.equal(r.status, 429);
+  assert.equal(r.json.error, 'locked');
+  h.t += 600;
+  assert.equal(call(api, 'POST', '/api/pair/start').status, 200);
+  assert.equal(call(api, 'POST', '/api/pair/confirm', { code: h.shownCode, name: 'ok' }).status, 200);
 });
 
 test('unknownRoute', () => {

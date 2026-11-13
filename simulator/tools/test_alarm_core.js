@@ -193,4 +193,28 @@ test('idWrapsWithin255', () => {
   for (let i = 0; i < 300; i++) { const id = add(st, {}); assert.ok(id >= 1 && id <= 255 && id !== keep); AC.deleteAlarm(st, id); }
 });
 
+test('editOrDeleteRingingEmitsStop', () => {
+  const st = fresh(); add(st, {}); add(st, { minute: 30 });
+  tick(st, T(0, 7, 10));
+  assert.deepEqual(AC.updateAlarm(st, 1, { minute: 50 }, T(0, 7, 11)).events, [{ type: 'stop', id: 1 }]);
+  tick(st, T(0, 7, 30));
+  assert.deepEqual(AC.deleteAlarm(st, 2).events, [{ type: 'stop', id: 2 }]);
+  assert.deepEqual(AC.updateAlarm(st, 1, { minute: 55 }, T(0, 7, 31)).events, []);
+});
+
+test('rebootReplaysRing', () => {
+  let st = fresh(); add(st, {});
+  tick(st, T(0, 7, 10));
+  st = JSON.parse(JSON.stringify(st));
+  AC.markBooted(st);
+  assert.deepEqual(types(tick(st, T(0, 7, 10, 30))), ['ring:1']);
+  assert.deepEqual(tick(st, T(0, 7, 11)), []);
+});
+
+test('sameMinuteOneShotDisabled', () => {
+  const st = fresh(); add(st, {}); add(st, { days: 0 });
+  tick(st, T(0, 7, 10));
+  assert.equal(alarm(st, 2).enabled, false);
+});
+
 console.log(`${passed} passed`);

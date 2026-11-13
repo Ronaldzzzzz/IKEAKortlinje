@@ -48,6 +48,11 @@ const cases = {
   settings: [['set', 1, 0, 5], ['add', 7, 10, D, 0, 0, 2, '', PRE], ['run', T(0, 7, 9), T(0, 7, 15)], ['set', 3, 5, 9], ['run', T(1, 7, 9), T(1, 9, 0)]],
   validation: [['add', 7, 0, 0, 0, 0, 0, '', PRE], ['add', 7, 0, 0, 0, 0, 31, '', PRE], ['add', 24, 0, 0, 0, 0, 9, '', PRE], ['add', 7, 0, 0, 2, 13, 9, '', PRE],
     ['add', 7, 0, 0, 0, 0, 9, '一二三四五六', PRE], ['add', 7, 0, 0, 0, 0, 9, '一二三四五', PRE]],
+  edit_delete_ringing: [['add', 7, 10, D, 1, 0, 9, '', PRE], ['add', 7, 30, D, 0, 0, 9, '', PRE], ['tick', T(0, 7, 10)],
+    ['upd', 1, 7, 50, D, 1, 1, 0, 9, T(0, 7, 11)], ['tick', T(0, 7, 30)], ['del', 2], ['upd', 1, 7, 55, D, 1, 1, 0, 9, T(0, 7, 31)]],
+  reboot_ringing: [['add', 7, 10, D, 1, 0, 9, '', PRE], ['tick', T(0, 7, 10)], ['reload'], ['tick', T(0, 7, 10, 30)], ['tick', T(0, 7, 11)],
+    ['snooze', T(0, 7, 11)], ['reload'], ['tick', T(0, 7, 12)], ['tick', T(0, 7, 20)]],
+  same_minute_one_shot: [['add', 7, 10, D, 0, 0, 9, '', PRE], ['add', 7, 10, 0, 0, 0, 9, '', PRE], ['tick', T(0, 7, 10)]],
 };
 // 64 個上限 + id 循環
 const full = [];
@@ -69,7 +74,8 @@ for (const [name, ops] of Object.entries(cases)) {
     } else if (k === 'upd') {
       const r = AC.updateAlarm(st, a[0], { hour: a[1], minute: a[2], days: a[3], enabled: !!a[4], style: a[5], theme: a[6], snooze: a[7] }, a[8]);
       res = r.ok ? 'ok' : 'invalid';
-    } else if (k === 'del') res = AC.deleteAlarm(st, a[0]).ok ? 'ok' : 'notfound';
+      evs = r.events || [];
+    } else if (k === 'del') { const r = AC.deleteAlarm(st, a[0]); res = r.ok ? 'ok' : 'notfound'; evs = r.events || []; }
     else if (k === 'tick') evs = AC.tick(st, a[0], localParts);
     else if (k === 'run') for (let t = a[0]; t <= a[1]; t += 30) evs.push(...AC.tick(st, t, localParts));
     else if (k === 'snooze') evs = AC.snooze(st, a[0]);
@@ -77,7 +83,7 @@ for (const [name, ops] of Object.entries(cases)) {
     else if (k === 'ack') AC.ackMissed(st, a[0], a[1] ? 'disable' : 'keep');
     else if (k === 'ackall') AC.ackAllMissed(st);
     else if (k === 'set') Object.assign(st.settings, { ringMin: a[0], maxAuto: a[1], defaultSnooze: a[2] });
-    else if (k === 'reload') st = JSON.parse(JSON.stringify(st));
+    else if (k === 'reload') { st = JSON.parse(JSON.stringify(st)); AC.markBooted(st); }
     const nums = [];
     let label = '';
     for (const v of a) { if (typeof v === 'string') label = v; else nums.push(v); }

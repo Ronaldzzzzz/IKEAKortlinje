@@ -11,6 +11,9 @@
 
   const THEMES = ['小精靈', '恐龍', '瑪利歐', '太空侵略者', '寶可夢', '街機接關', '藍屏', '俄羅斯方塊', '貪食蛇', '笨鳥先飛', '節奏音軌', '公路賽車', '乒乓球'];
   const PAIR_SECONDS = 60, PAIR_MAX_TRIES = 5, MAX_DEVICES = 8;
+  const PAIR_COOLDOWN = 30;                                // 兩次產生驗證碼至少間隔 (秒)
+  const PAIR_FAIL_WINDOW = 3600, PAIR_FAIL_LIMIT = 20, PAIR_LOCKOUT = 600;   // 1 小時內錯 20 次 → 鎖 10 分鐘
+  const LAST_USED_SAVE_EVERY = 86400;                      // lastUsed 只放 RAM，一天最多存一次 (避免 NVS 磨損)
   const DEVICES_KEY = 'kortlinje_devices_v1';
   const PROTECTED = ['/api/settings', '/api/system', '/api/log', '/api/test', '/api/devices', '/api/update'];
 
@@ -64,12 +67,21 @@
     try { devices = JSON.parse(host.storage.get(DEVICES_KEY) || '[]'); } catch (e) { devices = []; }
     const saveDevices = () => { try { host.storage.set(DEVICES_KEY, JSON.stringify(devices)); } catch (e) { /* 忽略 */ } };
 
+    const lastSaved = new Map(devices.map((d) => [d.id, d.lastUsed]));
     function authorize(token) {
       const d = token && devices.find((x) => x.token === token);
       if (!d) return null;
       d.lastUsed = host.now();
-      saveDevices();
+      if (d.lastUsed - (lastSaved.get(d.id) || 0) >= LAST_USED_SAVE_EVERY) { lastSaved.set(d.id, d.lastUsed); saveDevices(); }
       return d;
+    }
+    let pairFails = [];        // 錯誤時間點 (秒)
+    let pairLockedUntil = 0;
+    function pairLocked(now) {
+      if (now < pairLockedUntil) return true;
+      pairFails = pairFails.filter((t) => t > now - PAIR_FAIL_WINDOW);
+      if (pairFails.length >= PAIR_FAIL_LIMIT) { pairLockedUntil = now + PAIR_LOCKOUT; pairFails = []; host.log('配對錯誤太多次，暫停配對 10 分鐘'); return true; }
+      return false;
     }
 
     const routes = [];
@@ -92,6 +104,7 @@
     route('PUT', '/api/alarms/:id', (m, body) => {
       const r = AC.updateAlarm(host.state(), +m[1], body || {}, host.now());
       if (r.error) return fail(r.error === 'notfound' ? 404 : 400, r.error);
+      if (r.events.length && host.onAlarmEvents) host.onAlarmEvents(r.events);
       host.save();
       host.log(`網頁修改鬧鐘 #${m[1]}`);
       return ok();
@@ -99,6 +112,7 @@
     route('DELETE', '/api/alarms/:id', (m) => {
       const r = AC.deleteAlarm(host.state(), +m[1]);
       if (r.error) return fail(404, r.error);
+      if (r.events.length && host.onAlarmEvents) host.onAlarmEvents(r.events);
       host.save();
       host.log(`網頁刪除鬧鐘 #${m[1]}`);
       return ok();
@@ -115,7 +129,10 @@
     route('GET', '/api/monster', () => (host.monster ? ok(host.monster()) : fail(503, 'unavailable')));
 
     route('POST', '/api/pair/start', () => {
-      pair = { code: randomCode(), expires: host.now() + PAIR_SECONDS, tries: 0, locked: false };
+      const now = host.now();
+      if (pairLocked(now)) return fail(429, 'locked');
+      if (pair && now < pair.started + PAIR_COOLDOWN) return fail(429, 'wait');
+      pair = { code: randomCode(), started: now, expires: now + PAIR_SECONDS, tries: 0, locked: false };
       host.showPairCode(pair.code);
       host.log('網頁要求配對');
       return ok({ seconds: PAIR_SECONDS });
@@ -125,12 +142,14 @@
       if (pair.locked) return fail(403, 'locked');
       if (host.now() > pair.expires) { pair = null; return fail(403, 'expired'); }
       if (!body || String(body.code) !== pair.code) {
+        pairFails.push(host.now());
         if (++pair.tries >= PAIR_MAX_TRIES) { pair.locked = true; host.hidePairCode(); return fail(403, 'locked'); }
         return fail(403, 'code');
       }
       pair = null;
       host.hidePairCode();
       const now = host.now();
+      lastSaved.set(devices.reduce((m, x) => Math.max(m, x.id), 0) + 1, now);
       const d = { id: devices.reduce((m, x) => Math.max(m, x.id), 0) + 1, name: String((body.name || '未命名裝置')).slice(0, 32), token: randomHex(16), pairedAt: now, lastUsed: now };
       devices.push(d);
       while (devices.length > MAX_DEVICES) {
