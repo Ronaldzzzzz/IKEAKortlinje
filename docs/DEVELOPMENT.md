@@ -18,6 +18,7 @@
 ├── simulator/
 │   ├── index.html                   42×9 模擬器 (所有場景與怪獸的唯一原始碼)
 │   ├── firmware_preview.html        韌體播放預覽
+│   ├── vipnytt.html, vipnytt/       VIPnytt/Kortlinje 30 個顯示模式的對照移植 (只供參考)
 │   ├── alarm_core.js                鬧鐘排程核心 (韌體 AlarmSchedule.h 逐行移植自此)
 │   ├── device_api.js                模擬的時鐘端 API (網頁設定介面使用)
 │   ├── webui/index.html             手機設定網頁 (正式介面，之後嵌入韌體)
@@ -36,6 +37,7 @@ node simulator/tools/export_monster.js    # 怪獸圖元 → firmware/MonsterSpr
 bash tests/host/run.sh                   # 電腦上跑韌體測試 (假 Arduino 環境)
 node simulator/tools/test_alarm_core.js  # 鬧鐘核心測試
 node simulator/tools/test_device_api.js  # 時鐘端 API 測試
+node simulator/tools/test_vipnytt_modes.js  # VIPnytt 模式對照頁
 node simulator/tools/check_webui_size.js # 網頁 gzip 大小 (≤ 60 KB)
 ```
 

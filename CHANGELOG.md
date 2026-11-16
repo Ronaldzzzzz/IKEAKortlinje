@@ -2,6 +2,10 @@
 
 ## 未發佈
 
+### VIPnytt 模式對照頁
+* `simulator/vipnytt.html`：把 VIPnytt/Kortlinje（MIT）韌體的 30 個顯示模式逐行移植到瀏覽器，分成時間與資訊、互動、氛圍動畫、自動遊戲四組，標出本專案有沒有相近功能；可調時間、溫濕度、天氣、跑馬燈文字與字型、倒數秒數，並可直接在點陣上塗鴉。只供比較，不是本專案的功能。
+* 字型由 `simulator/tools/import_vipnytt_fonts.js` 從上游原始碼轉成 `simulator/vipnytt/fonts.js`（8 套）；新增 `test_vipnytt_modes.js`。
+
 ### 網頁設定介面與鬧鐘管理（規格書第五節）
 * **鬧鐘排程核心** `simulator/alarm_core.js`：不限數量（上限 64）、星期重複 / 只響一次、三種響法（隨機盲盒 / 指定主題 / 簡單）、每個鬧鐘可設貪睡分鐘；無人處理自動貪睡，達上限後記為錯過；斷電與時間跳動後補判（約 35 分鐘內補響，超過記錯過）；同分鐘只響一次、後到的鬧鐘接手。
 * **韌體** `firmware/AlarmSchedule.h`：逐行移植上述核心並存 NVS；`tests/host` 以 159 個步驟逐步比對 JS 與 C++ 結果完全一致。
