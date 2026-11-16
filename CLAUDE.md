@@ -8,6 +8,7 @@
 ## 先讀哪裡
 * `retro_clock_features_spec.md`：功能規格（唯一依據）。第八節「目前進度 / 接下來 / 網頁介面移植到韌體時要處理 / 延後事項」就是待辦清單。
 * `CHANGELOG.md`「未發佈」：上次發佈之後做了什麼。
+* `docs/DEVELOPMENT.md`：專案結構、匯出工具與測試指令。README 是給一般使用者看的，開發資訊不要寫回 README。
 * `ikea_clock_modding_guide.md`：硬體改裝指南（內容來自上游，尚未經實機逐條驗證）。
 
 ## 開發約定
