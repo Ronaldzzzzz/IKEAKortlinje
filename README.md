@@ -28,8 +28,8 @@
 | -------------------------------------------------- | -------------------------- |
 | [材料與工具](ikea_clock_modding_guide.md#二-材料與工具清單-bom) | 需要準備的零件、工具與預估費用            |
 | [接線對照表](ikea_clock_modding_guide.md#三-完整接線對照總表)    | 原廠電路板與 ESP32 的對應腳位         |
-| [拆機](ikea_clock_modding_guide.md#第一步拆卸外殼與內部整理)     | 打開外殼（卡扣角度圖解）               |
-| [焊接與接線](ikea_clock_modding_guide.md#四-逐步改裝施工流程)    | 切斷原廠主控、焊接面板訊號線、按鍵、蜂鳴器與電源   |
+| [拆機](ikea_clock_modding_guide.md#第一步拆卸外殼)     | 打開外殼（卡扣角度圖解）               |
+| [焊接與接線](ikea_clock_modding_guide.md#四-逐步改裝施工流程)    | 拆除原廠主控、通電量測、焊接顯示、按鍵、蜂鳴器、溫濕度與電源   |
 | [燒錄與連網](ikea_clock_modding_guide.md#五-軟體燒錄與初次配網)   | 安裝開發環境、第一次燒錄、讓時鐘連上家中 Wi-Fi |
 
 需要基本的焊接經驗。動手前請先看文末的免責聲明。
@@ -45,7 +45,7 @@
 * [`kobebeefg/ikea-clock-lab`](https://github.com/kobebeefg/ikea-clock-lab)（經原作者同意，其程式碼可在本專案中使用並以 MIT 授權發佈；著作權屬原作者）
 * [`VIPnytt/Kortlinje`](https://github.com/VIPnytt/Kortlinje)（MIT License，著作權屬原作者）
 
-v0.1 只參考上述專案的硬體研究成果並附上連結，尚未收錄其原始碼；日後引用其程式碼時，會在對應檔案註明出處與原作者著作權。
+改裝方式以 VIPnytt/Kortlinje 的 wiki 為準；`firmware/KortlinjeHardware.h` 依其韌體在 ESP32 上重新實作，檔案開頭註明出處與原作者著作權。
 
 ## AI 輔助開發
 

@@ -10,6 +10,12 @@
 * **時鐘端 API** `simulator/device_api.js`：網頁只依賴這份路由，韌體日後照抄。
 * **測試**：主機測試移入 repo（`bash tests/host/run.sh`），新增 `test_alarm_core.js`、`test_device_api.js`、`check_webui_size.js`。
 
+### 改裝方式改依 VIPnytt/Kortlinje wiki
+* **改裝指南**重寫：拆除原廠主控 `U3`（取代拆 6 顆電阻與剪線）、焊 ESP32 前先通電量測各訊號電壓、按鍵排線直接接 ESP32、加入溫濕度晶片 `U6` 與環境光（選配）、改用 USB 簡化供電（不支援電池備援）。移除舊版錯誤的「右前腳 NTC 溫度」接法。
+* **原廠硬體驅動** `firmware/KortlinjeHardware.h`：依 VIPnytt/Kortlinje（MIT）的 RP2350 韌體在 ESP32 上重新實作：VK1640 顯示與 5 顆指示燈、8 段亮度、按鍵分壓梯（自動校正、防彈跳）、U6 溫濕度（中斷記錄波形，不阻塞）、光感。
+* **腳位表** `firmware/PinSettings.h`：正面 11 支腳接必要訊號，光感接背面 MTCK 焊點。
+* **測試** `tests/host/test_hardware.cpp`：像素對應與上游 LED_MAP 全部 384 個位址一致、以假晶片解碼 VK1640 時序、按鍵與溫濕度解碼、光感延遲。
+
 ## v0.1 —— 2026-11-12（軟體邏輯與模擬器階段）
 
 第一個版本，完成所有不需要實機的部分。按鍵映射、聲音與實機整合等硬體焊接完成後再處理（見規格書「八、實施排程與驗收準則 → 延後事項」）。
