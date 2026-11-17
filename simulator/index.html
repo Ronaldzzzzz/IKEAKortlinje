@@ -4298,6 +4298,7 @@
     (function bindInterludeControls() {
       const el = (id) => document.getElementById(id);
       const c = SIM_SETTINGS.interlude;
+      if ((c.ids || []).includes('aurora') && !c.ids.includes('electric')) c.ids.push('electric');   // 舊設定：極光已改為電流
       c.ids = (c.ids || []).filter((id) => Interlude.ANIMS[id]);
       const list = el('ilList');
       for (const id of Interlude.IDS) {

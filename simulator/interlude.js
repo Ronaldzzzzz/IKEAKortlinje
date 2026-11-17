@@ -9,7 +9,7 @@
  *   render 寫入全黑的 out。所有動畫都是全畫面，播放時不顯示時間 (只有數字崩解以時間數字當素材)。
  *   env.monster：目前怪獸的造型 { frames: [['#..', ...], ...] }（'#' 亮，其他暗），沒有則為 null。
  *
- * 下雨、落葉、生命遊戲、頻譜、波形、同心圓、閃粉、雜訊、煙火參考 VIPnytt/Kortlinje 的同名模式
+ * 下雨、落葉、生命遊戲、頻譜、波形、同心圓、雜訊、煙火參考 VIPnytt/Kortlinje 的同名模式
  * (https://github.com/VIPnytt/Kortlinje  MIT License, Copyright (c) 2026 Jan-Petter Gundersen)，
  * 依本專案的介面與 42×9 畫面改寫。
  * ===================================================================== */
@@ -169,18 +169,6 @@
     };
   });
 
-  def('glitter', { name: '閃粉', source: 'VIPnytt' }, (rng) => {
-    const sparks = [];                                                   // 每顆亮 2~6 步後熄滅，同時約 30 顆
-    return {
-      stepMs: 30, durationMs: 12000,
-      step() {
-        for (let i = sparks.length - 1; i >= 0; i--) if (--sparks[i].life <= 0) sparks.splice(i, 1);
-        while (sparks.length < 30) sparks.push({ i: rng.rand(N), life: rng.range(2, 7) });
-      },
-      render(out) { for (const sp of sparks) out[sp.i] = 1; },
-    };
-  });
-
   def('noise', { name: '雜訊', source: 'VIPnytt' }, (rng) => {
     const dots = Array.from({ length: Math.floor(N / 9) }, () => rng.rand(N));
     let it = 0;
@@ -191,16 +179,23 @@
     };
   });
 
+  // 煙火：4 種花型隨機 —— 圓環、放射 (光芒向外射出)、菊花 (整條光芒)、星芒 (火花拖尾飛散)
+  // 光芒方向用正弦表：每條光芒在半徑 rr 的位置 = (2·rr·cos, rr·sin)，橫向拉寬 2 倍 (畫面 42×9 很扁)
+  const rdiv = (a, b) => Math.floor((2 * a + b) / (2 * b));               // 四捨五入的整數除法 (b > 0)
+  const rayPoint = (a, rr) => [rdiv(2 * rr * sin8(a + 64), 127), rdiv(rr * sin8(a), 127)];
+  const FW_TYPES = ['ring', 'burst', 'chrys', 'star'];
   def('firework', { name: '煙火', source: 'VIPnytt' }, (rng) => {
     const shells = [];
     let wait = 0;
-    // 圓環上的點：以半格計算距離，橫向拉寬 2 倍 (畫面 42×9 很扁)
-    const ring = (s, r, cb) => { for (let dy = -r; dy <= r; dy++) for (let dx = -2 * r; dx <= 2 * r; dx++) if ((isqrt(dx * dx + 4 * dy * dy) + 1) >> 1 === r) cb(dx, dy); };
+    const ring = (r, cb) => { for (let dy = -r; dy <= r; dy++) for (let dx = -2 * r; dx <= 2 * r; dx++) if ((isqrt(dx * dx + 4 * dy * dy) + 1) >> 1 === r) cb(dx, dy); };
+    const rays = (s, from, to, cb) => { for (let k = 0; k < s.rays; k++) { const a = s.phase + ((k * 256) / s.rays | 0); for (let rr = Math.max(1, from); rr <= to; rr++) { const [dx, dy] = rayPoint(a, rr); cb(dx, dy, k); } } };
     return {
       stepMs: 20, durationMs: 15000,
       step() {
         if (--wait <= 0 && shells.length < 2) {
-          shells.push({ x: rng.range(6, W - 6), y: H, top: rng.range(2, 5), r: 0, maxR: rng.range(2, 5), t: 0, stage: 0, seed: rng.rand(256) });
+          const type = FW_TYPES[rng.rand(FW_TYPES.length)];
+          shells.push({ type, x: rng.range(8, W - 8), y: H, top: rng.range(2, 5), r: 0, maxR: type === 'ring' ? rng.range(2, 5) : rng.range(3, 6),
+            rays: rng.chance(2) ? 8 : 12, phase: rng.rand(32), t: 0, stage: 0, seed: rng.rand(256) });
           wait = rng.range(30, 90);
         }
         for (const s of shells) {
@@ -213,10 +208,16 @@
       },
       render(out) {
         for (const s of shells) {
+          const p = (dx, dy, fall = 0) => set(out, s.x + dx, s.y + dy + fall);
           if (s.stage === 0) { set(out, s.x, s.y); if (s.t & 2) set(out, s.x, s.y + 1); continue; }
-          if (s.stage === 1) { ring(s, s.r, (dx, dy) => set(out, s.x + dx, s.y + dy)); continue; }
-          const fall = s.t >> 3, keep = 40 - s.t;                       // 剩下的火花比例隨時間降低
-          ring(s, s.maxR, (dx, dy) => { if (((dx * 37 + dy * 11 + s.seed) & 63) < keep + 24) set(out, s.x + dx, s.y + dy + fall); });
+          const fading = s.stage === 2, fall = fading ? s.t >> 3 : 0, keep = 40 - (fading ? s.t : 0);
+          const alive = (dx, dy) => !fading || ((dx * 37 + dy * 11 + s.seed) & 63) < keep + 24;      // 熄滅中：火花逐漸變少
+          const r = fading ? s.maxR : s.r;
+          if (s.type === 'ring') ring(r, (dx, dy) => { if (alive(dx, dy)) p(dx, dy, fall); });
+          else if (s.type === 'burst') rays(s, r - 1, r, (dx, dy) => { if (alive(dx, dy)) p(dx, dy, fall); });          // 一段段光芒往外射
+          else if (s.type === 'chrys') rays(s, fading ? r - 1 : 1, r, (dx, dy) => { if (alive(dx, dy)) p(dx, dy, fall); }); // 整條光芒，熄滅時剩末端
+          else rays(s, r, r, (dx, dy) => { if (alive(dx, dy)) { p(dx, dy, fall); if (!fading) set(out, s.x + (dx >> 1), s.y + (dy >> 1)); } }); // 星芒：火花＋半途拖尾
+          if (!fading && s.r <= 1) set(out, s.x, s.y);                                                // 爆炸中心閃一下
         }
       },
     };
@@ -248,7 +249,7 @@
 
   // 水面波紋：整數波動方程 (波速² = 1/4，穩定)，水滴落下成一圈圈波峰向外擴散、互相干涉
   def('ripple', { name: '水面波紋', source: '作者' }, (rng) => {
-    let cur = new Int32Array(N), prev = new Int32Array(N), wait = 0;
+    let cur = new Int32Array(N), prev = new Int32Array(N), wait = 3;
     return {
       stepMs: 40, durationMs: 15000,
       step() {
@@ -256,7 +257,7 @@
           const x = rng.range(3, W - 3), y = rng.range(2, H - 2);
           cur[at(x, y)] += 1600;
           for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) cur[at(x + dx, y + dy)] += 800;
-          wait = rng.range(12, 30);
+          wait = rng.range(45, 100);                                       // 1.8~4 秒一滴，讓波紋有時間擴散
         }
         const next = new Int32Array(N);
         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -419,21 +420,44 @@
     };
   });
 
-  // 極光：兩組正弦疊加的光帶緩慢流動、粗細變化
-  def('aurora', { name: '極光', source: 'Claude 提案' }, (rng) => {
-    let t = rng.rand(256);
+  // 電流：左右兩端電極之間的鋸齒電弧，每一下重新放電、偶爾分岔或同時兩道
+  def('electric', { name: '電流', source: 'Claude 提案' }, (rng) => {
+    let arcs = [], hold = 0, dark = 0;
+    // 從左到右的隨機折線：y 每格最多變 1，被拉回中央附近 (兩端接在電極上)
+    const bolt = (y0) => {
+      const ys = [y0];
+      for (let x = 1; x < W; x++) {
+        let y = ys[x - 1] + rng.range(-1, 2);
+        const pull = 4 - y;                                                // 越靠兩端越拉向中央
+        if ((x < 4 || x > W - 5) && pull) y += pull > 0 ? 1 : -1;
+        ys.push(Math.max(0, Math.min(H - 1, y)));
+      }
+      return ys;
+    };
+    const fire = () => {
+      arcs = [bolt(4)];
+      if (rng.chance(3)) arcs.push(bolt(4));                               // 偶爾兩道
+      if (rng.chance(2)) {                                                 // 分岔：從主電弧中段往上或下散開幾格
+        const x0 = rng.range(8, W - 8), dir = rng.chance(2) ? 1 : -1, len = rng.range(3, 7);
+        const br = []; let y = arcs[0][x0];
+        for (let k = 0; k < len; k++) { y += dir * (rng.chance(3) ? 0 : 1); br.push([x0 + k, y]); }
+        arcs.branch = br;
+      }
+      hold = rng.range(1, 4);                                              // 每道電弧亮 1~3 步
+    };
     return {
-      stepMs: 60, durationMs: 15000,
-      step() { t++; },
+      stepMs: 50, durationMs: 12000,
+      step() {
+        if (dark > 0) { dark--; if (!dark) fire(); return; }
+        if (--hold <= 0) { if (rng.chance(4)) { arcs = []; dark = rng.range(2, 8); } else fire(); }   // 偶爾斷電一下再放電
+      },
       render(out) {
-        for (let x = 0; x < W; x++) {
-          const mid = 4 * 128 + sin8(x * 5 + t * 2) * 2 + sin8(x * 11 - t * 3);           // 中心 (1/128 格)
-          const half = 64 + ((sin8(x * 7 + t) + 127) >> 1);                               // 半寬 0.5 ~ 1.5 格
-          for (let y = 0; y < H; y++) {
-            const d = Math.abs(y * 128 + 64 - mid);
-            if (d < half || (d < half + 64 && ((x + y + t) & 1))) set(out, x, y);     // 邊緣半透明
-          }
+        for (let y = 2; y <= 6; y++) { set(out, 0, y); set(out, W - 1, y); }    // 電極
+        for (const ys of arcs) for (let x = 0; x < W; x++) {
+          set(out, x, ys[x]);
+          if (x && Math.abs(ys[x] - ys[x - 1]) > 0) set(out, x, ys[x - 1]);       // 斜向處補點，線不斷
         }
+        if (arcs.branch) for (const [x, y] of arcs.branch) set(out, x, y);
       },
     };
   });

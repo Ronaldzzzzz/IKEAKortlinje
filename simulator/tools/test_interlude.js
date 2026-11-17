@@ -28,7 +28,8 @@ function run(id, seed, seconds, onFrame) {
   return { p, out, frames };
 }
 
-check(I.IDS.length === 22, `22 animations (got ${I.IDS.length})`);
+check(I.IDS.length === 21, `21 animations (got ${I.IDS.length})`);
+check(!I.ANIMS.glitter && !I.ANIMS.aurora && I.ANIMS.electric, 'glitter removed, aurora replaced by electric');
 check(I.IDS.every((id) => I.ANIMS[id].name && I.ANIMS[id].source), 'every animation has a name and a source');
 check(I.SIN[0] === 0 && I.SIN[64] === 127 && I.SIN[192] === -127, 'sine table');
 
