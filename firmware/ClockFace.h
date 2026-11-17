@@ -1,0 +1,152 @@
+#pragma once
+/**
+ * 時鐘畫面：5 種時鐘樣式、日期 / 星期畫面、資訊輪播、主畫面對調 (規格書「二、模式狀態機與時鐘待機顯示規格」)
+ *
+ * 逐行移植自 simulator/clock_face.js (唯一原始碼)；字型由 simulator/tools/export_display.js 匯出成 DisplayData.h。
+ * tests/host/test_display.cpp 與模擬器逐像素比對。
+ *
+ * 畫面緩衝：uint8_t f[42*9]，索引 y*42+x，1 = 亮 (與模擬器相同)。呼叫端負責清空與送到顯示器：
+ *   uint8_t buf[ClockFace::N] = {};
+ *   ClockFace::render(buf, ClockFace::HYBRID, t);
+ *   for (int i = 0; i < ClockFace::N; i++) display.drawPixel(i % 42, i / 42, buf[i]);
+ */
+#include <stdint.h>
+#include <string.h>
+#include "DisplayData.h"
+
+namespace ClockFace {
+
+static const int W = 42, H = 9, N = W * H;
+
+enum Style : uint8_t { ORIGINAL, HYBRID, BIG, SEG7, DATE, STYLE_COUNT };
+enum Page : uint8_t { PAGE_CLOCK, PAGE_DATE, PAGE_WEEKDAY };
+enum DateFormat : uint8_t { DATE_NUM, DATE_EN };
+
+struct Time { int h, m, s, ms, month, day, wday; };   // month 1..12、wday 0 = 週日
+
+// 設定字串 (網頁 / NVS) ↔ 列舉
+inline int styleFromId(const char *id) {
+  for (int i = 0; i < STYLE_COUNT; i++) if (strcmp(id, DisplayData::STYLE_IDS[i]) == 0) return i;
+  return -1;
+}
+
+// ---------- 繪圖工具 (超出畫面自動裁切) ----------
+inline void px(uint8_t *f, int x, int y) { if (x >= 0 && x < W && y >= 0 && y < H) f[y * W + x] = 1; }
+template <typename T> inline void blit(uint8_t *f, const T *rows, int nrows, int w, int x, int y) {
+  for (int r = 0; r < nrows; r++) for (int c = 0; c < w; c++) if (rows[r] & (1u << (w - 1 - c))) px(f, x + c, y + r);
+}
+inline void colon(uint8_t *f, int x, const int ys[4]) { for (int i = 0; i < 4; i++) { px(f, x, ys[i]); px(f, x + 1, ys[i]); } }
+static const int COLON_YS[4] = {1, 2, 6, 7};
+
+// 9 列高字型：數字用 7x9，其他查 GLYPH_CHARS；找不到回傳 -1
+inline int glyphIndex(char ch) {
+  for (int i = 0; DisplayData::GLYPH_CHARS[i]; i++) if (DisplayData::GLYPH_CHARS[i] == ch) return i;
+  return -1;
+}
+inline int glyphWidth(char ch) {
+  if (ch >= '0' && ch <= '9') return DisplayData::KORTLINJE_7x9_W[ch - '0'];
+  const int g = glyphIndex(ch);
+  return g < 0 ? -1 : DisplayData::GLYPH_W[g];
+}
+inline void drawGlyph(uint8_t *f, char ch, int x) {
+  if (ch >= '0' && ch <= '9') blit(f, DisplayData::KORTLINJE_7x9[ch - '0'], 9, DisplayData::KORTLINJE_7x9_W[ch - '0'], x, 0);
+  else { const int g = glyphIndex(ch); if (g >= 0) blit(f, DisplayData::GLYPH_ROWS[g], 9, DisplayData::GLYPH_W[g], x, 0); }
+}
+// 9 列高文字置中 (字距 1)
+inline int textWidth(const char *s) {
+  int w = -1;
+  for (; *s; s++) { const int gw = glyphWidth(*s); if (gw >= 0) w += gw + 1; }
+  return w < 0 ? 0 : w;
+}
+inline void drawText9(uint8_t *f, const char *s) {
+  int x = (W - textWidth(s)) / 2;                       // 寬度 ≤ 42，非負，整數除法 = floor
+  for (; *s; s++) { const int gw = glyphWidth(*s); if (gw >= 0) { drawGlyph(f, *s, x); x += gw + 1; } }
+}
+
+// 樣式 A 的時分 (原廠版位置)
+inline void drawKortlinjeHHMM(uint8_t *f, int h, int m) {
+  const int d[4] = {h / 10, h % 10, m / 10, m % 10};
+  const int xs[4] = {d[0] == 1 ? 1 : 0, 9, d[2] == 1 ? 27 : 26, 35};
+  for (int i = 0; i < 4; i++) blit(f, DisplayData::KORTLINJE_7x9[d[i]], 9, DisplayData::KORTLINJE_7x9_W[d[i]], xs[i], 0);
+}
+
+// ---------- 時鐘樣式 ----------
+inline void render(uint8_t *f, Style style, const Time &t) {
+  using namespace DisplayData;
+  const int h = t.h, m = t.m, s = t.s, ms = t.ms;
+  if (style == ORIGINAL) {
+    drawKortlinjeHHMM(f, h, m);
+    colon(f, 20, COLON_YS);
+  } else if (style == HYBRID) {
+    blit(f, BOLD_6x9[h / 10], 9, 6, 1, 0); blit(f, BOLD_6x9[h % 10], 9, 6, 8, 0);
+    colon(f, 15, COLON_YS);
+    blit(f, BOLD_6x9[m / 10], 9, 6, 18, 0); blit(f, BOLD_6x9[m % 10], 9, 6, 25, 0);
+    blit(f, TINY_3x5[s / 10], 5, 3, 34, 4); blit(f, TINY_3x5[s % 10], 5, 3, 38, 4);
+  } else if (style == BIG) {
+    const int d[4] = {h / 10, h % 10, m / 10, m % 10}, xs[4] = {0, 10, 23, 33};
+    for (int i = 0; i < 4; i++) blit(f, WIDE_9x9[d[i]], 9, 9, xs[i], 0);
+    colon(f, 20, COLON_YS);
+  } else if (style == SEG7) {
+    const int d[6] = {h / 10, h % 10, m / 10, m % 10, s / 10, s % 10}, xs[6] = {1, 7, 15, 21, 29, 35};
+    for (int i = 0; i < 6; i++) blit(f, SEG7_5x9[d[i]], 9, 5, xs[i], 0);
+    if (ms < 500) { px(f, 13, 2); px(f, 13, 6); px(f, 27, 2); px(f, 27, 6); }
+  } else if (style == DATE) {
+    blit(f, BOLD_6x9[h / 10], 9, 6, 0, 0); blit(f, BOLD_6x9[h % 10], 9, 6, 7, 0);
+    colon(f, 14, COLON_YS);
+    blit(f, BOLD_6x9[m / 10], 9, 6, 17, 0); blit(f, BOLD_6x9[m % 10], 9, 6, 24, 0);
+    blit(f, TINY_3x4[t.month / 10], 4, 3, 34, 0); blit(f, TINY_3x4[t.month % 10], 4, 3, 38, 0);
+    blit(f, TINY_3x4[t.day / 10], 4, 3, 34, 5); blit(f, TINY_3x4[t.day % 10], 4, 3, 38, 5);
+  }
+}
+
+// 錯過鬧鐘提示的閃爍像素 (無文字)：回傳點數，座標寫入 xs / ys
+inline int missedPixels(Style style, int xs[5], int ys[5]) {
+  static const int X[5] = {39, 41, 40, 39, 41}, Y[5] = {0, 0, 1, 2, 2};
+  if (style == HYBRID) { for (int i = 0; i < 5; i++) { xs[i] = X[i]; ys[i] = Y[i]; } return 5; }
+  int a = 20, b = 21;
+  if (style == SEG7) { a = 13; b = 27; } else if (style == DATE) { a = 14; b = 15; }
+  xs[0] = a; xs[1] = b; ys[0] = ys[1] = 4;
+  return 2;
+}
+
+// ---------- 日期 / 星期與資訊輪播 ----------
+// 日期文字：DATE_NUM = "11/17"、DATE_EN = "NOV 17"；buf 至少 8 bytes
+inline void dateText(char *buf, const Time &t, DateFormat fmt) {
+  if (fmt == DATE_EN) {
+    const char *mo = DisplayData::MONTHS[t.month - 1];
+    int n = 0;
+    for (; mo[n]; n++) buf[n] = mo[n];
+    buf[n++] = ' ';
+    if (t.day >= 10) buf[n++] = '0' + t.day / 10;
+    buf[n++] = '0' + t.day % 10;
+    buf[n] = 0;
+  } else {
+    buf[0] = '0' + t.month / 10; buf[1] = '0' + t.month % 10; buf[2] = '/';
+    buf[3] = '0' + t.day / 10; buf[4] = '0' + t.day % 10; buf[5] = 0;
+  }
+}
+inline void renderDate(uint8_t *f, const Time &t, DateFormat fmt) { char b[8]; dateText(b, t, fmt); drawText9(f, b); }
+inline void renderWeekday(uint8_t *f, const Time &t) { drawText9(f, DisplayData::WEEKDAYS[t.wday]); }
+
+struct InfoConfig { bool enabled; int clockSec, dateSec, weekdaySec; DateFormat dateFormat; };
+static const InfoConfig INFO_DEFAULT = {true, 50, 5, 5, DATE_NUM};
+struct InfoResult { Page page; int64_t cycle; };
+
+// localSec = 當地時間 epoch 秒 (≥ 0)，讓輪播對齊整分鐘；dismissedCycle = 按鍵跳過的輪次
+inline InfoResult infoPage(const InfoConfig &c, int64_t localSec, int64_t dismissedCycle) {
+  const int total = c.clockSec + c.dateSec + c.weekdaySec;
+  if (!c.enabled || total <= c.clockSec) return {PAGE_CLOCK, -1};
+  const int64_t cycle = localSec / total, pos = localSec - cycle * total;
+  if (cycle == dismissedCycle || pos < c.clockSec) return {PAGE_CLOCK, cycle};
+  return {pos < c.clockSec + c.dateSec ? PAGE_DATE : PAGE_WEEKDAY, cycle};
+}
+
+// 主畫面對調：作品當主畫面時，這一秒要不要顯示時間
+struct MainConfig { bool work; int workId; bool timeShowInterval; int everyMin, showSec; };
+inline bool mainShowsTime(const MainConfig &m, int64_t localSec, int64_t keyUntil) {
+  if (!m.work) return true;
+  if (localSec < keyUntil) return true;
+  return m.timeShowInterval && localSec % (m.everyMin * 60) < m.showSec;
+}
+
+} // namespace ClockFace

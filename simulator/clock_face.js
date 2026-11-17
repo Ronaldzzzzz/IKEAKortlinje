@@ -216,7 +216,7 @@
   const api = {
     W, H, STYLES, STYLE_IDS, WEEKDAYS, MONTHS, DATE_FORMATS, INFO_DEFAULT,
     FONTS: { KORTLINJE_FONT_7x9, KORTLINJE_BOLD_6x9, TINY_SECONDS_3x5, WIDE_9x9, SEG7_5x9, TINY_3x4 },
-    render, renderDate, renderWeekday, dateText, infoPage, mainShowsTime, missedPixels, textWidth,
+    render, renderDate, renderWeekday, dateText, infoPage, mainShowsTime, missedPixels, textWidth, glyph9, GLYPH_CHARS: Object.keys(GLYPHS_9).join(''),
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ClockFace = api;

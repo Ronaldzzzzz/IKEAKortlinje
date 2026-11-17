@@ -151,7 +151,7 @@ stateDiagram-v2
 1. ~~模擬器：時鐘樣式候選 ＋ 日期 / 星期輪播~~ ✅ 完成，已定案 5 種樣式。
 2. **模擬器：穿插動畫引擎與全部動畫、自動遊戲**（主模擬器卡片，可快轉到下一段）→ 作者刪減。🧪 已實作，第一輪刪減完成（21 種）。
 3. **網頁介面**：「🎨 畫面」分頁、塗鴉、動畫轉換、作品上傳 API、主畫面對調。🧪 模擬器已實作。
-4. **韌體移植**：只移植篩選後留下的項目；穿插動畫與 JS 共用同一個亂數產生器與固定種子，在 `tests/host` 逐像素比對。
+4. **韌體移植**：只移植篩選後留下的項目；穿插動畫與 JS 共用同一個亂數產生器與固定種子，在 `tests/host` 逐像素比對。✅ `ClockFace.h`、`Interlude.h`、`DisplayData.h` 已完成並逐像素比對通過（尚未實機；設定 / 作品的儲存與網頁路由待 ESP32 Web 伺服器）。
 
 ---
 
@@ -693,6 +693,7 @@ stateDiagram-v2
 |---|---|---|---|
 | 13 大鬧鐘主題（含所有角色、文字、特效） | 各主題 `renderXxx()` 與其 sprite 常數 | `node simulator/tools/export_firmware.js` | `firmware/AlarmClips.h`（預錄畫格，每格 `9 列 × 6 bytes`，`bit7 → bit0` 由左到右） |
 | 像素怪獸（40 種造型、16 個圖示、3×5 字型） | `MON_FORMS`、`MON_SPECIES`、`MON_ICONS`、`TEXT_FONT_3x5` | `node simulator/tools/export_monster.js` | `firmware/MonsterSprites.h`（每列 `uint16_t`，第 `c` 欄 = `bit (w-1-c)`；`body` 恆亮、`eyes` 睡覺時亮） |
+| 時鐘字型、日期 / 星期字母、穿插動畫資料表（正弦表、心電圖、生命遊戲圖案） | `clock_face.js` 的 `FONTS` / `glyph9`、`interlude.js` 的 `SIN` / `ECG_BEAT` / `LIFE_SEEDS` | `node simulator/tools/export_display.js` | `firmware/DisplayData.h` |
 | 時鐘數字 | `NUM_FONT_3x5`、`KORTLINJE_FONT_7x9`、`6×9` 粗體 | 手動同步 | `firmware/RetroBitmaps.h`（每列 `uint8_t`，第 `c` 欄 = `bit (w-1-c)`） |
 
 * 模擬器內的 sprite 有兩種寫法：數字陣列（每列一個整數，同上 `bit (w-1-c)` 編碼）與字串陣列（`'#'` 亮、`'o'` 怪獸眼睛、其他不亮）。
@@ -725,6 +726,9 @@ firmware/
 ├── AlarmSchedule.h          // 鬧鐘排程：資料 + 響鈴 / 貪睡 / 錯過狀態機 + 斷電補判 + NVS，逐行移植自 simulator/alarm_core.js
 ├── Tamagotchi.h             // 像素怪獸養成：規則層 (每遊戲分鐘結算) + 圖鑑 + 動畫 + NVS 記憶，逐行移植自模擬器
 ├── MonsterSprites.h         // ⚠️ 自動產生：40 種怪獸造型 + 圖示 + 3x5 字型 (PROGMEM)
+├── ClockFace.h              // 5 種時鐘樣式、日期 / 星期、資訊輪播、主畫面對調，逐行移植自 clock_face.js
+├── Interlude.h              // 21 種穿插動畫、自動遊戲、作品播放、排程，逐行移植自 interlude.js
+├── DisplayData.h            // ⚠️ 自動產生：時鐘字型、日期 / 星期字母、穿插動畫資料表
 ├── RetroSounds.h            // 非阻塞蜂鳴器引擎 (單音 / 指數滑音 / 樂譜) + 寵物呼叫音
 ├── RetroBitmaps.h           // 時鐘數字字型 (PROGMEM)
 ├── PinSettings.h            // XIAO ESP32-C6 腳位表 (依 VIPnytt wiki 的訊號改配)
@@ -759,6 +763,16 @@ firmware/
 * **驗證**：電腦上以假 Arduino 環境編譯韌體，與模擬器逐像素比對 247 個畫面（所有造型、刻度、提示、狀態頁、書架、各動作與對戰的關鍵時間點），並跑 15 天成長、衰減、睡眠減半、存讀檔、離線補算、按鍵流程與勝率。
 * **主程式介面**：`pet.begin()`、`pet.update()`（每圈）、`pet.render(frame, millis())`、`pet.key(1..4)`、`pet.quiet = alarm.isActive`（鬧鐘響時寵物不自動發聲），序列埠測試用 `pet.debug("poop" / "sick" / "evolve" / "skip 60" …)`。
 
+### 時鐘畫面與穿插動畫：韌體即時運算，與模擬器逐像素一致
+
+`ClockFace.h`、`Interlude.h` 逐行移植自 `simulator/clock_face.js`、`simulator/interlude.js`；字型與資料表由 `node simulator/tools/export_display.js` 匯出成 `DisplayData.h`。
+
+* **畫面緩衝**：兩者都畫進 `uint8_t buf[42*9]`（索引 `y*42+x`，與模擬器相同），由主程式送到顯示器。
+* **完全確定**：只用整數運算（正弦查表），亂數為 xorshift32；同一個種子、同樣的時間推進，韌體與模擬器的每一格都相同。移植時 JS 依序計算的亂數呼叫一律拆成依序的敘述（C++ 不保證參數的計算順序），負數除法用 `floorDiv`。
+* **驗證**：`tests/host/test_display.cpp` 比對 5 種樣式與日期 / 星期畫面、資訊輪播與主畫面規則、21 種動畫 × 2 個種子的每一步畫面雜湊（約 7 千步）、自動遊戲長跑統計、作品播放與 6 種排程情境。故意改錯亂數順序或阻尼係數，測試會指出第幾步開始不同並印出畫面。
+* **主程式介面**：`ClockFace::render(buf, style, t)` / `renderDate` / `renderWeekday` / `infoPage(cfg, localSec, dismissed)` / `mainShowsTime(main, localSec, keyUntil)`；`Interlude::Player::start(id, seed, &sprite)` → `advance(dt, input)` / `render(buf, input)` / `done()`；`Interlude::WorkPlayer`（作品 48 bytes / 格）；`Interlude::scheduleTick(cfg, st, localSec, ctx, rng)` 每秒一次；`spriteFromForm(MonsterSprites::FORMS[form], buf)` 取得怪獸造型。
+* **尚未處理（與 Web 伺服器一起做）**：設定存 NVS、作品存 LittleFS、`/api/display` 與 `/api/works` 路由、主迴圈切換時鐘 / 穿插 / 主畫面作品。
+
 ---
 
 ## 八、 實施排程與驗收準則
@@ -779,6 +793,7 @@ firmware/
 | 像素怪獸韌體 `Tamagotchi.h` + `MonsterSprites.h` | ✅ 已依模擬器改寫，電腦上逐像素比對通過（尚未實機） |
 | 網頁設定介面 `simulator/webui/` ＋ 鬧鐘排程 `alarm_core.js` / `AlarmSchedule.h` | ✅ 模擬器完成、已合併進 `main`；韌體排程已與模擬器逐步比對通過（尚未實機、尚無 ESP32 Web 伺服器） |
 | 原廠硬體驅動 `KortlinjeHardware.h` ＋ `PinSettings.h` | 🧪 依 VIPnytt/Kortlinje 重新實作；電腦上驗證像素對應與上游一致、VK1640 時序、按鍵 / 溫濕度解碼（尚未實機） |
+| 時鐘畫面 `ClockFace.h` ＋ 穿插動畫 `Interlude.h` ＋ `DisplayData.h` | ✅ 已依模擬器移植，電腦上逐像素 / 逐步比對通過（尚未實機） |
 | 整合 `ikea_clock.ino` 與實機驗收 | ⏳ 尚未開始 |
 
 ### 接下來（不需硬體，依序進行）
@@ -788,6 +803,7 @@ firmware/
 4. **迷你遊戲模式**：狀態圖有 `MiniGameMode`（恐龍 / 小精靈可玩），玩法、操作、計分尚無規格。
 5. **英文版文件**：README、改裝指南、規格書（圖片已全部改為無文字的編號標示）。
 6. **字型擴充（待討論）**：時鐘數字字型想增加更多選擇；中文跑馬燈、中文日期格式（`11月17日`，42 格寬放不下 7×9 數字＋兩個中文字，需要較小的數字或縮寫）也在這次一起討論。
+7. **網頁介面重新排版（待討論）**：加入「🎨 畫面」分頁後，整個網頁（手機與電腦）的排版需要重新編排（2026-11-17 作者提出）。
 
 每一項都照網頁設定頁的流程：先討論定規格 → 寫入本規格書 → 模擬器實作 → 有韌體部分則移植並在 `tests/host` 比對。
 
