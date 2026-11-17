@@ -84,16 +84,28 @@
     };
   });
 
-  // 生命遊戲：環形畫面 (上下左右相連，42×9 太小，有邊界會很快死光)。每一代只照 Conway 規則演化；
-  // 停滯 (12 代內出現重複畫面) 或快死光時，在隨機位置放一個會長很久的 R-pentomino 重新激活。
+  // 生命遊戲：環形畫面 (上下左右相連，42×9 太小，有邊界會很快死光)。開場在畫面上放 2~3 個會長很久的小圖案，
+  // 先停 0.7 秒讓人看到起點，之後每一代只照 Conway 規則演化；
+  // 停滯 (12 代內出現重複畫面) 或快死光時，在隨機位置放一個 R-pentomino 重新激活。
   const R_PENTOMINO = [[1, 0], [2, 0], [0, 1], [1, 1], [1, 2]];
+  const LIFE_SEEDS = [
+    R_PENTOMINO,
+    [[1, 0], [3, 1], [0, 2], [1, 2], [4, 2], [5, 2], [6, 2]],              // acorn
+    [[0, 0], [1, 0], [2, 0], [0, 1], [2, 1], [0, 2], [2, 2]],              // pi-heptomino
+    [[0, 0], [2, 0], [3, 0], [0, 1], [1, 1], [2, 1], [1, 2]],              // B-heptomino
+  ];
+  const stamp = (grid, shape, ox, oy) => { for (const [dx, dy] of shape) grid[((oy + dy) % H) * W + (ox + dx) % W] = 1; };
   const frameHash = (f) => { let h = 0x811c9dc5; for (let i = 0; i < N; i++) h = Math.imul(h ^ f[i], 0x01000193) >>> 0; return h; };   // FNV-1a
   def('life', { name: '生命遊戲', source: 'VIPnytt' }, (rng) => {
-    let grid = new Uint8Array(N), history = [];
-    for (let i = 0; i < N; i++) grid[i] = rng.rand(3) === 0 ? 1 : 0;      // 約 1/3 亮
+    let grid = new Uint8Array(N), history = [], hold = 4;
+    const seeds = rng.range(2, 4);                                         // 2~3 個圖案，平均分散在畫面寬度上
+    for (let k = 0; k < seeds; k++) stamp(grid, LIFE_SEEDS[rng.rand(LIFE_SEEDS.length)], Math.floor((k * W) / seeds) + rng.rand(Math.floor(W / seeds) - 7), rng.rand(H - 3));
     const self = {
-      stepMs: 180, durationMs: 15000, reseeded: false,
+      stepMs: 180, durationMs: 15000, reseeded: false, generated: false,
       step() {
+        self.generated = false;
+        if (hold > 0) { hold--; return; }                                  // 開場停一下
+        self.generated = true;
         const next = new Uint8Array(N);
         let pop = 0;
         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -106,8 +118,7 @@
         const h = frameHash(grid);
         self.reseeded = false;
         if (pop < 8 || history.includes(h)) {                             // 少於 8 格 (例如只剩一隻滑翔機繞圈) 也算停滯
-          const ox = rng.rand(W), oy = rng.rand(H);
-          for (const [dx, dy] of R_PENTOMINO) grid[((oy + dy) % H) * W + (ox + dx) % W] = 1;
+          stamp(grid, R_PENTOMINO, rng.rand(W), rng.rand(H));
           history = [];
           self.reseeded = true;
         } else {

@@ -77,7 +77,7 @@ for (const id of I.IDS.filter((x) => x !== 'crumble')) {
   let rule = 0, gens = 0, prev = null;
   for (let k = 0; k < 120; k++) {
     p.anim.step(inp); g.fill(0); p.anim.render(g, inp);
-    if (prev && !p.anim.reseeded) {
+    if (prev && p.anim.generated && !p.anim.reseeded) {
       gens++;
       let ok = true;
       for (let y = 0; y < 9; y++) for (let x = 0; x < 42; x++) {
@@ -90,6 +90,12 @@ for (const id of I.IDS.filter((x) => x !== 'crumble')) {
     prev = Uint8Array.from(g);
   }
   check(gens > 60 && rule === gens, `life: every normal generation follows Conway's rules on a torus (${rule}/${gens})`); }
+
+// 生命遊戲：從幾個小圖案開始生長 (一開始只有少數亮點，先停一下讓人看到起點，之後族群明顯長大)
+{ const pops = []; run('life', 3, 8, (out) => pops.push(lit(out)));
+  check(pops[0] > 0 && pops[0] <= 25, `life: starts from a few small seeds (${pops[0]} cells)`);
+  check(pops[3] === pops[0], 'life: holds the starting seeds briefly');
+  check(Math.max(...pops) >= pops[0] * 3, `life: grows from the seeds (max ${Math.max(...pops)})`); }
 
 // 左右堆疊：最後填滿整個畫面才結束
 { let full = false; run('stack', 1, 30, (out) => { if (lit(out) === N) full = true; }); check(full, 'stack: fills the whole screen'); }

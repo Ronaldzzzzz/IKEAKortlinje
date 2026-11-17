@@ -95,7 +95,7 @@ stateDiagram-v2
 |---|---|---|
 | 下雨 | VIPnytt | 雨滴由上往下落 |
 | 落葉 | VIPnytt | 葉子左右飄落並在底部堆積，停一陣子再從上方飄下 |
-| 生命遊戲 | VIPnytt | Conway 生命遊戲，環形畫面（上下左右相連），約 1/3 隨機播種；12 代內畫面重複或少於 8 格時，在隨機位置放一個 R-pentomino 重新激活 |
+| 生命遊戲 | VIPnytt | Conway 生命遊戲，環形畫面（上下左右相連）。開場只放 2~3 個會長很久的小圖案（R-pentomino、acorn、pi / B-heptomino），停 0.7 秒後開始生長；12 代內畫面重複或少於 8 格時，在隨機位置放一個 R-pentomino 重新激活 |
 | 頻譜 | VIPnytt | 等化器柱狀跳動 |
 | 波形 | VIPnytt | 捲動的正弦波形 |
 | 同心圓 | VIPnytt | 由中心向外擴散的圓 |
