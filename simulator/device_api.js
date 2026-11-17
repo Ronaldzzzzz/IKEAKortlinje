@@ -8,6 +8,8 @@
  * ===================================================================== */
 (function (root) {
   const AC = (typeof module !== 'undefined' && module.exports) ? require('./alarm_core.js') : root.AlarmCore;
+  // 時鐘樣式代號 (與 clock_face.js 的 STYLE_IDS 相同；韌體網頁不載入 clock_face.js，因此另列一份並由測試比對)
+  const CLOCK_STYLES = ['original', 'hybrid', 'big', 'bar', 'roll', 'seg7', 'date'];
 
   const THEMES = ['小精靈', '恐龍', '瑪利歐', '太空侵略者', '寶可夢', '街機接關', '藍屏', '俄羅斯方塊', '貪食蛇', '笨鳥先飛', '節奏音軌', '公路賽車', '乒乓球'];
   const PAIR_SECONDS = 30, PAIR_MAX_TRIES = 5, MAX_DEVICES = 8;
@@ -49,7 +51,7 @@
       const n = b.nightDim;
       if (!n || typeof n.enabled !== 'boolean' || !HHMM.test(n.from) || !HHMM.test(n.to) || !inRange(n.level, 1, 8)) return 'nightDim';
     }
-    if ('clockStyle' in b && b.clockStyle !== 'original' && b.clockStyle !== 'hybrid') return 'clockStyle';
+    if ('clockStyle' in b && !CLOCK_STYLES.includes(b.clockStyle)) return 'clockStyle';
     if ('ringMin' in b && !inRange(b.ringMin, 1, 10)) return 'ringMin';
     if ('maxAuto' in b && !inRange(b.maxAuto, 0, 5)) return 'maxAuto';
     if ('defaultSnooze' in b && !inRange(b.defaultSnooze, 1, 30)) return 'defaultSnooze';
@@ -259,7 +261,7 @@
     return { handle, cancelPair };
   }
 
-  const api = { create, createLog, validateSettings, THEMES };
+  const api = { create, createLog, validateSettings, THEMES, CLOCK_STYLES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DeviceApi = api;
 })(typeof window !== 'undefined' ? window : globalThis);

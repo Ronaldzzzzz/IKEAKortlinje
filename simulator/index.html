@@ -344,13 +344,16 @@
       </div>
       <div style="margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border);">
         <div style="font-size: 0.82rem; color: #cbd5e1; margin-bottom: 6px; font-weight: 600;">🎨 時鐘畫面樣式選擇（亦可按上方 KEY 3 切換）：</div>
-        <div class="btn-group">
-          <button class="opt-btn" id="btnClockStyleOriginal" onclick="setClockStyle('original')">原廠 / VIPnytt (7×9 粗體 HH:MM)</button>
-          <button class="opt-btn active" id="btnClockStyleHybrid" onclick="setClockStyle('hybrid')">折衷版 (原廠雙線粗胖時分 + 右下小秒)</button>
+        <div class="btn-group" id="clockStyleBtns"></div>
+        <div style="margin-top: 10px; font-size: 0.82rem; color: #cbd5e1;">
+          <label><input type="checkbox" id="infoEnabled"> 日期 / 星期輪播</label>
+          時鐘 <input type="number" id="infoClockSec" min="5" max="600" style="width:4.2em"> 秒 →
+          日期 <input type="number" id="infoDateSec" min="0" max="60" style="width:3.6em"> 秒 →
+          星期 <input type="number" id="infoWeekdaySec" min="0" max="60" style="width:3.6em"> 秒
+          <span style="color:var(--text-muted)">（對齊整分鐘；輪播中按任一鍵回時鐘）</span>
         </div>
       </div>
       <p style="margin-top:10px; font-size:0.8rem; color:var(--text-muted);" id="modeDesc">
-        🕒 目前為【折衷版】：保留原廠雙線粗胖筆畫 (6×9) 顯示 HH:MM + 2×2 恆亮粗冒號 + 右下角 3×5 小秒數。
       </p>
     </div>
 
@@ -523,6 +526,7 @@
   </div><!-- /workspace -->
 
   <script src="alarm_core.js"></script>
+  <script src="clock_face.js"></script>
   <script src="device_api.js"></script>
   <script>
     /* =====================================================================
@@ -595,39 +599,8 @@
       [0x7, 0x5, 0x7, 0x1, 0x7], // 9
     ];
 
-    // 樣式 A：IKEA 原廠 / VIPnytt/Kortlinje (KortlinjeFont.h 7x9 雙線加粗字體，數字 1 寬 6)
-    const KORTLINJE_FONT_7x9 = [
-      { w: 7, rows: [0b0111110, 0b1100011, 0b1100011, 0b1100011, 0b1100011, 0b1100011, 0b1100011, 0b1100011, 0b0111110] }, // 0
-      { w: 6, rows: [0b001100,  0b011100,  0b111100,  0b001100,  0b001100,  0b001100,  0b001100,  0b001100,  0b111111]  }, // 1
-      { w: 7, rows: [0b0111110, 0b1100011, 0b1100011, 0b0000110, 0b0001100, 0b0001100, 0b0011000, 0b0110000, 0b1111111] }, // 2
-      { w: 7, rows: [0b0111110, 0b1100011, 0b1100011, 0b0000011, 0b0001110, 0b0000011, 0b1100011, 0b1100011, 0b0111110] }, // 3
-      { w: 7, rows: [0b0000110, 0b0001110, 0b0011110, 0b0110110, 0b1100110, 0b1100110, 0b1111111, 0b0000110, 0b0000110] }, // 4
-      { w: 7, rows: [0b1111111, 0b1100000, 0b1100000, 0b1100000, 0b1111110, 0b0000011, 0b0000011, 0b0000011, 0b1111110] }, // 5
-      { w: 7, rows: [0b0111110, 0b1100011, 0b1100011, 0b1100000, 0b1111110, 0b1100011, 0b1100011, 0b1100011, 0b0111110] }, // 6
-      { w: 7, rows: [0b1111111, 0b0000011, 0b0000011, 0b0000011, 0b0000110, 0b0000110, 0b0001100, 0b0001100, 0b0001100] }, // 7
-      { w: 7, rows: [0b0111110, 0b1100011, 0b1100011, 0b1100011, 0b0111110, 0b1100011, 0b1100011, 0b1100011, 0b0111110] }, // 8
-      { w: 7, rows: [0b0111110, 0b1100011, 0b1100011, 0b1100011, 0b0111111, 0b0000011, 0b1100011, 0b1100011, 0b0111110] }, // 9
-    ];
-
-    // 右下角秒數專用 3x5 字體 (7 的筆畫更俐落)
-    const TINY_SECONDS_3x5 = [
-      [7,5,5,5,7], [2,6,2,2,7], [7,1,7,4,7], [7,1,7,1,7], [5,5,7,1,1],
-      [7,4,7,1,7], [7,4,7,5,7], [7,1,1,1,1], [7,5,7,5,7], [7,5,7,1,7]
-    ];
-
-    // 樣式 B：折衷版 6x9 原廠雙線粗胖字體 (保留垂直 2 格粗筆畫與導角，縮減 1 格內距以容納右下角秒數)
-    const KORTLINJE_BOLD_6x9 = [
-      [0b011110, 0b110011, 0b110011, 0b110011, 0b110011, 0b110011, 0b110011, 0b110011, 0b011110], // 0
-      [0b001100, 0b011100, 0b111100, 0b001100, 0b001100, 0b001100, 0b001100, 0b001100, 0b111111], // 1
-      [0b011110, 0b110011, 0b000011, 0b000110, 0b001100, 0b011000, 0b110000, 0b110000, 0b111111], // 2
-      [0b011110, 0b110011, 0b000011, 0b000011, 0b001110, 0b000011, 0b000011, 0b110011, 0b011110], // 3
-      [0b000110, 0b001110, 0b011110, 0b110110, 0b110110, 0b111111, 0b000110, 0b000110, 0b000110], // 4
-      [0b111111, 0b110000, 0b110000, 0b110000, 0b111110, 0b000011, 0b000011, 0b110011, 0b011110], // 5
-      [0b011110, 0b110011, 0b110000, 0b110000, 0b111110, 0b110011, 0b110011, 0b110011, 0b011110], // 6
-      [0b111111, 0b000011, 0b000011, 0b000110, 0b000110, 0b001100, 0b001100, 0b001100, 0b001100], // 7
-      [0b011110, 0b110011, 0b110011, 0b110011, 0b011110, 0b110011, 0b110011, 0b110011, 0b011110], // 8
-      [0b011110, 0b110011, 0b110011, 0b110011, 0b011111, 0b000011, 0b110011, 0b110011, 0b011110], // 9
-    ];
+    // 時鐘字型集中在 clock_face.js (配對碼、乒乓比分等也共用)
+    const { KORTLINJE_FONT_7x9, TINY_SECONDS_3x5, KORTLINJE_BOLD_6x9 } = ClockFace.FONTS;
 
     function drawDigit(num, x, y) {
       if (num >= 0 && num <= 9) {
@@ -873,7 +846,8 @@
      * 4. 系統模式狀態機 (Clock / 像素怪獸 / 13 Retro Alarms)
      * ===================================================================== */
     let currentMode = 'CLOCK'; // 'CLOCK', 'TAMA', 'ALARM'
-    let currentClockStyle = 'hybrid'; // 'original' | 'hybrid'
+    let currentClockStyle = 'hybrid'; // ClockFace.STYLE_IDS 之一
+    let infoNow = { page: 'clock', cycle: -1 }, infoDismissedCycle = -1;   // 日期 / 星期輪播
     let activeAlarmTheme = null;
     let alarmDismissed = false;
     let animTimer = 0;
@@ -944,8 +918,14 @@
       } 
       // 一般時鐘模式下
       else if (currentMode === 'CLOCK') {
+        // 日期 / 星期輪播中：任一鍵回到時鐘 (吃掉這次按鍵)，這一輪剩下的資訊頁不再出現
+        if (infoNow.page !== 'clock') {
+          infoDismissedCycle = infoNow.cycle;
+          return;
+        }
         if (k === 'k3') {
-          setClockStyle(currentClockStyle === 'original' ? 'hybrid' : 'original');
+          const ids = ClockFace.STYLE_IDS;
+          setClockStyle(ids[(ids.indexOf(currentClockStyle) + 1) % ids.length]);
         }
         if (k === 'k4') switchMode('TAMA');
       }
@@ -3002,55 +2982,19 @@
       animTimer++;
       monUpdate(performance.now()); // 寵物世界不論顯示哪個模式都持續運作
 
-      // A. 一般時鐘模式 (支援「原廠 / VIPnytt」與「折衷版」即時切換)
+      // A. 一般時鐘模式：樣式與日期 / 星期輪播都在 clock_face.js
       if (currentMode === 'CLOCK') {
-        const d = new Date(simNow() * 1000);
+        const nowSec = simNow();
+        const d = new Date(nowSec * 1000);
         const h = d.getHours();
-        const m = d.getMinutes();
-        const s = d.getSeconds();
-
-        // 側邊指示燈
         document.getElementById('indAM').classList.toggle('active', h < 12);
         document.getElementById('indPM').classList.toggle('active', h >= 12);
-
-        const h1 = Math.floor(h / 10);
-        const h2 = h % 10;
-        const m1 = Math.floor(m / 10);
-        const m2 = m % 10;
-
-        // 樣式 A：IKEA 原廠 / VIPnytt/Kortlinje (7x9 雙線加粗 HH:MM + 正中央 2x2 恆亮冒號)
-        if (currentClockStyle === 'original') {
-          drawKortlinjeDigit(h1, h1 === 1 ? 1 : 0, 0);
-          drawKortlinjeDigit(h2, 9, 0);
-
-          for (const cy of [1, 2, 6, 7]) {
-            setPixel(20, cy);
-            setPixel(21, cy);
-          }
-
-          drawKortlinjeDigit(m1, m1 === 1 ? 27 : 26, 0);
-          drawKortlinjeDigit(m2, 35, 0);
-        }
-
-        // 樣式 B：折衷版 (原廠雙線粗胖結構 6x9 HH:MM + 2x2 恆亮冒號 + 右下角 3x5 小秒數)
-        else if (currentClockStyle === 'hybrid') {
-          drawSprite(KORTLINJE_BOLD_6x9[h1], 6, 9, 1, 0);
-          drawSprite(KORTLINJE_BOLD_6x9[h2], 6, 9, 8, 0);
-
-          // 2x2 原廠粗冒號 (恆亮)
-          for (const cy of [1, 2, 6, 7]) {
-            setPixel(15, cy);
-            setPixel(16, cy);
-          }
-
-          drawSprite(KORTLINJE_BOLD_6x9[m1], 6, 9, 18, 0);
-          drawSprite(KORTLINJE_BOLD_6x9[m2], 6, 9, 25, 0);
-
-          // 右下角 3x5 小秒數 (與分針留有 3 格呼吸間距，位於 x=34, 38, y=4..8)
-          drawSprite(TINY_SECONDS_3x5[Math.floor(s / 10)], 3, 5, 34, 4);
-          drawSprite(TINY_SECONDS_3x5[s % 10], 3, 5, 38, 4);
-        }
-        renderMissedIcon(performance.now());
+        const t = { h, m: d.getMinutes(), s: d.getSeconds(), ms: Math.floor(Date.now() % 1000),
+          month: d.getMonth() + 1, day: d.getDate(), wday: d.getDay() };
+        infoNow = ClockFace.infoPage(SIM_SETTINGS.info, nowSec - d.getTimezoneOffset() * 60, infoDismissedCycle);
+        if (infoNow.page === 'date') ClockFace.renderDate(buffer, t);
+        else if (infoNow.page === 'weekday') ClockFace.renderWeekday(buffer, t);
+        else { ClockFace.render(buffer, currentClockStyle, t); renderMissedIcon(performance.now()); }
       }
 
       // A-2. 簡單響法：全螢幕閃爍 + 嗶聲
@@ -3960,19 +3904,30 @@
     /* =====================================================================
      * 8. 模式切換與初始化
      * ===================================================================== */
-    const CLOCK_STYLE_DESC = {
-      original: '🕒 目前為【原廠 / VIPnytt】：7×9 雙線加粗字體僅顯示 HH:MM，中央 2×2 大方點冒號恆亮。',
-      hybrid: '🕒 目前為【折衷版】：保留原廠雙線粗胖筆畫 (6×9) 顯示 HH:MM + 2×2 恆亮粗冒號 + 右下角 3×5 小秒數。'
-    };
+    const styleInfo = (id) => ClockFace.STYLES.find((x) => x.id === id);
+    const clockStyleDesc = (id) => { const st = styleInfo(id); return `🕒 目前為【${st.candidate ? '候選 ' + st.candidate + '：' : ''}${st.name}】：${st.desc}`; };
+
+    // 時鐘樣式按鈕由 ClockFace.STYLES 產生 (A、B 已定案；C~G 為待篩選的候選)
+    (function buildClockStyleButtons() {
+      const box = document.getElementById('clockStyleBtns');
+      for (const st of ClockFace.STYLES) {
+        const b = document.createElement('button');
+        b.className = 'opt-btn';
+        b.id = 'btnClockStyle_' + st.id;
+        b.textContent = (st.candidate ? `候選 ${st.candidate}：` : '') + st.name;
+        b.onclick = () => setClockStyle(st.id);
+        box.appendChild(b);
+      }
+    })();
 
     function setClockStyle(style) {
+      if (!styleInfo(style)) style = 'hybrid';
       currentClockStyle = style;
       if (currentMode !== 'CLOCK') {
         switchMode('CLOCK');
       }
-      document.getElementById('btnClockStyleOriginal').classList.toggle('active', style === 'original');
-      document.getElementById('btnClockStyleHybrid').classList.toggle('active', style === 'hybrid');
-      document.getElementById('modeDesc').textContent = CLOCK_STYLE_DESC[style];
+      for (const st of ClockFace.STYLES) document.getElementById('btnClockStyle_' + st.id).classList.toggle('active', st.id === style);
+      document.getElementById('modeDesc').textContent = clockStyleDesc(style);
     }
 
     function switchMode(m) {
@@ -4002,7 +3957,7 @@
         k2.textContent = 'KEY 2 (夜間亮度)';
         k3.textContent = 'KEY 3 (切換時鐘樣式)';
         k4.textContent = 'KEY 4 (進入怪獸模式)';
-        document.getElementById('modeDesc').textContent = CLOCK_STYLE_DESC[currentClockStyle];
+        document.getElementById('modeDesc').textContent = clockStyleDesc(currentClockStyle);
       }
     }
 
@@ -4151,14 +4106,10 @@
       simpleLastBeat = beat;
     }
 
-    // 錯過提示 (無文字)：折衷版右上角 3x3 閃爍 X；原廠版冒號中間 2 點閃爍
+    // 錯過提示 (無文字)：各樣式的閃爍位置由 clock_face.js 決定 (折衷版右上角 3x3 X，其餘多為冒號中間)
     function renderMissedIcon(nowMs) {
       if (!ALARM_STATE.missed.length || Math.floor(nowMs / 500) % 2) return;
-      if (currentClockStyle === 'hybrid') {
-        for (const [x, y] of [[39, 0], [41, 0], [40, 1], [39, 2], [41, 2]]) setPixel(x, y);
-      } else {
-        setPixel(20, 4); setPixel(21, 4);
-      }
+      for (const [x, y] of ClockFace.missedPixels(currentClockStyle)) setPixel(x, y);
     }
 
     // 配對碼：6 位數 6x9 粗體 (不閃，方便抄)，蓋過時鐘 / 怪獸 30 秒；鬧鐘響鈴中不顯示。
@@ -4250,15 +4201,31 @@
     // 一般設定 (模擬器只套用時鐘樣式；時區沿用瀏覽器、亮度與 Wi-Fi 只記錄)
     const SIM_SETTINGS_KEY = 'kortlinje_settings_v1';
     const SIM_SETTINGS = Object.assign(
-      { tz: 'CST-8', brightness: 6, nightDim: { enabled: true, from: '23:00', to: '07:00', level: 1 }, wifi: { ssid: 'MyHome-2.4G', rssi: -58 } },
+      { tz: 'CST-8', brightness: 6, nightDim: { enabled: true, from: '23:00', to: '07:00', level: 1 }, wifi: { ssid: 'MyHome-2.4G', rssi: -58 },
+        info: Object.assign({}, ClockFace.INFO_DEFAULT) },
       (() => { try { return JSON.parse(localStorage.getItem(SIM_SETTINGS_KEY) || '{}'); } catch (e) { return {}; } })());
     function applySimSettings(b) {
       if (b.clockStyle) setClockStyle(b.clockStyle);
-      for (const k of ['tz', 'brightness', 'nightDim']) if (k in b) SIM_SETTINGS[k] = b[k];
+      for (const k of ['tz', 'brightness', 'nightDim', 'info']) if (k in b) SIM_SETTINGS[k] = b[k];
       if (b.tz) simLog(`時區改為 ${b.tz}（模擬器沿用瀏覽器時區）`);
       if (b.wifi) { SIM_SETTINGS.wifi = { ssid: b.wifi.ssid, rssi: -60 }; simLog(`Wi-Fi 改為連線到「${b.wifi.ssid}」（模擬）`); }
       try { localStorage.setItem(SIM_SETTINGS_KEY, JSON.stringify(SIM_SETTINGS)); } catch (e) { /* 忽略 */ }
     }
+    // 日期 / 星期輪播設定 (之後移到網頁「🎨 畫面」分頁)
+    (function bindInfoControls() {
+      const el = (id) => document.getElementById(id);
+      const fields = [['infoClockSec', 'clockSec', 5, 600], ['infoDateSec', 'dateSec', 0, 60], ['infoWeekdaySec', 'weekdaySec', 0, 60]];
+      el('infoEnabled').checked = SIM_SETTINGS.info.enabled;
+      for (const [id, k] of fields) el(id).value = SIM_SETTINGS.info[k];
+      const save = () => {
+        const info = { enabled: el('infoEnabled').checked };
+        for (const [id, k, lo, hi] of fields) info[k] = Math.min(hi, Math.max(lo, Math.round(+el(id).value) || 0));
+        infoDismissedCycle = -1;
+        applySimSettings({ info });
+      };
+      el('infoEnabled').onchange = save;
+      for (const [id] of fields) el(id).onchange = save;
+    })();
     let simBootSec = simNow();
     let simVersion = 'v0.1+sim', simBuildTime = '2026-11-13 10:00';
     function simSystemInfo() {
