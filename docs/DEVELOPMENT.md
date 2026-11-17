@@ -20,6 +20,7 @@
 │   ├── firmware_preview.html        韌體播放預覽
 │   ├── vipnytt.html, vipnytt/       VIPnytt/Kortlinje 30 個顯示模式的對照移植 (只供參考)
 │   ├── clock_face.js                時鐘樣式、日期 / 星期與資訊輪播 (之後韌體逐行移植)
+│   ├── interlude.js                 穿插動畫 22 種、自動遊戲與排程 (之後韌體逐行移植)
 │   ├── alarm_core.js                鬧鐘排程核心 (韌體 AlarmSchedule.h 逐行移植自此)
 │   ├── device_api.js                模擬的時鐘端 API (網頁設定介面使用)
 │   ├── webui/index.html             手機設定網頁 (正式介面，之後嵌入韌體)
@@ -39,6 +40,7 @@ bash tests/host/run.sh                   # 電腦上跑韌體測試 (假 Arduino
 node simulator/tools/test_alarm_core.js  # 鬧鐘核心測試
 node simulator/tools/test_device_api.js  # 時鐘端 API 測試
 node simulator/tools/test_clock_face.js   # 時鐘樣式、日期 / 星期輪播
+node simulator/tools/test_interlude.js    # 穿插動畫、自動遊戲、排程
 node simulator/tools/test_vipnytt_modes.js  # VIPnytt 模式對照頁
 node simulator/tools/check_webui_size.js # 網頁 gzip 大小 (≤ 60 KB)
 ```

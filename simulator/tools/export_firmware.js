@@ -30,8 +30,8 @@ const COLS = 42, ROWS = 9, DISMISS_MS = 2500, T0 = 1000;
 function makeSandbox() {
   const env = { now: 0, timers: [], timerId: 1, sounds: [], tag: 'loop' };
   const el = () => ({
-    classList: { add() {}, remove() {}, toggle() {} }, style: {}, textContent: '', value: '',
-    addEventListener() {}, appendChild() {}, getContext: () => new Proxy({}, { get: () => () => {} })
+    classList: { add() {}, remove() {}, toggle() {} }, style: {}, dataset: {}, textContent: '', value: '',
+    addEventListener() {}, appendChild() {}, append() {}, querySelectorAll: () => [], getContext: () => new Proxy({}, { get: () => () => {} })
   });
   const g = {
     document: { getElementById: el, createElement: el, addEventListener() {}, querySelectorAll: () => [] },
@@ -43,6 +43,7 @@ function makeSandbox() {
     console,
     AlarmCore: require(path.join(__dirname, '..', 'alarm_core.js')),
     ClockFace: require(path.join(__dirname, '..', 'clock_face.js')),
+            Interlude: require(path.join(__dirname, '..', 'interlude.js')),
     DeviceApi: require(path.join(__dirname, '..', 'device_api.js')),
   };
   const code = `${SCRIPT}
