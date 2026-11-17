@@ -349,7 +349,8 @@
           <label><input type="checkbox" id="infoEnabled"> 日期 / 星期輪播</label>
           時鐘 <input type="number" id="infoClockSec" min="5" max="600" style="width:4.2em"> 秒 →
           日期 <input type="number" id="infoDateSec" min="0" max="60" style="width:3.6em"> 秒 →
-          星期 <input type="number" id="infoWeekdaySec" min="0" max="60" style="width:3.6em"> 秒
+          星期 <input type="number" id="infoWeekdaySec" min="0" max="60" style="width:3.6em"> 秒；
+          日期格式 <select id="infoDateFormat"><option value="num">11/17</option><option value="en">NOV 17</option></select>
           <span style="color:var(--text-muted)">（對齊整分鐘；輪播中按任一鍵回時鐘）</span>
         </div>
       </div>
@@ -2992,7 +2993,7 @@
         const t = { h, m: d.getMinutes(), s: d.getSeconds(), ms: Math.floor(Date.now() % 1000),
           month: d.getMonth() + 1, day: d.getDate(), wday: d.getDay() };
         infoNow = ClockFace.infoPage(SIM_SETTINGS.info, nowSec - d.getTimezoneOffset() * 60, infoDismissedCycle);
-        if (infoNow.page === 'date') ClockFace.renderDate(buffer, t);
+        if (infoNow.page === 'date') ClockFace.renderDate(buffer, t, SIM_SETTINGS.info.dateFormat);
         else if (infoNow.page === 'weekday') ClockFace.renderWeekday(buffer, t);
         else { ClockFace.render(buffer, currentClockStyle, t); renderMissedIcon(performance.now()); }
       }
@@ -3905,16 +3906,16 @@
      * 8. 模式切換與初始化
      * ===================================================================== */
     const styleInfo = (id) => ClockFace.STYLES.find((x) => x.id === id);
-    const clockStyleDesc = (id) => { const st = styleInfo(id); return `🕒 目前為【${st.candidate ? '候選 ' + st.candidate + '：' : ''}${st.name}】：${st.desc}`; };
+    const clockStyleDesc = (id) => { const st = styleInfo(id); return `🕒 目前為【${st.name}】：${st.desc}`; };
 
-    // 時鐘樣式按鈕由 ClockFace.STYLES 產生 (A、B 已定案；C~G 為待篩選的候選)
+    // 時鐘樣式按鈕由 ClockFace.STYLES 產生
     (function buildClockStyleButtons() {
       const box = document.getElementById('clockStyleBtns');
       for (const st of ClockFace.STYLES) {
         const b = document.createElement('button');
         b.className = 'opt-btn';
         b.id = 'btnClockStyle_' + st.id;
-        b.textContent = (st.candidate ? `候選 ${st.candidate}：` : '') + st.name;
+        b.textContent = st.name;
         b.onclick = () => setClockStyle(st.id);
         box.appendChild(b);
       }
@@ -4217,13 +4218,15 @@
       const fields = [['infoClockSec', 'clockSec', 5, 600], ['infoDateSec', 'dateSec', 0, 60], ['infoWeekdaySec', 'weekdaySec', 0, 60]];
       el('infoEnabled').checked = SIM_SETTINGS.info.enabled;
       for (const [id, k] of fields) el(id).value = SIM_SETTINGS.info[k];
+      el('infoDateFormat').value = SIM_SETTINGS.info.dateFormat || 'num';
       const save = () => {
-        const info = { enabled: el('infoEnabled').checked };
+        const info = { enabled: el('infoEnabled').checked, dateFormat: el('infoDateFormat').value };
         for (const [id, k, lo, hi] of fields) info[k] = Math.min(hi, Math.max(lo, Math.round(+el(id).value) || 0));
         infoDismissedCycle = -1;
         applySimSettings({ info });
       };
       el('infoEnabled').onchange = save;
+      el('infoDateFormat').onchange = save;
       for (const [id] of fields) el(id).onchange = save;
     })();
     let simBootSec = simNow();

@@ -9,7 +9,7 @@
 (function (root) {
   const AC = (typeof module !== 'undefined' && module.exports) ? require('./alarm_core.js') : root.AlarmCore;
   // 時鐘樣式代號 (與 clock_face.js 的 STYLE_IDS 相同；韌體網頁不載入 clock_face.js，因此另列一份並由測試比對)
-  const CLOCK_STYLES = ['original', 'hybrid', 'big', 'bar', 'roll', 'seg7', 'date'];
+  const CLOCK_STYLES = ['original', 'hybrid', 'big', 'seg7', 'date'];
 
   const THEMES = ['小精靈', '恐龍', '瑪利歐', '太空侵略者', '寶可夢', '街機接關', '藍屏', '俄羅斯方塊', '貪食蛇', '笨鳥先飛', '節奏音軌', '公路賽車', '乒乓球'];
   const PAIR_SECONDS = 30, PAIR_MAX_TRIES = 5, MAX_DEVICES = 8;

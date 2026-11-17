@@ -12,7 +12,7 @@ const draw = (style, t) => { const f = frame(); C.render(f, style, Object.assign
 const same = (a, b) => a.every((v, i) => v === b[i]);
 const colsLit = (f) => { const c = []; for (let x = 0; x < C.W; x++) { let any = 0; for (let y = 0; y < C.H; y++) any |= f[y * C.W + x]; c.push(any); } return c; };
 
-check(C.STYLE_IDS.join() === 'original,hybrid,big,bar,roll,seg7,date', 'style list: 2 decided + candidates C..G');
+check(C.STYLE_IDS.join() === 'original,hybrid,big,seg7,date', 'style list: 5 decided styles');
 
 // 每個樣式、每個時刻都畫得出東西，且不同時間畫面不同
 for (const st of C.STYLE_IDS) {
@@ -37,32 +37,14 @@ f = draw('big', { h: 8, m: 8 });
 check(colsLit(f).every((v, x) => v === (x === 9 || x === 19 || x === 22 || x === 32 ? 0 : 1)), 'big: 88:88 fills all columns except 4 gaps');
 check([0, 8].every((y) => px(f, 1, y)), 'big: digits use rows 0 and 8');
 
-// D 秒進度條：最底列填滿比例 = 秒數 / 60，數字不碰最底列
-check(lit(draw('bar', { h: 0, m: 0, s: 0 }).subarray(8 * 42)) === 0, 'bar: empty at :00');
-check(lit(draw('bar', { h: 0, m: 0, s: 30 }).subarray(8 * 42)) === 21, 'bar: half filled at :30');
-check(lit(draw('bar', { h: 0, m: 0, s: 59, ms: 999 }).subarray(8 * 42)) === 41, 'bar: 41 lit just before the minute');
-check(C.FONTS.KORTLINJE_7x8.every((g) => g.rows.length === 8), 'bar: all digits are 8 rows');
-
-// E 翻牌滾動：捲動外與原廠版相同；捲動中沒變的位數不動；捲完回到新時間
-check(same(draw('roll', { h: 21, m: 0, s: 30 }), draw('original', { h: 21, m: 0 })), 'roll: identical to original when not rolling');
-check(same(draw('roll', { h: 21, m: 0, s: 0, ms: C.ROLL_MS }), draw('original', { h: 21, m: 0 })), 'roll: finished after ROLL_MS');
-f = draw('roll', { h: 12, m: 35, s: 0, ms: 200 });
-const orig = draw('original', { h: 12, m: 35 });
-let hourSame = true;
-for (let y = 0; y < 9; y++) for (let x = 0; x < 26; x++) if (px(f, x, y) !== px(orig, x, y)) hourSame = false;
-check(hourSame, 'roll: unchanged digits stay still (12:34 -> 12:35)');
-check(!same(f, orig) && !same(f, draw('original', { h: 12, m: 34 })), 'roll: changed digit is mid-scroll');
-f = draw('roll', { h: 0, m: 0, s: 0, ms: 0 });
-check(!same(f, draw('original', { h: 0, m: 0 })), 'roll: midnight rolls from 23:59');
-
-// F 七段：顯示 HH:MM:SS，8 = 全部 7 段，冒號半秒閃
+// D 七段：顯示 HH:MM:SS，8 = 全部 7 段，冒號半秒閃
 const eight = C.FONTS.SEG7_5x9[8];
 check(eight.join() === [14, 17, 17, 17, 14, 17, 17, 17, 14].join(), 'seg7: 8 lights all 7 segments');
 check(C.FONTS.SEG7_5x9[1].every((r) => (r & 0b11110) === 0), 'seg7: 1 uses only the right segments');
 check(px(draw('seg7', { h: 1, m: 2, s: 3, ms: 0 }), 13, 2) && !px(draw('seg7', { h: 1, m: 2, s: 3, ms: 600 }), 13, 2), 'seg7: colon blinks each half second');
 check(!same(draw('seg7', { h: 1, m: 2, s: 3 }), draw('seg7', { h: 1, m: 2, s: 4 })), 'seg7: shows seconds');
 
-// G 時間＋日期：右側月 / 日，數字不重疊
+// E 時間＋日期：右側月 / 日，數字不重疊
 f = draw('date', { h: 23, m: 59, month: 12, day: 31 });
 check(!same(f, draw('date', { h: 23, m: 59, month: 1, day: 31 })) && !same(f, draw('date', { h: 23, m: 59, month: 12, day: 30 })), 'date style: month and day both shown');
 check(C.FONTS.TINY_3x4.every((g, i) => C.FONTS.TINY_3x4.every((h, j) => i === j || g.join() !== h.join())), 'date style: 3x4 digits all distinct');
@@ -81,6 +63,13 @@ for (const st of C.STYLE_IDS) {
 let fits = true;
 for (let mo = 1; mo <= 12; mo++) for (let d = 1; d <= 31; d++) if (C.textWidth(`${String(mo).padStart(2, '0')}/${String(d).padStart(2, '0')}`) > 42) fits = false;
 check(fits, 'date page: every MM/DD fits');
+let enFits = true;
+for (let mo = 1; mo <= 12; mo++) for (let d = 1; d <= 31; d++) if (C.textWidth(C.dateText({ month: mo, day: d }, 'en')) > 42) enFits = false;
+check(enFits, 'date page: every English date (e.g. SEP 30) fits');
+check(C.dateText({ month: 11, day: 7 }, 'en') === 'NOV 7' && C.dateText({ month: 11, day: 7 }, 'num') === '11/07', 'date page: formats');
+check([...C.MONTHS.join('')].every((ch) => C.textWidth(ch) >= 5), 'date page: font has every month letter');
+f = frame(); C.renderDate(f, { month: 9, day: 30 }, 'en');
+check(lit(f) > lit((() => { const g = frame(); C.renderDate(g, { month: 9, day: 30 }, 'num'); return g; })()) * 0.5, 'date page: English date drawn');
 check(C.WEEKDAYS.every((w) => C.textWidth(w) > 15 && C.textWidth(w) <= 42), 'weekday page: every name fits');
 f = frame(); C.renderDate(f, { month: 11, day: 17 });
 const cols = colsLit(f), first = cols.indexOf(1), last = cols.lastIndexOf(1);
