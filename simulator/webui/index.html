@@ -119,6 +119,15 @@
   progress { width: 100%; height: 10px; margin-top: 10px; accent-color: var(--accent); }
   h3.sec { font-size: 13px; color: var(--muted); font-weight: 400; margin: 18px 4px 6px; text-transform: uppercase; }
   .pane > h3.sec:first-child { margin-top: 8px; }
+  /* 畫面分頁 */
+  .matrix { display: block; width: 100%; aspect-ratio: 42 / 9; background: #000; border-radius: 8px; touch-action: none; }
+  .thumb { display: block; width: 100%; aspect-ratio: 42 / 9; background: #000; border-radius: 6px; color: #ffbe3b; }
+  .work .row { margin-top: 8px; }
+  .work .btns { padding-bottom: 0; }
+  .work.main { outline: 2px solid var(--accent); }
+  .pick-list .field span { flex: 1; }
+  .pick-list .field .btn { flex: none; padding: 6px 10px; font-size: 13px; }
+  .tool.on { background: var(--accent); color: #fff; }
 </style>
 </head>
 <body>
@@ -135,6 +144,10 @@
     <button class="btn block add" id="addBtn"></button>
   </section>
 
+  <section id="tab-display" class="hidden">
+    <div id="pairBox3" class="hidden"></div>
+    <div id="displayBox" class="hidden"></div>
+  </section>
   <section id="tab-monster" class="hidden"><div id="petBox"></div></section>
   <section id="tab-settings" class="hidden">
     <div id="pairBox" class="hidden"></div>
@@ -147,6 +160,36 @@
 </main>
 
 <nav id="nav"></nav>
+
+<div class="sheet hidden" id="drawSheet">
+  <header>
+    <button class="btn" id="drCancel"></button>
+    <h1 id="drTitle"></h1>
+    <button class="btn primary" id="drSave"></button>
+  </header>
+  <canvas class="matrix" id="drCanvas" width="841" height="181"></canvas>
+  <div class="btns"><button class="btn tool on" id="drPen"></button><button class="btn tool" id="drErase"></button>
+    <button class="btn" id="drInvert"></button><button class="btn" id="drClear"></button></div>
+  <label class="f" id="drNameLabel"></label>
+  <input type="text" id="drName" autocomplete="off">
+  <div class="err" id="drErr"></div>
+</div>
+
+<div class="sheet hidden" id="convSheet">
+  <header>
+    <button class="btn" id="cvCancel"></button>
+    <h1 id="cvTitle"></h1>
+    <button class="btn primary" id="cvSave" disabled></button>
+  </header>
+  <button class="btn block pick" id="cvPick"></button>
+  <input type="file" id="cvFile" accept="image/*,video/*" hidden>
+  <canvas class="matrix" id="cvCanvas" width="841" height="181" style="margin-top:10px"></canvas>
+  <div class="sub" id="cvInfo" style="margin:6px 4px 0"></div>
+  <div class="card list" style="margin-top:10px" id="cvOpts"></div>
+  <label class="f" id="cvNameLabel"></label>
+  <input type="text" id="cvName" autocomplete="off">
+  <div class="err" id="cvErr"></div>
+</div>
 
 <div class="sheet hidden" id="editor">
   <header>
@@ -178,7 +221,7 @@
  * --------------------------------------------------------------------- */
 const STR = {
   title: 'KORTLINJE',
-  tabs: { alarms: '鬧鐘', monster: '怪獸', settings: '設定', update: '更新' },
+  tabs: { alarms: '鬧鐘', display: '畫面', monster: '怪獸', settings: '設定', update: '更新' },
   add: '＋ 新增鬧鐘', full: '鬧鐘已滿（最多 64 個）', empty: '還沒有鬧鐘',
   newAlarm: '新增鬧鐘', editAlarm: '編輯鬧鐘', cancel: '取消', save: '儲存', del: '刪除鬧鐘',
   repeat: '重複', style: '響法', theme: '主題', snooze: '貪睡', label: '名稱（選填）',
@@ -199,7 +242,7 @@ const STR = {
   },
   set: {
     panes: { general: '一般', net: '網路', sys: '系統', debug: '除錯' },
-    general: '一般', tz: '時區', brightness: '亮度', clockStyle: '時鐘樣式', styles: { hybrid: '折衷版（含秒數）', original: '原廠粗體', big: '滿版大字', seg7: '七段顯示器（含秒數）', date: '時間＋日期' },
+    general: '一般', tz: '時區', brightness: '亮度', styles: { hybrid: '折衷版（含秒數）', original: '原廠粗體', big: '滿版大字', seg7: '七段顯示器（含秒數）', date: '時間＋日期' },
     nightDim: '夜間自動調暗', nightFrom: '開始', nightTo: '結束', nightLevel: '夜間亮度',
     alarms: '鬧鐘', ringMin: '每次響鈴', maxAuto: '自動貪睡上限', defaultSnooze: '新鬧鐘預設貪睡', rounds: (n) => `${n} 輪`,
     alarmHint: (r, m, z) => `沒人處理時：響 ${r} 分鐘 → 自動貪睡，最多 ${m} 輪後記為錯過（預設貪睡 ${z} 分鐘）。`,
@@ -223,6 +266,26 @@ const STR = {
     phases: { idle: '', upload: '上傳中…', verify: '驗證中…', reboot: '重新開機中…', done: '更新完成', error: '更新失敗' },
     newVersion: (v) => `已更新為 ${v}`,
     errors: { size: '檔案大小不符（需小於 1920 KB）', type: '請選擇 .bin 韌體檔', ringing: '鬧鐘響鈴中，請稍後再更新', busy: '已有更新正在進行' },
+  },
+  disp: {
+    panes: { clock: '時鐘', interlude: '穿插動畫', works: '作品' },
+    style: '時鐘樣式', info: '日期 / 星期輪播', infoOn: '輪播', clockSec: '時鐘', dateSec: '日期', weekdaySec: '星期', dateFormat: '日期格式',
+    dateFormats: { num: '11/17', en: 'NOV 17' }, sec: (n) => (n ? `${n} 秒` : '不顯示'),
+    infoHint: '對齊整分鐘輪播（預設每分鐘 :50 日期、:55 星期）；輪播中按任一鍵回到時鐘。',
+    main: '主畫面', mainClock: '時鐘', timeShow: '時間出現', timeShows: { interval: '每隔一段時間', key: '只在按鍵時' },
+    everyMin: '每隔', showSec: '顯示', mins: (n) => `${n} 分鐘`,
+    mainHint: '主畫面設為作品時，平時播放作品，時間改為短暫出現；按任一鍵也會顯示時間。',
+    ilOn: '穿插動畫', ilMode: '間隔', ilModes: { random: '隨機', fixed: '固定' }, ilMin: '最短', ilMax: '最長', ilFixed: '每隔',
+    hourly: '整點播一段', nightQuiet: '夜間調暗時段不播', list: (n) => `播放清單（已選 ${n} 種）`, all: '全選 / 全不選', play: '試播',
+    ilHint: '時鐘畫面每隔一段時間插播一段動畫（整個畫面），播完回到時鐘；播放中按任一鍵回到時鐘。', workPrefix: '作品：',
+    newDraw: '＋ 塗鴉', newConv: '＋ 轉換 GIF / 圖片 / 影片', count: (n, max) => `${n} / ${max} 件`, frames: (n) => (n > 1 ? `${n} 格動畫` : '靜態圖'),
+    inIl: '穿插', setMain: '設為主畫面', unsetMain: '取消主畫面', isMain: '主畫面', del: '刪除', delSure: '再按一次確認', empty: '還沒有作品',
+    draw: '塗鴉', pen: '畫筆', erase: '橡皮擦', invert: '反相', clear: '清除', name: '名稱', drawName: (n) => `塗鴉 ${n}`,
+    conv: '轉換成點陣', pick: '選擇 GIF、圖片或影片', fit: '縮放', fits: { cover: '填滿（裁切）', contain: '完整顯示', stretch: '拉伸' },
+    off: '位置', th: '亮度門檻', dither: '抖動（照片適用）', inv: '反相', speed: '播放速度', fps: '每秒擷取',
+    info2: (n, ms, cut) => `${n} 格・一輪 ${(ms / 1000).toFixed(1)} 秒${cut ? `（超過 ${cut} 格，只取前段）` : ''}`, loading: '讀取中…',
+    errors: { name: '請輸入名稱（最多 24 bytes，約 8 個中文字）', frames: '畫面資料不正確', delays: '每格時間不正確', full: '作品已滿（最多 32 件）',
+      file: '無法讀取這個檔案', clockStyle: '時鐘樣式不正確', info: '輪播設定不正確', interlude: '穿插動畫設定不正確', main: '主畫面設定不正確' },
   },
   pet: {
     day: (n) => `第 ${n} 天`, hunger: '飽食', mood: '心情', power: '力量', record: '戰績',
@@ -287,6 +350,124 @@ function api(method, path, body) {
 }
 
 /* ---------------------------------------------------------------------
+ * 點陣轉換工具 (純函式，tools/test_pixel_tools.js 會抽出這個區塊測試)
+ * --------------------------------------------------------------------- */
+// <pixel-tools>
+const PX_W = 42, PX_H = 9;
+// GIF 的 LZW 解壓：回傳 n 個色彩索引
+function gifLzw(data, minCode, n) {
+  const out = new Uint8Array(n), clear = 1 << minCode, eoi = clear + 1;
+  const prefix = new Int16Array(4096), suffix = new Uint8Array(4096), stack = new Uint8Array(4097);
+  for (let i = 0; i < clear; i++) { prefix[i] = -1; suffix[i] = i; }
+  let size = minCode + 1, mask = (1 << size) - 1, next = eoi + 1, old = -1, first = 0, acc = 0, bits = 0, dp = 0, op = 0;
+  while (op < n) {
+    while (bits < size) { if (dp >= data.length) return out; acc |= data[dp++] << bits; bits += 8; }
+    const code = acc & mask; acc >>>= size; bits -= size;
+    if (code === clear) { size = minCode + 1; mask = (1 << size) - 1; next = eoi + 1; old = -1; continue; }
+    if (code === eoi) break;
+    if (old < 0) { out[op++] = suffix[code]; old = first = code; continue; }
+    let sp = 0, c = code;
+    if (code >= next) { stack[sp++] = first; c = old; }
+    while (c >= clear) { stack[sp++] = suffix[c]; c = prefix[c]; }
+    first = suffix[c]; stack[sp++] = first;
+    while (sp && op < n) out[op++] = stack[--sp];
+    if (next < 4096) { prefix[next] = old; suffix[next] = first; next++; if (next > mask && size < 12) { size++; mask = (1 << size) - 1; } }
+    old = code;
+  }
+  return out;
+}
+// GIF (含動畫、透明、交錯、處置方式) → { width, height, frames: [{ rgba: 整張合成後的畫面, delay: ms }] }
+function decodeGif(b) {
+  const sig = String.fromCharCode.apply(null, b.subarray(0, 6));
+  if (sig !== 'GIF87a' && sig !== 'GIF89a') throw new Error('gif');
+  let p = 6;
+  const u16 = () => { const v = b[p] | (b[p + 1] << 8); p += 2; return v; };
+  const table = (n) => { const t = b.subarray(p, p + 3 * n); p += 3 * n; return t; };
+  const W = u16(), H = u16(), flags = b[p]; p += 3;
+  const gct = flags & 0x80 ? table(2 << (flags & 7)) : null;
+  const canvas = new Uint8ClampedArray(W * H * 4), frames = [];
+  let gce = { delay: 100, transp: -1, disposal: 0 };
+  while (p < b.length) {
+    const kind = b[p++];
+    if (kind === 0x3B) break;
+    if (kind === 0x21) {
+      const label = b[p++];
+      if (label === 0xF9) { const pf = b[p + 1], d = b[p + 2] | (b[p + 3] << 8); gce = { delay: d <= 1 ? 100 : d * 10, transp: pf & 1 ? b[p + 4] : -1, disposal: (pf >> 2) & 7 }; }
+      while (b[p]) p += b[p] + 1;                                          // 略過子區塊
+      p++;
+      continue;
+    }
+    if (kind !== 0x2C) throw new Error('gif');
+    const ix = u16(), iy = u16(), iw = u16(), ih = u16(), f2 = b[p++];
+    const ct = f2 & 0x80 ? table(2 << (f2 & 7)) : gct;
+    const minCode = b[p++], parts = [];
+    let len = 0;
+    while (b[p]) { parts.push(b.subarray(p + 1, p + 1 + b[p])); len += b[p]; p += b[p] + 1; }
+    p++;
+    const data = new Uint8Array(len);
+    let o = 0;
+    for (const x of parts) { data.set(x, o); o += x.length; }
+    const idx = gifLzw(data, minCode, iw * ih);
+    const rows = [];
+    if (f2 & 0x40) { for (const [s0, st] of [[0, 8], [4, 8], [2, 4], [1, 2]]) for (let y = s0; y < ih; y += st) rows.push(y); }
+    else for (let y = 0; y < ih; y++) rows.push(y);
+    const before = gce.disposal === 3 ? canvas.slice() : null;
+    for (let r = 0; r < ih; r++) {
+      const y = iy + rows[r];
+      if (y >= H) continue;
+      for (let x = 0; x < iw && ix + x < W; x++) {
+        const c = idx[r * iw + x];
+        if (c === gce.transp || !ct) continue;
+        const q = (y * W + ix + x) * 4;
+        canvas[q] = ct[c * 3]; canvas[q + 1] = ct[c * 3 + 1]; canvas[q + 2] = ct[c * 3 + 2]; canvas[q + 3] = 255;
+      }
+    }
+    frames.push({ rgba: canvas.slice(), delay: gce.delay });
+    if (gce.disposal === 2) { for (let y = iy; y < Math.min(H, iy + ih); y++) canvas.fill(0, (y * W + ix) * 4, (y * W + Math.min(W, ix + iw)) * 4); }
+    else if (before) canvas.set(before);
+    gce = { delay: 100, transp: -1, disposal: 0 };
+  }
+  if (!frames.length) throw new Error('gif');
+  return { width: W, height: H, frames };
+}
+// 來源 (sw0×sh0) 畫到 42×9 的位置：cover = 填滿並裁切 (off -1..1 選裁切位置)、contain = 完整顯示 (off 左右位置)、stretch = 拉伸
+function fitRect(sw0, sh0, mode, off) {
+  const R = { sx: 0, sy: 0, sw: sw0, sh: sh0, dx: 0, dy: 0, dw: PX_W, dh: PX_H };
+  const src = sw0 / sh0, dst = PX_W / PX_H, k = (off + 1) / 2;
+  if (mode === 'cover') {
+    if (src > dst) { R.sw = sh0 * dst; R.sx = (sw0 - R.sw) * k; } else { R.sh = sw0 / dst; R.sy = (sh0 - R.sh) * k; }
+  } else if (mode === 'contain') {
+    if (src > dst) { R.dh = PX_W / src; R.dy = (PX_H - R.dh) / 2; } else { R.dw = PX_H * src; R.dx = (PX_W - R.dw) * k; }
+  }
+  return R;
+}
+// 亮度 (0~255，42×9) → 亮 / 暗：門檻或 Floyd–Steinberg 抖動
+function lumToBits(lum, o) {
+  const v = Float32Array.from(lum, (x) => (o.invert ? 255 - x : x)), bits = new Uint8Array(PX_W * PX_H);
+  for (let y = 0; y < PX_H; y++) for (let x = 0; x < PX_W; x++) {
+    const i = y * PX_W + x, on = v[i] >= o.threshold;
+    bits[i] = on ? 1 : 0;
+    if (!o.dither) continue;
+    const e = v[i] - (on ? 255 : 0);
+    if (x + 1 < PX_W) v[i + 1] += e * 7 / 16;
+    if (y + 1 < PX_H) { if (x) v[i + PX_W - 1] += e * 3 / 16; v[i + PX_W] += e * 5 / 16; if (x + 1 < PX_W) v[i + PX_W + 1] += e / 16; }
+  }
+  return bits;
+}
+// 一格 → 48 bytes base64 (位元 idx = y*42+x 存在 byte idx>>3 的第 idx&7 位，與時鐘端相同)
+function packFrame(bits) {
+  const b = new Uint8Array(48);
+  for (let i = 0; i < PX_W * PX_H; i++) if (bits[i]) b[i >> 3] |= 1 << (i & 7);
+  return btoa(String.fromCharCode.apply(null, b));
+}
+function unpackFrame(str) {
+  const raw = atob(str), f = new Uint8Array(PX_W * PX_H);
+  for (let i = 0; i < f.length; i++) f[i] = (raw.charCodeAt(i >> 3) >> (i & 7)) & 1;
+  return f;
+}
+// </pixel-tools>
+
+/* ---------------------------------------------------------------------
  * 共用
  * --------------------------------------------------------------------- */
 const $ = (id) => document.getElementById(id);
@@ -311,7 +492,7 @@ function styleText(a) {
 /* ---------------------------------------------------------------------
  * 分頁
  * --------------------------------------------------------------------- */
-const TABS = [['alarms', '⏰'], ['monster', '👾'], ['settings', '⚙︎'], ['update', '⬆︎']];
+const TABS = [['alarms', '⏰'], ['display', '🎨'], ['monster', '👾'], ['settings', '⚙︎'], ['update', '⬆︎']];
 let tab = 'alarms';
 function renderNav() {
   $('nav').innerHTML = TABS.map(([k, ico]) =>
@@ -328,6 +509,7 @@ $('nav').addEventListener('click', (e) => {
   window.scrollTo(0, 0);
   if (tab === 'monster') refreshMonster();
   if (tab === 'settings') openSettings();
+  if (tab === 'display') openDisplay();
   if (tab === 'update') openUpdate();
 });
 
@@ -578,7 +760,6 @@ function renderSettings(c, sys, devs) {
     <div class="card list">
       <div class="field"><span>${T.tz}</span><select data-k="tz">${opts(tzList, c.tz)}</select></div>
       <div class="field"><span>${T.brightness}</span><input type="range" min="1" max="8" data-k="brightness" value="${c.brightness}"></div>
-      <div class="field"><span>${T.clockStyle}</span><select data-k="clockStyle">${opts(Object.entries(T.styles), c.clockStyle)}</select></div>
     </div>
     <h3 class="sec">${T.nightDim}</h3>
     <div class="card list">
@@ -665,7 +846,7 @@ $('settingsBox').addEventListener('click', async (e) => {
     return;
   }
   if (b.dataset.act === 'saveGeneral') {
-    postSettings({ tz: v('[data-k=tz]').value, brightness: +v('[data-k=brightness]').value, clockStyle: v('[data-k=clockStyle]').value,
+    postSettings({ tz: v('[data-k=tz]').value, brightness: +v('[data-k=brightness]').value,
       nightDim: { enabled: v('[data-n=enabled]').checked, from: v('[data-n=from]').value, to: v('[data-n=to]').value, level: +v('[data-n=level]').value } }, 'general');
   } else if (b.dataset.act === 'saveAlarms') {
     if (await postSettings({ ringMin: +v('[data-k=ringMin]').value, maxAuto: +v('[data-k=maxAuto]').value, defaultSnooze: +v('[data-k=defaultSnooze]').value }, 'alarms')) loadSettings();
@@ -768,6 +949,321 @@ async function pollUpdate() {
   }
 }
 const openUpdate = () => guarded($('pairBox2'), $('updateBox'), loadUpdate);
+
+/* ---------------------------------------------------------------------
+ * 畫面分頁：時鐘樣式 / 日期星期輪播 / 主畫面、穿插動畫、作品 (塗鴉、GIF / 圖片 / 影片轉點陣)
+ * --------------------------------------------------------------------- */
+let D = null, dispPane = 'clock', delArmed = null;
+// 一格點陣 → SVG (亮點為琥珀色)
+function frameSvg(b64) {
+  const f = unpackFrame(b64);
+  let rects = '';
+  for (let i = 0; i < f.length; i++) if (f[i]) rects += `<rect x="${i % PX_W}" y="${Math.floor(i / PX_W)}" width=".9" height=".9"/>`;
+  return `<svg class="thumb" viewBox="-0.05 -0.05 42 9" fill="currentColor" aria-hidden="true">${rects}</svg>`;
+}
+// 點陣畫到 canvas (每格 20px，間隔 1px)
+function paintMatrix(cv, bits) {
+  const g = cv.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height);
+  for (let i = 0; i < PX_W * PX_H; i++) { g.fillStyle = bits[i] ? '#ffbe3b' : '#1c1f26'; g.fillRect((i % PX_W) * 20 + 1, Math.floor(i / PX_W) * 20 + 1, 19, 19); }
+}
+async function loadDisplay() {
+  const r = await api('GET', '/api/display');
+  if (r.status === 401) return false;
+  if (r.status !== 200) { $('displayBox').innerHTML = `<div class="placeholder">${STR.errors.network}</div>`; return true; }
+  D = r.json;
+  renderDisplay();
+  return true;
+}
+const openDisplay = () => guarded($('pairBox3'), $('displayBox'), loadDisplay);
+const sw = (attr, on) => `<label class="switch"><input type="checkbox" ${attr} ${on ? 'checked' : ''}><span></span></label>`;
+const secOpts = (list, cur) => opts([...new Set(list.concat(cur))].sort((a, b) => a - b).map((n) => [n, STR.disp.sec(n)]), cur);
+const minOpts = (list, cur) => opts([...new Set(list.concat(cur))].sort((a, b) => a - b).map((n) => [n, STR.disp.mins(n)]), cur);
+function renderDisplay() {
+  const T = STR.disp, i = D.info, l = D.interlude, m = D.main;
+  const pane = (k, html) => `<div class="pane ${k === dispPane ? '' : 'hidden'}" data-pane="${k}">${html}</div>`;
+  const ilItems = D.anims.map((a) => [a.id, a.name]).concat(D.works.map((w) => [`work:${w.id}`, T.workPrefix + w.name]));
+  $('displayBox').innerHTML = `
+    <div class="seg">${Object.entries(T.panes).map(([k, t]) => `<button data-dpane="${k}" class="${k === dispPane ? 'on' : ''}">${t}</button>`).join('')}</div>
+    ${pane('clock', `
+    <h3 class="sec">${T.style}</h3>
+    <div class="card list"><div class="field"><span>${T.style}</span><select data-d="clockStyle">${opts(D.styles.map((x) => [x, STR.set.styles[x] || x]), D.clockStyle)}</select></div></div>
+    <h3 class="sec">${T.info}</h3>
+    <div class="card list">
+      <div class="field"><span>${T.infoOn}</span>${sw('data-i="enabled"', i.enabled)}</div>
+      <div class="field"><span>${T.clockSec}</span><select data-i="clockSec">${secOpts([10, 20, 30, 40, 50, 60, 120, 300], i.clockSec)}</select></div>
+      <div class="field"><span>${T.dateSec}</span><select data-i="dateSec">${secOpts([0, 3, 5, 10, 15], i.dateSec)}</select></div>
+      <div class="field"><span>${T.weekdaySec}</span><select data-i="weekdaySec">${secOpts([0, 3, 5, 10, 15], i.weekdaySec)}</select></div>
+      <div class="field"><span>${T.dateFormat}</span><select data-i="dateFormat">${opts(Object.entries(T.dateFormats), i.dateFormat)}</select></div>
+    </div>
+    <p class="foot">${T.infoHint}</p>
+    <h3 class="sec">${T.main}</h3>
+    <div class="card list">
+      <div class="field"><span>${T.main}</span><select data-m="main">${opts([['clock', T.mainClock]].concat(D.works.map((w) => [w.id, w.name])), m.mode === 'work' ? m.work : 'clock')}</select></div>
+      <div data-m-work class="${m.mode === 'work' ? '' : 'hidden'}">
+        <div class="field"><span>${T.timeShow}</span><select data-m="timeShow">${opts(Object.entries(T.timeShows), m.timeShow || 'interval')}</select></div>
+        <div class="field"><span>${T.everyMin}</span><select data-m="everyMin">${minOpts([1, 2, 3, 5, 10, 15, 30, 60], m.everyMin || 5)}</select></div>
+        <div class="field"><span>${T.showSec}</span><select data-m="showSec">${secOpts([3, 5, 10, 15, 30, 60], m.showSec || 10)}</select></div>
+      </div>
+    </div>
+    <p class="foot">${T.mainHint}</p>
+    <div class="actions"><button class="btn primary block" data-act="saveClock">${STR.save}</button><div class="ok" data-msg="clock"></div></div>`)}
+    ${pane('interlude', `
+    <div class="card list" style="margin-top:8px">
+      <div class="field"><span>${T.ilOn}</span>${sw('data-l="enabled"', l.enabled)}</div>
+      <div class="field"><span>${T.ilMode}</span><select data-l="mode">${opts(Object.entries(T.ilModes), l.mode)}</select></div>
+      <div class="field ${l.mode === 'random' ? '' : 'hidden'}" data-l-random><span>${T.ilMin}</span><select data-l="minMin">${minOpts([1, 2, 3, 5, 10, 15, 20, 30], l.minMin)}</select></div>
+      <div class="field ${l.mode === 'random' ? '' : 'hidden'}" data-l-random><span>${T.ilMax}</span><select data-l="maxMin">${minOpts([5, 10, 15, 20, 30, 45, 60, 120], l.maxMin)}</select></div>
+      <div class="field ${l.mode === 'fixed' ? '' : 'hidden'}" data-l-fixed><span>${T.ilFixed}</span><select data-l="fixedMin">${minOpts([1, 2, 3, 5, 10, 15, 20, 30, 60], l.fixedMin)}</select></div>
+      <div class="field"><span>${T.hourly}</span>${sw('data-l="hourly"', l.hourly)}</div>
+      <div class="field"><span>${T.nightQuiet}</span>${sw('data-l="nightQuiet"', l.nightQuiet)}</div>
+    </div>
+    <p class="foot">${T.ilHint}</p>
+    <h3 class="sec" data-l-count>${T.list(l.ids.length)}</h3>
+    <div class="card list pick-list">${ilItems.map(([id, name]) => `
+      <div class="field"><label style="display:flex;gap:10px;align-items:center;flex:1"><input type="checkbox" data-il="${esc(id)}" ${l.ids.includes(id) ? 'checked' : ''}>${esc(name)}</label>
+        <button class="btn" data-try="${esc(id)}">${T.play}</button></div>`).join('')}
+    </div>
+    <div class="btns"><button class="btn" data-act="ilAll">${T.all}</button></div>
+    <div class="actions"><button class="btn primary block" data-act="saveIl">${STR.save}</button><div class="ok" data-msg="il"></div></div>`)}
+    ${pane('works', `
+    <div class="btns" style="padding-top:8px"><button class="btn primary" data-act="newDraw" ${D.works.length >= D.limits.works ? 'disabled' : ''}>${T.newDraw}</button>
+      <button class="btn primary" data-act="newConv" ${D.works.length >= D.limits.works ? 'disabled' : ''}>${T.newConv}</button></div>
+    <p class="foot">${T.count(D.works.length, D.limits.works)}</p>
+    ${D.works.length ? '' : `<div class="placeholder">${T.empty}</div>`}
+    ${D.works.map((w) => { const isMain = m.mode === 'work' && m.work === w.id; return `
+      <div class="card work ${isMain ? 'main' : ''}">${frameSvg(w.thumb)}
+        <div class="row"><div><b>${esc(w.name)}</b><div class="sub">${T.frames(w.frames)}${isMain ? '・' + T.isMain : ''}</div></div>
+          <label class="row" style="margin:0;gap:8px"><span class="sub">${T.inIl}</span>${sw(`data-wil="${w.id}"`, w.interlude)}</label></div>
+        <div class="btns"><button class="btn" data-try="work:${w.id}">${T.play}</button>
+          <button class="btn" data-wmain="${w.id}">${isMain ? T.unsetMain : T.setMain}</button>
+          <button class="btn danger" data-wdel="${w.id}">${delArmed === w.id ? T.delSure : T.del}</button></div>
+      </div>`; }).join('')}
+    <div class="ok actions" data-msg="works"></div>`)}`;
+}
+const dflash = (k, text) => { const el = $('displayBox').querySelector(`[data-msg="${k}"]`); if (el) { el.textContent = text; setTimeout(() => { el.textContent = ''; }, 2500); } };
+const dispErr = (r) => STR.disp.errors[r.json && r.json.error] || errText(r.json && r.json.error);
+async function postDisplay(body, msgKey) {
+  const r = await api('POST', '/api/display', body);
+  dflash(msgKey, r.status === 200 ? STR.set.saved : dispErr(r));
+  if (r.status === 200) { const keep = dispPane; await loadDisplay(); dispPane = keep; dflash(msgKey, STR.set.saved); }
+  return r.status === 200;
+}
+$('displayBox').addEventListener('change', (e) => {
+  const B = $('displayBox');
+  if (e.target.matches('[data-m="main"]')) B.querySelector('[data-m-work]').classList.toggle('hidden', e.target.value === 'clock');
+  if (e.target.matches('[data-l="mode"]')) {
+    for (const el of B.querySelectorAll('[data-l-random]')) el.classList.toggle('hidden', e.target.value !== 'random');
+    for (const el of B.querySelectorAll('[data-l-fixed]')) el.classList.toggle('hidden', e.target.value !== 'fixed');
+  }
+  if (e.target.matches('[data-il]')) B.querySelector('[data-l-count]').textContent = STR.disp.list(B.querySelectorAll('[data-il]:checked').length);
+  if (e.target.matches('[data-wil]')) {
+    api('PUT', `/api/works/${e.target.dataset.wil}`, { interlude: e.target.checked }).then((r) => { if (r.status !== 200) dflash('works', dispErr(r)); loadDisplay(); });
+  }
+});
+$('displayBox').addEventListener('click', async (e) => {
+  const B = $('displayBox');
+  const v = (sel) => B.querySelector(sel);
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.dpane) {
+    dispPane = b.dataset.dpane;
+    for (const el of B.querySelectorAll('[data-pane]')) el.classList.toggle('hidden', el.dataset.pane !== dispPane);
+    for (const el of B.querySelectorAll('[data-dpane]')) el.classList.toggle('on', el.dataset.dpane === dispPane);
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (b.dataset.act === 'saveClock') {
+    const mainVal = v('[data-m="main"]').value;
+    const main = mainVal === 'clock' ? { mode: 'clock' }
+      : { mode: 'work', work: +mainVal, timeShow: v('[data-m="timeShow"]').value, everyMin: +v('[data-m="everyMin"]').value, showSec: +v('[data-m="showSec"]').value };
+    postDisplay({ clockStyle: v('[data-d="clockStyle"]').value, main,
+      info: { enabled: v('[data-i="enabled"]').checked, clockSec: +v('[data-i="clockSec"]').value, dateSec: +v('[data-i="dateSec"]').value,
+        weekdaySec: +v('[data-i="weekdaySec"]').value, dateFormat: v('[data-i="dateFormat"]').value } }, 'clock');
+  } else if (b.dataset.act === 'saveIl') {
+    const minMin = +v('[data-l="minMin"]').value, maxMin = Math.max(minMin, +v('[data-l="maxMin"]').value);
+    postDisplay({ interlude: { enabled: v('[data-l="enabled"]').checked, mode: v('[data-l="mode"]').value, fixedMin: +v('[data-l="fixedMin"]').value,
+      minMin, maxMin, hourly: v('[data-l="hourly"]').checked, nightQuiet: v('[data-l="nightQuiet"]').checked,
+      ids: [...B.querySelectorAll('[data-il]:checked')].map((x) => x.dataset.il) } }, 'il');
+  } else if (b.dataset.act === 'ilAll') {
+    const boxes = [...B.querySelectorAll('[data-il]')], on = !boxes.every((x) => x.checked);
+    boxes.forEach((x) => { x.checked = on; });
+    B.querySelector('[data-l-count]').textContent = STR.disp.list(on ? boxes.length : 0);
+  } else if (b.dataset.try) {
+    const r = await api('POST', '/api/test', { cmd: 'interlude:' + b.dataset.try });
+    b.textContent = r.status === 200 ? STR.set.sent : errText(r.json && r.json.error);
+    setTimeout(() => { b.textContent = STR.disp.play; }, 1500);
+  } else if (b.dataset.wmain) {
+    const id = +b.dataset.wmain, m = D.main, isMain = m.mode === 'work' && m.work === id;
+    postDisplay({ main: isMain ? { mode: 'clock' } : { mode: 'work', work: id, timeShow: m.timeShow || 'interval', everyMin: m.everyMin || 5, showSec: m.showSec || 10 } }, 'works');
+  } else if (b.dataset.wdel) {
+    const id = +b.dataset.wdel;
+    if (delArmed !== id) { delArmed = id; b.textContent = STR.disp.delSure; return; }    // 兩段式確認
+    delArmed = null;
+    const r = await api('DELETE', `/api/works/${id}`);
+    if (r.status !== 200) dflash('works', dispErr(r));
+    loadDisplay();
+  } else if (b.dataset.act === 'newDraw') openDraw();
+  else if (b.dataset.act === 'newConv') openConv();
+});
+async function saveWork(name, frames, delays, errEl) {
+  const r = await api('POST', '/api/works', { name, frames, delays });
+  if (r.status !== 200) { errEl.textContent = dispErr(r); return false; }
+  dispPane = 'works';
+  await loadDisplay();
+  return true;
+}
+
+// ---- 塗鴉 ----
+let drBits = new Uint8Array(PX_W * PX_H), drPen = 1, drDown = false;
+function openDraw() {
+  const T = STR.disp;
+  drBits.fill(0); drPen = 1;
+  $('drTitle').textContent = T.draw; $('drCancel').textContent = STR.cancel; $('drSave').textContent = STR.save;
+  $('drPen').textContent = T.pen; $('drErase').textContent = T.erase; $('drInvert').textContent = T.invert; $('drClear').textContent = T.clear;
+  $('drNameLabel').textContent = T.name; $('drName').value = T.drawName(D.works.length + 1); $('drErr').textContent = '';
+  $('drPen').classList.add('on'); $('drErase').classList.remove('on');
+  paintMatrix($('drCanvas'), drBits);
+  $('drawSheet').classList.remove('hidden');
+}
+function drAt(e) {
+  const r = $('drCanvas').getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left) / r.width * PX_W), y = Math.floor((e.clientY - r.top) / r.height * PX_H);
+  if (x < 0 || x >= PX_W || y < 0 || y >= PX_H) return;
+  drBits[y * PX_W + x] = drPen;
+  paintMatrix($('drCanvas'), drBits);
+}
+$('drCanvas').addEventListener('pointerdown', (e) => { drDown = true; drAt(e); });
+$('drCanvas').addEventListener('pointermove', (e) => { if (drDown) drAt(e); });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('drCanvas').addEventListener(ev, () => { drDown = false; });
+$('drPen').onclick = () => { drPen = 1; $('drPen').classList.add('on'); $('drErase').classList.remove('on'); };
+$('drErase').onclick = () => { drPen = 0; $('drErase').classList.add('on'); $('drPen').classList.remove('on'); };
+$('drInvert').onclick = () => { drBits = drBits.map((v) => 1 - v); paintMatrix($('drCanvas'), drBits); };
+$('drClear').onclick = () => { drBits.fill(0); paintMatrix($('drCanvas'), drBits); };
+$('drCancel').onclick = () => $('drawSheet').classList.add('hidden');
+$('drSave').onclick = async () => {
+  if (await saveWork($('drName').value.trim(), [packFrame(drBits)], [1000], $('drErr'))) $('drawSheet').classList.add('hidden');
+};
+
+// ---- GIF / 圖片 / 影片 → 點陣 ----
+const CV_SRC_MAX = 126;            // 來源先縮到最長邊 126px 暫存 (300 格也不吃太多記憶體)
+let cv = null;                     // { src: [canvas], delays: [ms], cut, video, file }
+let cvBits = [], cvTimer = null, cvFrame = 0;
+const cvOpt = { fit: 'cover', off: 0, th: 128, dither: false, invert: false, speed: 1, fps: 10 };
+function smallCanvas(w, h) { const k = Math.min(1, CV_SRC_MAX / Math.max(w, h)); const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); return c; }
+function openConv() {
+  const T = STR.disp;
+  cv = null; cvBits = []; clearTimeout(cvTimer);
+  $('cvTitle').textContent = T.conv; $('cvCancel').textContent = STR.cancel; $('cvSave').textContent = STR.save; $('cvSave').disabled = true;
+  $('cvPick').textContent = T.pick; $('cvNameLabel').textContent = T.name; $('cvName').value = ''; $('cvErr').textContent = ''; $('cvInfo').textContent = '';
+  $('cvFile').value = '';
+  renderConvOpts();
+  paintMatrix($('cvCanvas'), new Uint8Array(PX_W * PX_H));
+  $('convSheet').classList.remove('hidden');
+}
+function renderConvOpts() {
+  const T = STR.disp;
+  $('cvOpts').innerHTML = `
+    <div class="field"><span>${T.fit}</span><select data-cv="fit">${opts(Object.entries(T.fits), cvOpt.fit)}</select></div>
+    <div class="field"><span>${T.off}</span><input type="range" min="-100" max="100" data-cv="off" value="${cvOpt.off * 100}"></div>
+    <div class="field"><span>${T.th}</span><input type="range" min="1" max="254" data-cv="th" value="${cvOpt.th}"></div>
+    <div class="field"><span>${T.dither}</span>${sw('data-cv="dither"', cvOpt.dither)}</div>
+    <div class="field"><span>${T.inv}</span>${sw('data-cv="invert"', cvOpt.invert)}</div>
+    <div class="field"><span>${T.speed}</span><select data-cv="speed">${opts([[0.5, '×0.5'], [1, '×1'], [2, '×2']], cvOpt.speed)}</select></div>
+    <div class="field ${cv && cv.video ? '' : 'hidden'}"><span>${T.fps}</span><select data-cv="fps">${opts([[5, '5'], [10, '10'], [15, '15'], [20, '20']], cvOpt.fps)}</select></div>`;
+}
+$('cvOpts').addEventListener('input', (e) => {
+  const k = e.target.dataset.cv;
+  if (!k) return;
+  const val = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+  if (k === 'off') cvOpt.off = val / 100; else if (k === 'th') cvOpt.th = +val; else if (k === 'speed') cvOpt.speed = +val;
+  else if (k === 'fps') { cvOpt.fps = +val; if (cv && cv.video) { loadVideo(cv.file); return; } } else cvOpt[k] = val;
+  convertAll();
+});
+$('cvPick').onclick = () => $('cvFile').click();
+$('cvFile').onchange = async () => {
+  const file = $('cvFile').files[0];
+  if (!file) return;
+  $('cvErr').textContent = ''; $('cvInfo').textContent = STR.disp.loading; $('cvSave').disabled = true;
+  $('cvPick').textContent = file.name;
+  if (!$('cvName').value) $('cvName').value = file.name.replace(/\.[^.]+$/, '').slice(0, 16);
+  try {
+    if (file.type.startsWith('video/')) await loadVideo(file);
+    else if (file.type === 'image/gif') loadGif(new Uint8Array(await file.arrayBuffer()));
+    else await loadImage(file);
+  } catch (err) { $('cvErr').textContent = STR.disp.errors.file; $('cvInfo').textContent = ''; }
+};
+function loadGif(bytes) {
+  const g = decodeGif(bytes), max = D.limits.frames;
+  const full = document.createElement('canvas'); full.width = g.width; full.height = g.height;
+  const fg = full.getContext('2d'), src = [];
+  for (const f of g.frames.slice(0, max)) {
+    fg.putImageData(new ImageData(f.rgba, g.width, g.height), 0, 0);
+    const c = smallCanvas(g.width, g.height); c.getContext('2d').drawImage(full, 0, 0, c.width, c.height); src.push(c);
+  }
+  cv = { src, delays: g.frames.slice(0, max).map((f) => f.delay), cut: g.frames.length > max ? max : 0, video: false };
+  renderConvOpts(); convertAll();
+}
+async function loadImage(file) {
+  const bmp = await createImageBitmap(file);
+  const c = smallCanvas(bmp.width, bmp.height); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  cv = { src: [c], delays: [1000], cut: 0, video: false };
+  renderConvOpts(); convertAll();
+}
+function loadVideo(file) {
+  return new Promise((resolve, reject) => {
+    const vid = document.createElement('video');
+    vid.muted = true; vid.playsInline = true; vid.preload = 'auto';
+    vid.src = URL.createObjectURL(file);
+    vid.onerror = () => reject(new Error('video'));
+    vid.onloadeddata = async () => {
+      if (!isFinite(vid.duration) || !vid.videoWidth) { reject(new Error('video')); return; }   // 讀不到長度 / 尺寸的影片
+      const fps = cvOpt.fps, max = D.limits.frames, total = Math.max(1, Math.floor(vid.duration * fps)), n = Math.min(total, max), src = [];
+      for (let k = 0; k < n; k++) {
+        await new Promise((ok) => { vid.onseeked = ok; vid.currentTime = Math.min(vid.duration - 0.001, k / fps); });
+        const c = smallCanvas(vid.videoWidth, vid.videoHeight); c.getContext('2d').drawImage(vid, 0, 0, c.width, c.height); src.push(c);
+      }
+      URL.revokeObjectURL(vid.src);
+      cv = { src, delays: src.map(() => Math.round(1000 / fps)), cut: total > max ? max : 0, video: true, file };
+      renderConvOpts(); convertAll();
+      resolve();
+    };
+  });
+}
+// 每格來源 → 42×9 亮度 → 亮 / 暗
+function convertAll() {
+  if (!cv) return;
+  const tiny = document.createElement('canvas'); tiny.width = PX_W; tiny.height = PX_H;
+  const g = tiny.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high';
+  cvBits = cv.src.map((c) => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, PX_W, PX_H);
+    const r = fitRect(c.width, c.height, cvOpt.fit, cvOpt.off);
+    g.drawImage(c, r.sx, r.sy, r.sw, r.sh, r.dx, r.dy, r.dw, r.dh);
+    const d = g.getImageData(0, 0, PX_W, PX_H).data, lum = new Float32Array(PX_W * PX_H);
+    for (let i = 0; i < lum.length; i++) lum[i] = (0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]) * d[i * 4 + 3] / 255;
+    return lumToBits(lum, { threshold: cvOpt.th, dither: cvOpt.dither, invert: cvOpt.invert });
+  });
+  const delays = cvDelays();
+  $('cvInfo').textContent = STR.disp.info2(cvBits.length, delays.reduce((a, b) => a + b, 0), cv.cut);
+  $('cvSave').disabled = false;
+  cvFrame = 0; clearTimeout(cvTimer); cvPreview();
+}
+const cvDelays = () => cv.delays.map((d) => Math.min(5000, Math.max(20, Math.round(d / cvOpt.speed))));
+function cvPreview() {
+  if ($('convSheet').classList.contains('hidden') || !cvBits.length) return;
+  paintMatrix($('cvCanvas'), cvBits[cvFrame]);
+  const d = cvDelays()[cvFrame];
+  cvFrame = (cvFrame + 1) % cvBits.length;
+  if (cvBits.length > 1) cvTimer = setTimeout(cvPreview, d);
+}
+$('cvCancel').onclick = () => { clearTimeout(cvTimer); $('convSheet').classList.add('hidden'); };
+$('cvSave').onclick = async () => {
+  if (!cvBits.length) return;
+  $('cvSave').disabled = true;
+  if (await saveWork($('cvName').value.trim(), cvBits.map(packFrame), cvDelays(), $('cvErr'))) { clearTimeout(cvTimer); $('convSheet').classList.add('hidden'); }
+  else $('cvSave').disabled = false;
+};
 
 /* ---------------------------------------------------------------------
  * 輪詢與啟動

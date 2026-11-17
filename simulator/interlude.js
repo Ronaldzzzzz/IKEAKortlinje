@@ -643,6 +643,36 @@
     };
   }
 
+  // ---------- 作品 (網頁上傳的塗鴉 / 自訂動畫) ----------
+  // 每格 48 bytes：位元 idx = y*42+x 存在 byte idx>>3 的第 idx&7 位；網頁以 base64 傳輸
+  function frameToB64(f) {
+    const b = new Uint8Array(48);
+    for (let i = 0; i < N; i++) if (f[i]) b[i >> 3] |= 1 << (i & 7);
+    return btoa(String.fromCharCode.apply(null, b));
+  }
+  function frameFromB64(str) {
+    const raw = atob(str), f = new Uint8Array(N);
+    for (let i = 0; i < N; i++) f[i] = (raw.charCodeAt(i >> 3) >> (i & 7)) & 1;
+    return f;
+  }
+  // 播放長度：靜態圖 8 秒；動畫至少播完一輪、整輪重複到 8 秒以上，最長 20 秒
+  const WORK_MIN_MS = 8000, WORK_MAX_MS = 20000;
+  function createWorkPlayer(work) {
+    const frames = work.frames.map(frameFromB64), delays = work.delays;
+    const loop = delays.reduce((a, b) => a + b, 0);
+    const duration = frames.length === 1 ? WORK_MIN_MS : Math.min(WORK_MAX_MS, Math.max(WORK_MIN_MS, Math.ceil(WORK_MIN_MS / loop) * loop));
+    let elapsed = 0;
+    const frameAt = (t) => { let r = t % loop; for (let i = 0; i < frames.length; i++) { if (r < delays[i]) return frames[i]; r -= delays[i]; } return frames[0]; };
+    return {
+      id: `work:${work.id}`,
+      get done() { return elapsed >= duration; },
+      get elapsed() { return elapsed; },
+      advance(ms) { elapsed = Math.min(duration, elapsed + ms); },
+      render(out) { copy(out, frames.length === 1 ? frames[0] : frameAt(elapsed)); },
+      frameAt,
+    };
+  }
+
   // ---------- 排程 ----------
   const SCHED_DEFAULT = { enabled: true, mode: 'random', fixedMin: 10, minMin: 5, maxMin: 15, ids: IDS.slice(), hourly: true, nightQuiet: true };
 
@@ -650,14 +680,15 @@
 
   const intervalSec = (cfg, rng) => 60 * (cfg.mode === 'fixed' ? cfg.fixedMin : rng.range(cfg.minMin, cfg.maxMin + 1));
 
-  // 每秒呼叫一次。localSec = 當地時間 epoch 秒；ctx = { canPlay, night, hasMonster }。回傳要播放的 id 或 null。
+  // 每秒呼叫一次。localSec = 當地時間 epoch 秒；ctx = { canPlay, night, hasMonster, works: 目前存在的作品 id }。回傳要播放的 id 或 null。
   function scheduleTick(cfg, st, localSec, ctx, rng) {
     const c = cfg || SCHED_DEFAULT;
     const hour = Math.floor(localSec / 3600);
     if (st.lastHour === null) st.lastHour = hour;
     if (!c.enabled) { st.nextAt = null; st.lastHour = hour; return null; }
     if (st.nextAt === null) st.nextAt = localSec + intervalSec(c, rng);
-    const pool = c.ids.filter((id) => ANIMS[id] && (!ANIMS[id].needsMonster || ctx.hasMonster));
+    const pool = c.ids.filter((id) => (ANIMS[id] ? !ANIMS[id].needsMonster || ctx.hasMonster
+      : /^work:\d+$/.test(id) && !!ctx.works && ctx.works.includes(+id.slice(5))));
     const hourly = c.hourly && hour !== st.lastHour;
     st.lastHour = hour;
     if (!hourly && localSec < st.nextAt) return null;
@@ -669,7 +700,7 @@
     return id;
   }
 
-  const api = { W, H, ANIMS, IDS, SIN, makeRng, createPlayer, SCHED_DEFAULT, createSchedule, scheduleTick };
+  const api = { W, H, ANIMS, IDS, SIN, makeRng, createPlayer, createWorkPlayer, frameToB64, frameFromB64, SCHED_DEFAULT, createSchedule, scheduleTick };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Interlude = api;
 })(typeof window !== 'undefined' ? window : globalThis);

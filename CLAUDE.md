@@ -21,6 +21,7 @@
   node simulator/tools/test_device_api.js
   node simulator/tools/test_clock_face.js
   node simulator/tools/test_interlude.js
+  node simulator/tools/test_pixel_tools.js
   node simulator/tools/test_vipnytt_modes.js
   node simulator/tools/check_webui_size.js   # 網頁 gzip ≤ 60 KB
   bash tests/host/run.sh                     # 韌體 vs 模擬器

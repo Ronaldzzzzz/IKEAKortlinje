@@ -939,6 +939,8 @@
       else if (currentMode === 'CLOCK') {
         // 穿插動畫播放中：任一鍵回到時鐘 (吃掉這次按鍵)
         if (interludePlayer) { stopInterlude('按鍵'); return; }
+        // 主畫面為作品、正在播作品：任一鍵顯示時間 showSec 秒 (吃掉這次按鍵)
+        if (mainShowingWork) { mainKeyUntil = (ilLastSec || 0) + SIM_SETTINGS.main.showSec; mainShowingWork = false; return; }
         // 日期 / 星期輪播中：任一鍵回到時鐘 (吃掉這次按鍵)，這一輪剩下的資訊頁不再出現
         if (infoNow.page !== 'clock') {
           infoDismissedCycle = infoNow.cycle;
@@ -3026,7 +3028,15 @@
           interludePlayer.advance(ilDt, input);
           interludePlayer.render(buffer, input);
           if (interludePlayer.done) stopInterlude('播完');
+        } else if (!ClockFace.mainShowsTime(SIM_SETTINGS.main, localSec, mainKeyUntil) && findWork(SIM_SETTINGS.main.work)) {
+          // 主畫面為作品：循環播放；時間只在 mainShowsTime 為真時出現
+          if (!mainPlayer || mainPlayer.done) mainPlayer = Interlude.createWorkPlayer(findWork(SIM_SETTINGS.main.work));
+          mainPlayer.advance(ilDt);
+          mainPlayer.render(buffer);
+          infoNow = { page: 'clock', cycle: -1 };
+          mainShowingWork = true;
         } else {
+          mainShowingWork = false;
           infoNow = ClockFace.infoPage(SIM_SETTINGS.info, localSec, infoDismissedCycle);
           if (infoNow.page === 'date') ClockFace.renderDate(buffer, t, SIM_SETTINGS.info.dateFormat);
           else if (infoNow.page === 'weekday') ClockFace.renderWeekday(buffer, t);
@@ -4240,11 +4250,15 @@
     const SIM_SETTINGS_KEY = 'kortlinje_settings_v1';
     const SIM_SETTINGS = Object.assign(
       { tz: 'CST-8', brightness: 6, nightDim: { enabled: true, from: '23:00', to: '07:00', level: 1 }, wifi: { ssid: 'MyHome-2.4G', rssi: -58 },
-        info: Object.assign({}, ClockFace.INFO_DEFAULT), interlude: Object.assign({}, Interlude.SCHED_DEFAULT, { ids: Interlude.IDS.slice() }) },
+        info: Object.assign({}, ClockFace.INFO_DEFAULT), interlude: Object.assign({}, Interlude.SCHED_DEFAULT, { ids: Interlude.IDS.slice() }),
+        main: { mode: 'clock' } },
       (() => { try { return JSON.parse(localStorage.getItem(SIM_SETTINGS_KEY) || '{}'); } catch (e) { return {}; } })());
     function applySimSettings(b) {
       if (b.clockStyle) setClockStyle(b.clockStyle);
-      for (const k of ['tz', 'brightness', 'nightDim', 'info', 'interlude']) if (k in b) SIM_SETTINGS[k] = b[k];
+      for (const k of ['tz', 'brightness', 'nightDim', 'info', 'interlude', 'main']) if (k in b) SIM_SETTINGS[k] = b[k];
+      if (b.interlude) { ilSched.nextAt = null; if (typeof syncInterludeUi === 'function') syncInterludeUi(); }   // 網頁改的也同步到模擬器面板
+      if (b.info && typeof syncInfoUi === 'function') { infoDismissedCycle = -1; syncInfoUi(); }
+      if (b.main) { mainPlayer = null; mainKeyUntil = 0; simLog(b.main.mode === 'work' ? `主畫面改為作品 #${b.main.work}` : '主畫面改回時鐘'); }
       if (b.tz) simLog(`時區改為 ${b.tz}（模擬器沿用瀏覽器時區）`);
       if (b.wifi) { SIM_SETTINGS.wifi = { ssid: b.wifi.ssid, rssi: -60 }; simLog(`Wi-Fi 改為連線到「${b.wifi.ssid}」（模擬）`); }
       try { localStorage.setItem(SIM_SETTINGS_KEY, JSON.stringify(SIM_SETTINGS)); } catch (e) { /* 忽略 */ }
@@ -4252,6 +4266,7 @@
     // 日期 / 星期輪播設定 (之後移到網頁「🎨 畫面」分頁)
     // ---------- 穿插動畫 (規則在 interlude.js；這裡只負責排程呼叫、畫面合成與設定面板) ----------
     let interludePlayer = null, ilLastSec = null;
+    let mainPlayer = null, mainKeyUntil = 0, mainShowingWork = false;     // 主畫面為作品時的播放器 / 按鍵後顯示時間到幾點
     const ilSched = Interlude.createSchedule(), ilRng = Interlude.makeRng(Date.now() >>> 0), ilClock = new Uint8Array(COLS * ROWS);
     const hhmmMin = (v) => { const [h, m] = v.split(':').map(Number); return h * 60 + m; };
     function isNightDim(localSec) {
@@ -4260,17 +4275,26 @@
       const m = Math.floor(localSec / 60) % 1440, from = hhmmMin(n.from), to = hhmmMin(n.to);
       return from <= to ? m >= from && m < to : m >= from || m < to;
     }
+    const findWork = (id) => DEVICE.works().find((w) => w.id === id);
+    const interludeName = (id) => (Interlude.ANIMS[id] ? Interlude.ANIMS[id].name : `作品「${(findWork(+id.slice(5)) || {}).name || '?'}」`);
     function startInterlude(id, why) {
-      const env = { monster: MON ? { frames: MON_FORMS[MON.form].frames } : null };
-      if (Interlude.ANIMS[id].needsMonster && !env.monster) return;
-      if (currentMode !== 'CLOCK') switchMode('CLOCK');
-      interludePlayer = Interlude.createPlayer(id, ilRng.next(), env);
-      simLog(`穿插動畫：${Interlude.ANIMS[id].name}（${why}）`);
+      if (id.startsWith('work:')) {
+        const w = findWork(+id.slice(5));
+        if (!w) return;
+        if (currentMode !== 'CLOCK') switchMode('CLOCK');
+        interludePlayer = Interlude.createWorkPlayer(w);
+      } else {
+        const env = { monster: MON ? { frames: MON_FORMS[MON.form].frames } : null };
+        if (Interlude.ANIMS[id].needsMonster && !env.monster) return;
+        if (currentMode !== 'CLOCK') switchMode('CLOCK');
+        interludePlayer = Interlude.createPlayer(id, ilRng.next(), env);
+      }
+      simLog(`穿插動畫：${interludeName(id)}（${why}）`);
       updateInterludeUi();
     }
     function stopInterlude(why) {
       if (!interludePlayer) return;
-      simLog(`穿插動畫結束：${Interlude.ANIMS[interludePlayer.id].name}（${why}）`);
+      simLog(`穿插動畫結束：${interludeName(interludePlayer.id)}（${why}）`);
       interludePlayer = null;
       updateInterludeUi();
     }
@@ -4278,16 +4302,18 @@
     function interludeTick(localSec) {
       if (localSec === ilLastSec) return;
       ilLastSec = localSec;
-      const playing = !!interludePlayer || (pairCode && pairCode.untilMs > performance.now());
+      // 主畫面是作品時不穿插 (主次對調)
+      const busy = !!interludePlayer || (pairCode && pairCode.untilMs > performance.now()) || SIM_SETTINGS.main.mode === 'work';
       const id = Interlude.scheduleTick(SIM_SETTINGS.interlude, ilSched, localSec,
-        { canPlay: !playing, night: isNightDim(localSec), hasMonster: !!MON }, ilRng);
+        { canPlay: !busy, night: isNightDim(localSec), hasMonster: !!MON, works: DEVICE.works().map((w) => w.id) }, ilRng);
       if (id) startInterlude(id, Math.floor(localSec / 60) % 60 === 0 && localSec % 60 < 2 ? '整點' : '排程');
       updateInterludeUi(localSec);
     }
     function updateInterludeUi(localSec) {
       const st = document.getElementById('ilStatus');
       const c = SIM_SETTINGS.interlude;
-      if (interludePlayer) st.textContent = `▶ 播放中：${Interlude.ANIMS[interludePlayer.id].name}`;
+      if (interludePlayer) st.textContent = `▶ 播放中：${interludeName(interludePlayer.id)}`;
+      else if (SIM_SETTINGS.main.mode === 'work') st.textContent = '主畫面為作品，不穿插';
       else if (!c.enabled) st.textContent = '已關閉';
       else if (ilSched.nextAt !== null && localSec !== undefined) {
         const left = ilSched.nextAt - localSec;
@@ -4295,11 +4321,12 @@
       }
       for (const b of document.querySelectorAll('#ilList button')) b.classList.toggle('active', !!interludePlayer && b.dataset.id === interludePlayer.id);
     }
+    let syncInterludeUi = null, syncInfoUi = null;
     (function bindInterludeControls() {
       const el = (id) => document.getElementById(id);
       const c = SIM_SETTINGS.interlude;
       if ((c.ids || []).includes('aurora') && !c.ids.includes('electric')) c.ids.push('electric');   // 舊設定：極光已改為電流
-      c.ids = (c.ids || []).filter((id) => Interlude.ANIMS[id]);
+      c.ids = (c.ids || []).filter((id) => Interlude.ANIMS[id] || id.startsWith('work:'));
       const list = el('ilList');
       for (const id of Interlude.IDS) {
         const a = Interlude.ANIMS[id];
@@ -4316,17 +4343,23 @@
         row.append(cb, b);
         list.appendChild(row);
       }
-      el('ilEnabled').checked = c.enabled;
-      el(c.mode === 'fixed' ? 'ilModeFixed' : 'ilModeRandom').checked = true;
-      el('ilMin').value = c.minMin; el('ilMax').value = c.maxMin; el('ilFixed').value = c.fixedMin;
-      el('ilHourly').checked = c.hourly; el('ilNight').checked = c.nightQuiet;
+      syncInterludeUi = () => {
+        const cur = SIM_SETTINGS.interlude;
+        el('ilEnabled').checked = cur.enabled;
+        el(cur.mode === 'fixed' ? 'ilModeFixed' : 'ilModeRandom').checked = true;
+        el('ilMin').value = cur.minMin; el('ilMax').value = cur.maxMin; el('ilFixed').value = cur.fixedMin;
+        el('ilHourly').checked = cur.hourly; el('ilNight').checked = cur.nightQuiet;
+        for (const x of list.querySelectorAll('input')) x.checked = cur.ids.includes(x.dataset.id);
+      };
+      syncInterludeUi();
       function save() {
         const n = (id, lo, hi) => Math.min(hi, Math.max(lo, Math.round(+el(id).value) || lo));
         const minMin = n('ilMin', 1, 120), maxMin = Math.max(minMin, n('ilMax', 1, 120));
         const interlude = {
           enabled: el('ilEnabled').checked, mode: el('ilModeFixed').checked ? 'fixed' : 'random',
           fixedMin: n('ilFixed', 1, 120), minMin, maxMin, hourly: el('ilHourly').checked, nightQuiet: el('ilNight').checked,
-          ids: [...list.querySelectorAll('input')].filter((x) => x.checked).map((x) => x.dataset.id),
+          ids: [...list.querySelectorAll('input')].filter((x) => x.checked).map((x) => x.dataset.id)
+            .concat(SIM_SETTINGS.interlude.ids.filter((id) => id.startsWith('work:'))),   // 作品的勾選由網頁管理，保留
         };
         el('ilMax').value = maxMin;
         ilSched.nextAt = null;                                              // 設定改了就重新計時
@@ -4340,9 +4373,12 @@
     (function bindInfoControls() {
       const el = (id) => document.getElementById(id);
       const fields = [['infoClockSec', 'clockSec', 5, 600], ['infoDateSec', 'dateSec', 0, 60], ['infoWeekdaySec', 'weekdaySec', 0, 60]];
-      el('infoEnabled').checked = SIM_SETTINGS.info.enabled;
-      for (const [id, k] of fields) el(id).value = SIM_SETTINGS.info[k];
-      el('infoDateFormat').value = SIM_SETTINGS.info.dateFormat || 'num';
+      syncInfoUi = () => {
+        el('infoEnabled').checked = SIM_SETTINGS.info.enabled;
+        for (const [id, k] of fields) el(id).value = SIM_SETTINGS.info[k];
+        el('infoDateFormat').value = SIM_SETTINGS.info.dateFormat || 'num';
+      };
+      syncInfoUi();
       const save = () => {
         const info = { enabled: el('infoEnabled').checked, dateFormat: el('infoDateFormat').value };
         for (const [id, k, lo, hi] of fields) info[k] = Math.min(hi, Math.max(lo, Math.round(+el(id).value) || 0));
@@ -4381,6 +4417,9 @@
         const prev = ALARM_STATE.missed.find((x) => x.id === a.id);
         if (prev) prev.count++; else ALARM_STATE.missed.push({ id: a.id, count: 1, last: simNow() });
         saveAlarms();
+      } else if (cmd.startsWith('interlude:')) {
+        mainKeyUntil = 0;
+        startInterlude(cmd.slice(10), '遠端試播');
       } else if (cmd.startsWith('pet:')) {
         const c = cmd.slice(4);
         if (c.startsWith('skip ')) monSkipMinutes(+c.slice(5)); else monDebug(c);
@@ -4401,6 +4440,7 @@
       },
       monster: monsterStatus,
       getSettings: () => Object.assign({}, SIM_SETTINGS, { clockStyle: currentClockStyle }),
+      onWorks: () => { mainPlayer = null; },
       applySettings: applySimSettings,
       system: simSystemInfo,
       logSince: (n) => SIM_LOG.since(n),

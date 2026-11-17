@@ -205,10 +205,18 @@
     return { page: pos < c.clockSec + c.dateSec ? 'date' : 'weekday', cycle };
   }
 
+  // 主畫面對調：作品當主畫面時，這一秒要不要顯示時間。
+  // interval = 每 everyMin 分鐘 (對齊整點) 顯示 showSec 秒；key = 只在按鍵後顯示到 keyUntil；兩種都會因按鍵顯示
+  function mainShowsTime(main, localSec, keyUntil) {
+    if (!main || main.mode !== 'work') return true;
+    if (localSec < keyUntil) return true;
+    return main.timeShow === 'interval' && localSec % (main.everyMin * 60) < main.showSec;
+  }
+
   const api = {
     W, H, STYLES, STYLE_IDS, WEEKDAYS, MONTHS, DATE_FORMATS, INFO_DEFAULT,
     FONTS: { KORTLINJE_FONT_7x9, KORTLINJE_BOLD_6x9, TINY_SECONDS_3x5, WIDE_9x9, SEG7_5x9, TINY_3x4 },
-    render, renderDate, renderWeekday, dateText, infoPage, missedPixels, textWidth,
+    render, renderDate, renderWeekday, dateText, infoPage, mainShowsTime, missedPixels, textWidth,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ClockFace = api;

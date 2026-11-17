@@ -88,5 +88,14 @@ check(page(52, Object.assign({}, C.INFO_DEFAULT, { enabled: false })) === 'clock
 check(page(52, { enabled: true, clockSec: 50, dateSec: 0, weekdaySec: 0 }) === 'clock', 'info: zero info seconds -> always clock');
 check(page(57, { enabled: true, clockSec: 50, dateSec: 0, weekdaySec: 10 }) === 'weekday', 'info: weekday only');
 
+// 主畫面對調：作品當主畫面時，時間何時出現
+const mainI = { mode: 'work', work: 1, timeShow: 'interval', everyMin: 5, showSec: 10 };
+check(C.mainShowsTime({ mode: 'clock' }, day0 + 123, 0) === true, 'main: clock mode always shows the time');
+check(C.mainShowsTime(mainI, day0 + 0, 0) && C.mainShowsTime(mainI, day0 + 9, 0) && !C.mainShowsTime(mainI, day0 + 10, 0) && !C.mainShowsTime(mainI, day0 + 299, 0) && C.mainShowsTime(mainI, day0 + 300, 0),
+  'main: interval -> time for 10s every 5 min (aligned to the clock)');
+const mainK = Object.assign({}, mainI, { timeShow: 'key' });
+check(!C.mainShowsTime(mainK, day0 + 0, 0) && C.mainShowsTime(mainK, day0 + 50, day0 + 55) && !C.mainShowsTime(mainK, day0 + 55, day0 + 55), 'main: key -> time only until keyUntil');
+check(C.mainShowsTime(mainI, day0 + 100, day0 + 105), 'main: key press also shows the time in interval mode');
+
 console.log(`clock face: ${total - fails}/${total} passed`);
 process.exit(fails ? 1 : 0);

@@ -40,7 +40,8 @@ bash tests/host/run.sh                   # 電腦上跑韌體測試 (假 Arduino
 node simulator/tools/test_alarm_core.js  # 鬧鐘核心測試
 node simulator/tools/test_device_api.js  # 時鐘端 API 測試
 node simulator/tools/test_clock_face.js   # 時鐘樣式、日期 / 星期輪播
-node simulator/tools/test_interlude.js    # 穿插動畫、自動遊戲、排程
+node simulator/tools/test_interlude.js    # 穿插動畫、自動遊戲、排程、作品播放
+node simulator/tools/test_pixel_tools.js  # 網頁「畫面」分頁的 GIF 解碼、縮放裁切、黑白化 (測試檔在 tools/fixtures/)
 node simulator/tools/test_vipnytt_modes.js  # VIPnytt 模式對照頁
 node simulator/tools/check_webui_size.js # 網頁 gzip 大小 (≤ 60 KB)
 ```
