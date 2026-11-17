@@ -128,6 +128,15 @@
   .pick-list .field span { flex: 1; }
   .pick-list .field .btn { flex: none; padding: 6px 10px; font-size: 13px; }
   .tool.on { background: var(--accent); color: #fff; }
+  /* 桌面 / 平板：內容置中限寬，塗鴉與轉換畫面跟著放大，作品排成多欄 */
+  @media (min-width: 760px) {
+    header, main { max-width: 960px; margin: 0 auto; }
+    nav { max-width: 960px; margin: 0 auto; border-left: 1px solid var(--line); border-right: 1px solid var(--line); border-radius: 12px 12px 0 0; }
+    .sheet { padding-left: max(16px, calc((100vw - 960px) / 2)); padding-right: max(16px, calc((100vw - 960px) / 2)); }
+    .works-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+    .works-grid .card { margin: 0; }
+    #drawSheet .btns, #convSheet .btns { max-width: 520px; }
+  }
 </style>
 </head>
 <body>
@@ -305,8 +314,11 @@ const STR = {
 /* ---------------------------------------------------------------------
  * API 層：sim = 嵌在模擬器手機框 (postMessage)；http = 韌體 (fetch)；offline = 單獨開啟的展示資料
  * --------------------------------------------------------------------- */
-const API_MODE = window.parent !== window ? 'sim' : (location.protocol === 'file:' ? 'offline' : 'http');
-document.documentElement.classList.toggle('framed', API_MODE === 'sim'); // 模擬器手機框內隱藏捲軸，像真手機
+// 模擬器：嵌在手機框 (parent) 或由模擬器開的新視窗 (opener，桌面大畫面測試用)
+const SIM_PEER = window.parent !== window ? window.parent
+  : (() => { try { return window.opener && window.opener.DeviceApi ? window.opener : null; } catch (e) { return null; } })();
+const API_MODE = SIM_PEER ? 'sim' : (location.protocol === 'file:' ? 'offline' : 'http');
+document.documentElement.classList.toggle('framed', window.parent !== window); // 模擬器手機框內隱藏捲軸，像真手機
 const TOKEN_KEY = 'kortlinje_token';
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -334,7 +346,7 @@ function api(method, path, body) {
     return new Promise((resolve) => {
       const id = ++reqSeq;
       pending.set(id, resolve);
-      window.parent.postMessage({ kortlinjeApi: { id, method, path, body, token } }, '*');
+      SIM_PEER.postMessage({ kortlinjeApi: { id, method, path, body, token } }, '*');
       setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ status: 0, json: { error: 'network' } }); } }, 3000);
     });
   }
@@ -1031,14 +1043,14 @@ function renderDisplay() {
       <button class="btn primary" data-act="newConv" ${D.works.length >= D.limits.works ? 'disabled' : ''}>${T.newConv}</button></div>
     <p class="foot">${T.count(D.works.length, D.limits.works)}</p>
     ${D.works.length ? '' : `<div class="placeholder">${T.empty}</div>`}
-    ${D.works.map((w) => { const isMain = m.mode === 'work' && m.work === w.id; return `
+    <div class="works-grid">${D.works.map((w) => { const isMain = m.mode === 'work' && m.work === w.id; return `
       <div class="card work ${isMain ? 'main' : ''}">${frameSvg(w.thumb)}
         <div class="row"><div><b>${esc(w.name)}</b><div class="sub">${T.frames(w.frames)}${isMain ? '・' + T.isMain : ''}</div></div>
           <label class="row" style="margin:0;gap:8px"><span class="sub">${T.inIl}</span>${sw(`data-wil="${w.id}"`, w.interlude)}</label></div>
         <div class="btns"><button class="btn" data-try="work:${w.id}">${T.play}</button>
           <button class="btn" data-wmain="${w.id}">${isMain ? T.unsetMain : T.setMain}</button>
           <button class="btn danger" data-wdel="${w.id}">${delArmed === w.id ? T.delSure : T.del}</button></div>
-      </div>`; }).join('')}
+      </div>`; }).join('')}</div>
     <div class="ok actions" data-msg="works"></div>`)}`;
 }
 const dflash = (k, text) => { const el = $('displayBox').querySelector(`[data-msg="${k}"]`); if (el) { el.textContent = text; setTimeout(() => { el.textContent = ''; }, 2500); } };

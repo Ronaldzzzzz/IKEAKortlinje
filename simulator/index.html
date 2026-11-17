@@ -533,7 +533,8 @@
   <aside class="phone-col">
   <!-- 手機設定網頁 (正式介面，之後直接嵌入韌體) -->
   <div class="card" id="phoneCard">
-    <h3>📱 手機設定網頁</h3>
+    <h3 style="display:flex; justify-content:space-between; align-items:center; gap:8px;">📱 手機設定網頁
+      <button class="opt-btn" id="btnWebuiWindow" title="同一個網頁開在新視窗，模擬用電腦瀏覽器操作（例如塗鴉）">🖥️ 開大視窗</button></h3>
     <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:8px;">與時鐘連動的設定網頁；韌體版會由 ESP32 直接提供同一個頁面。</p>
     <div style="display:flex; justify-content:center;">
       <iframe id="phoneFrame" src="about:blank" title="手機設定網頁"
@@ -4469,6 +4470,8 @@
     requestAnimationFrame(gameLoop);
     // 手機框網頁加上時間參數，避免瀏覽器用快取的舊版
     document.getElementById('phoneFrame').src = 'webui/index.html?v=' + Date.now();
+    // 同一個網頁開在新視窗：模擬電腦瀏覽器連進時鐘 (透過 window.opener 與模擬時鐘溝通)
+    document.getElementById('btnWebuiWindow').onclick = () => window.open('webui/index.html?v=' + Date.now(), 'kortlinje-webui', 'width=1100,height=820');
   </script>
 </body>
 </html>
