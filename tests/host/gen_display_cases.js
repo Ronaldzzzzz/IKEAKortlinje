@@ -188,6 +188,56 @@ for (const [name, en, f, secs] of remCases) {
 }
 L.push('};');
 
+// ---------- 跑馬燈 ----------
+const mkStrip = (w, h, fn) => { const b = new Uint8Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) b[y * w + x] = fn(x, y) ? 1 : 0; return b; };
+const tks = [
+  { id: 1, w: 145, h: 9, breaks: [0, 45, 75, 115], mode: 'page', speed: 'mid', fn: (x, y) => (x * 7 + y * 3) % 11 < 4 && x % 45 < 38 },
+  { id: 2, w: 80, h: 7, breaks: [0, 40], mode: 'page', speed: 'fast', fn: (x, y) => (x + y) % 3 === 0 },
+  { id: 3, w: 60, h: 16, breaks: [0, 33], mode: 'page', speed: 'slow', fn: (x, y) => (x ^ y) % 5 === 0 },
+  { id: 4, w: 90, h: 9, breaks: [0], mode: 'scroll', speed: 'fast', fn: (x, y) => (x * y) % 7 === 1 },
+  { id: 5, w: 30, h: 8, breaks: [0], mode: 'scroll', speed: 'slow', fn: (x, y) => y === x % 8 },
+];
+const tkBytes = [], tkRuns = [], tkHashes = [];
+for (const t of tks) {
+  const bits = mkStrip(t.w, t.h, t.fn), b64 = I.packStrip(bits, t.w, t.h), raw = Buffer.from(b64, 'base64');
+  const p = I.createTickerPlayer(Object.assign({ b64 }, t)), out = new Uint8Array(N), hs = [];
+  for (let i = 0; i < 2000 && !p.done; i++) { p.render(out); hs.push(hash(out)); p.advance(50); }
+  p.render(out); hs.push(hash(out));
+  tkRuns.push(`  {${t.id}, ${t.w}, ${t.h}, ${tkBytes.length}, "${t.breaks.join(',')}", ${t.mode === 'scroll'}, ${['slow', 'mid', 'fast'].indexOf(t.speed)}, ${tkHashes.length}, ${hs.length}, ${p.elapsed}u},`);
+  tkBytes.push(...raw); tkHashes.push(...hs);
+}
+L.push(`static const uint8_t TICKER_BYTES[] = {${tkBytes.join(', ')}};`);
+L.push(`static const uint32_t TICKER_HASHES[] = {${tkHashes.join(', ')}};`);
+L.push('static const TickerRun TICKER_RUNS[] = {', ...tkRuns, '};');
+// 固定時刻：每秒狀態 = '0' + (能播 1 | 夜間 2 | 夜間不播 4)；跑兩天
+{
+  const list = [{ id: 1, at: '07:30' }, { id: 2, at: null }, { id: 4, at: '07:30' }, { id: 5, at: '23:10' }, { id: 3, at: '12:59' }];
+  let lcg2 = 777;
+  const r2 = () => { lcg2 = (Math.imul(lcg2, 1103515245) + 12345) >>> 0; return lcg2 >>> 16; };
+  const st = I.createTickerClock(), ctxs = [], plays = [];
+  let v = 1;
+  const start = day0 + 6 * 3600;
+  for (let t = 0; t < 2 * 86400; t += 1) {
+    if (r2() % 600 === 0) v = r2() % 8;
+    const sec = start + t, mod = Math.floor(sec / 60) % 1440, night = mod >= 23 * 60 || mod < 7 * 60;
+    const c = (v & 1) | (night ? 2 : 0) | (v & 4);
+    ctxs.push(String(c));
+    const id = I.tickerTimeTick(list, st, sec, { canPlay: !!(c & 1), night: !!(c & 2), nightQuiet: !!(c & 4) });
+    if (id) plays.push(`${t}:${id.slice(7)}`);
+  }
+  L.push(`static const TickerTimeItem TICKER_TIMES[] = {${list.map((x) => `{${x.id}, ${x.at ? +x.at.slice(0, 2) * 60 + +x.at.slice(3) : -1}}`).join(', ')}};`);
+  L.push(`static const int64_t TICKER_TIME_START = ${start}LL;`);
+  L.push(`static const char TICKER_TIME_CTX[] = "${ctxs.join('')}";`);
+  L.push(`static const char TICKER_TIME_PLAYS[] = "${plays.join(' ')}";`);
+}
+// 排程清單裡的跑馬燈 (代碼 2000 + id)
+{
+  const st = I.createSchedule(), rng = I.makeRng(5), plays = [];
+  const cfg = Object.assign({}, I.SCHED_DEFAULT, { ids: ['rain', 'ticker:2', 'ticker:7', 'work:3'], hourly: false });
+  for (let t = 0; t < 4 * 3600; t++) { const id = I.scheduleTick(cfg, st, base + t, { canPlay: true, night: false, hasMonster: false, works: [3], tickers: [2] }, rng); if (id) plays.push(`${t}:${id.startsWith('ticker:') ? 2000 + +id.slice(7) : ID(id)}`); }
+  L.push(`static const char TICKER_SCHED_PLAYS[] = "${plays.join(' ')}";`);
+}
+
 const out = path.join(__dirname, 'build');
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, 'display_cases.inc'), L.join('\n') + '\n');

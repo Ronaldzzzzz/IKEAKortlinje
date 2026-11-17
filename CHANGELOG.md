@@ -7,6 +7,11 @@
 * 日期新增 `11月17日`、`NOV 17日`，星期新增 `星期二`、`週二`；字形取自 Fusion Pixel 10px（OFL-1.1），模擬器與韌體逐像素一致。
 * 中文跑馬燈的字高試做頁 `simulator/spikes/cjk_ticker.html`（8 / 10 / 12 / 16px）。
 
+### 跑馬燈
+* 網頁「🎨 畫面 → 跑馬燈」：最多 5 則，輸入中英文後在手機 / 電腦上用 CDN 的開源點陣字型（Fusion Pixel 8 / 10 / 12px、Unifont 16px）轉成點陣再上傳，任何字都能顯示；可預覽、編輯、試播、刪除。
+* 播放方式：上下分頁（字高超過 9 排時畫面上下移動）或左右捲動，速度慢 / 中 / 快；可加入穿插動畫清單，或設定每天固定時刻播放。
+* `POST /api/tickers`、`GET / PUT / DELETE /api/tickers/:id`；韌體 `Interlude::TickerPlayer`、`tickerTimeTick` 與 `tests/host` 逐步比對。
+
 ### 文件
 * 新增英文版 `README.en.md` 與改裝指南 `ikea_clock_modding_guide.en.md`，中英文頁首互相連結。
 * README 補上時鐘樣式、穿插動畫、塗鴉與自訂動畫、怪獸提醒。

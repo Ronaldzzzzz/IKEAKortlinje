@@ -18,6 +18,8 @@ struct SchedCase { const char *name; struct { bool enabled, fixed; int fixedMin,
                    struct { bool canPlay, night, hasMonster; } ctx; const char *works; int secs; const char *plays; };
 struct PetRun { int id; uint32_t seed; bool sick; uint32_t dur; int nf, n, off; uint32_t elapsed; };
 struct RemCase { const char *name; bool enabled; const char *ctx; const char *plays; };
+struct TickerRun { int id, w, h, off; const char *breaks; bool scroll; int speed, hoff, n; uint32_t elapsed; };
+struct TickerTimeItem { int id, atMin; };
 #include "display_cases.inc"
 
 using namespace ClockFace;
@@ -212,6 +214,51 @@ int main() {
     total++;
     if (plays != c.plays) { fails++; printf("FAIL pet reminder %s\n  want %.120s\n  got  %.120s\n", c.name, c.plays, plays.c_str()); }
     else printf("pet reminder %s: match\n", c.name);
+  }
+
+  // ---- 跑馬燈 ----
+  for (const TickerRun &r : TICKER_RUNS) {
+    std::vector<int> bv = ints(r.breaks);
+    std::vector<uint16_t> br(bv.begin(), bv.end());
+    Interlude::TickerPlayer p;
+    p.start(TICKER_BYTES + r.off, r.w, r.h, br.data(), (int)br.size(), r.scroll, (Interlude::TickerSpeed)r.speed);
+    uint8_t out[NPX];
+    int bad = -1, n = 0;
+    for (int i = 0; i < 2000 && !p.done(); i++) { p.render(out); if ((n >= r.n || hashOf(out) != TICKER_HASHES[r.hoff + n]) && bad < 0) bad = n; n++; p.advance(50); }
+    p.render(out); if ((n >= r.n || hashOf(out) != TICKER_HASHES[r.hoff + n]) && bad < 0) bad = n; n++;
+    total++;
+    if (bad >= 0 || n != r.n || p.elapsed() != r.elapsed) { fails++; printf("FAIL ticker %d: first diff %d, frames %d/%d, elapsed %u/%u\n", r.id, bad, n, r.n, p.elapsed(), r.elapsed); }
+    else printf("ticker %d: %d frames match\n", r.id, n);
+  }
+  {
+    Interlude::TickerClock st;
+    const int nItems = sizeof TICKER_TIMES / sizeof *TICKER_TIMES;
+    Interlude::TickerTime items[8];
+    for (int i = 0; i < nItems; i++) items[i] = {(uint16_t)TICKER_TIMES[i].id, (int16_t)TICKER_TIMES[i].atMin};
+    std::string plays;
+    for (int t = 0; TICKER_TIME_CTX[t]; t++) {
+      const int c = TICKER_TIME_CTX[t] - '0';
+      const int id = Interlude::tickerTimeTick(items, nItems, st, TICKER_TIME_START + t, {(c & 1) != 0, (c & 2) != 0, (c & 4) != 0});
+      if (id >= 0) { if (!plays.empty()) plays += ' '; plays += std::to_string(t) + ":" + std::to_string(id - Interlude::TICKER_BASE); }
+    }
+    total++;
+    if (plays != TICKER_TIME_PLAYS) { fails++; printf("FAIL ticker time\n  want %.160s\n  got  %.160s\n", TICKER_TIME_PLAYS, plays.c_str()); }
+    else printf("ticker time: %d plays match\n", plays.empty() ? 0 : (int)std::count(plays.begin(), plays.end(), ' ') + 1);
+  }
+  {
+    Interlude::SchedConfig c;
+    c.hourly = false;
+    const int ids[4] = {Interlude::RAIN, Interlude::TICKER_BASE + 2, Interlude::TICKER_BASE + 7, Interlude::WORK_BASE + 3};
+    c.nIds = 4; for (int i = 0; i < 4; i++) c.ids[i] = ids[i];
+    const uint16_t works[1] = {3}, tickers[1] = {2};
+    Interlude::SchedContext ctx = {true, false, false, works, 1};
+    ctx.tickers = tickers; ctx.nTickers = 1;
+    Interlude::Schedule st; Interlude::Rng rng(5);
+    std::string plays;
+    for (int t = 0; t < 4 * 3600; t++) { const int id = Interlude::scheduleTick(c, st, SCHED_BASE + t, ctx, rng); if (id >= 0) { if (!plays.empty()) plays += ' '; plays += std::to_string(t) + ":" + std::to_string(id); } }
+    total++;
+    if (plays != TICKER_SCHED_PLAYS) { fails++; printf("FAIL ticker schedule\n  want %.160s\n  got  %.160s\n", TICKER_SCHED_PLAYS, plays.c_str()); }
+    else printf("ticker schedule: match\n");
   }
 
   printf("%s display: %d/%d checks\n", fails ? "FAILED" : "ALL DISPLAY OK", total - fails, total);

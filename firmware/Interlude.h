@@ -31,6 +31,7 @@ enum Id : uint8_t {
   MONSTER, METEOR, ELECTRIC, FIREFLY, SNAKE, PONG, ID_COUNT
 };
 static const int WORK_BASE = 1000;   // 排程清單裡的作品代碼 = WORK_BASE + 作品 id
+static const int TICKER_BASE = 2000; // 排程清單裡的跑馬燈代碼 = TICKER_BASE + 跑馬燈 id
 // 怪獸在時鐘模式下的提醒 (規格書第四節第 7 點)：不在穿插清單裡，由提醒規則插播
 enum PetAnim { PET_CALL = 100, PET_CHALLENGE = 101 };
 
@@ -876,6 +877,99 @@ private:
   uint32_t loop_ = 1, elapsed_ = 0, duration_ = 0;
 };
 
+// ---------- 跑馬燈 (網頁轉好的點陣條) ----------
+// 點陣條 w×h：位元 idx = y*w+x 存在 byte idx>>3 的第 idx&7 位；breaks = 每頁起始欄
+enum TickerSpeed : uint8_t { TICKER_SLOW, TICKER_MID, TICKER_FAST };
+static const uint16_t TICKER_HOLD[3] = {3000, 2000, 1200}, TICKER_PAN[3] = {200, 140, 90}, TICKER_COL[3] = {80, 50, 30};
+static const uint32_t TICKER_PUSH_MS = 40, TICKER_MAX_MS = 60000;
+class TickerPlayer {
+public:
+  // 呼叫端保證 bytes / breaks 在播放期間有效 (nBreaks <= 200)
+  void start(const uint8_t *bytes, int w, int h, const uint16_t *breaks, int nBreaks, bool scroll, TickerSpeed speed) {
+    bytes_ = bytes; w_ = w; h_ = h; scroll_ = scroll; sp_ = speed; elapsed_ = 0;
+    yPad_ = h < H ? (H - h) / 2 : 0; travel_ = h > H ? h - H : 0;
+    nPages_ = nBreaks > 200 ? 200 : nBreaks;
+    for (int i = 0; i < nPages_; i++) {           // 去掉前後空白欄
+      int a = breaks[i], z = (i + 1 < nBreaks ? breaks[i + 1] : w) - 1;
+      while (a <= z && !colLit(a)) a++;
+      while (z >= a && !colLit(z)) z--;
+      pageA_[i] = (uint16_t)a; pageN_[i] = (int16_t)(z - a + 1);
+    }
+    uint32_t total = 0;
+    if (scroll) total = (uint32_t)(W + w) * TICKER_COL[sp_];
+    else for (int i = 0; i < nPages_; i++) total += pageMs(i);
+    duration_ = total < TICKER_MAX_MS ? total : TICKER_MAX_MS;
+  }
+  bool done() const { return elapsed_ >= duration_; }
+  uint32_t elapsed() const { return elapsed_; }
+  void advance(uint32_t ms) { elapsed_ = elapsed_ + ms < duration_ ? elapsed_ + ms : duration_; }
+  void render(uint8_t *out) const {
+    memset(out, 0, N);
+    if (scroll_) {
+      const int x0 = W - (int)(elapsed_ / TICKER_COL[sp_]);
+      for (int y = 0; y < H; y++) { const int sy = y - yPad_; if (sy < 0 || sy >= h_) continue; for (int x = 0; x < w_; x++) if (bit(x, sy)) set(out, x0 + x, y); }
+      return;
+    }
+    // 找出目前在哪一頁的哪一段 (停住 / 往上推 / 往下移)
+    uint32_t t = elapsed_;
+    int i = 0;
+    while (i < nPages_ - 1 && t >= pageMs(i)) { t -= pageMs(i); i++; }
+    const uint32_t hold = TICKER_HOLD[sp_];
+    if (travel_) {
+      const uint32_t pan = (uint32_t)travel_ * TICKER_PAN[sp_];
+      if (t < hold) drawPage(out, i, 0, 0);
+      else if (t < hold + pan) drawPage(out, i, 0, (int)((t - hold) / TICKER_PAN[sp_]));
+      else drawPage(out, i, 0, travel_);
+    } else if (t < hold || i == nPages_ - 1) drawPage(out, i, 0, 0);
+    else { const int k = (int)((t - hold) / TICKER_PUSH_MS); drawPage(out, i, -k, 0); drawPage(out, i + 1, H - k, 0); }
+  }
+private:
+  bool bit(int x, int y) const { const int idx = y * w_ + x; return (bytes_[idx >> 3] >> (idx & 7)) & 1; }
+  bool colLit(int x) const { for (int y = 0; y < h_; y++) if (bit(x, y)) return true; return false; }
+  uint32_t pageMs(int i) const {
+    if (travel_) return 2u * TICKER_HOLD[sp_] + (uint32_t)travel_ * TICKER_PAN[sp_];
+    return TICKER_HOLD[sp_] + (i + 1 < nPages_ ? H * TICKER_PUSH_MS : 0);
+  }
+  void drawPage(uint8_t *out, int i, int dy, int off) const {
+    const int a = pageA_[i], n = pageN_[i], x0 = floorDiv(W - n, 2);
+    for (int y = 0; y < H; y++) {
+      const int sy = y - dy - yPad_ + off;
+      if (sy < 0 || sy >= h_) continue;
+      for (int c = 0; c < n; c++) if (bit(a + c, sy)) set(out, x0 + c, y);
+    }
+  }
+  const uint8_t *bytes_ = nullptr;
+  int w_ = 0, h_ = 0, yPad_ = 0, travel_ = 0, nPages_ = 0;
+  bool scroll_ = false;
+  TickerSpeed sp_ = TICKER_MID;
+  uint16_t pageA_[200];
+  int16_t pageN_[200];
+  uint32_t elapsed_ = 0, duration_ = 0;
+};
+
+// 固定時刻：每秒呼叫。到該分鐘播一次 (每天)；不能播就等，但只補到該小時結束；夜間不播時略過。回傳 TICKER_BASE + id 或 -1
+struct TickerTime { uint16_t id; int16_t atMin; };            // atMin = -1 表示沒設定
+struct TickerClock { int n = 0; uint16_t id[8]; int64_t day[8]; };
+struct TickerCtx { bool canPlay, night, nightQuiet; };
+inline int tickerTimeTick(const TickerTime *list, int nList, TickerClock &st, int64_t localSec, const TickerCtx &ctx) {
+  const int64_t day = localSec / 86400;
+  const int mod = (int)((localSec / 60) % 1440);
+  for (int i = 0; i < nList; i++) {
+    const TickerTime &it = list[i];
+    if (it.atMin < 0) continue;
+    int slot = -1;
+    for (int k = 0; k < st.n; k++) if (st.id[k] == it.id) slot = k;
+    if (slot >= 0 && st.day[slot] == day) continue;
+    if (mod < it.atMin || mod / 60 != it.atMin / 60) continue;
+    if (!(ctx.night && ctx.nightQuiet) && !ctx.canPlay) return -1;
+    if (slot < 0) { if (st.n >= 8) continue; slot = st.n++; st.id[slot] = it.id; }
+    st.day[slot] = day;
+    if (ctx.night && ctx.nightQuiet) continue;
+    return TICKER_BASE + it.id;
+  }
+  return -1;
+}
+
 // ---------- 排程 ----------
 struct SchedConfig {
   bool enabled = true, fixed = false;
@@ -885,7 +979,7 @@ struct SchedConfig {
   int nIds = 0;
 };
 struct Schedule { bool hasNext = false; int64_t nextAt = 0; int lastId = -1; bool hasHour = false; int64_t lastHour = 0; };
-struct SchedContext { bool canPlay, night, hasMonster; const uint16_t *works; int nWorks; };
+struct SchedContext { bool canPlay, night, hasMonster; const uint16_t *works; int nWorks; const uint16_t *tickers = nullptr; int nTickers = 0; };
 
 inline int intervalSec(const SchedConfig &c, Rng &rng) { return 60 * (c.fixed ? c.fixedMin : rng.range(c.minMin, c.maxMin + 1)); }
 
@@ -901,6 +995,7 @@ inline int scheduleTick(const SchedConfig &c, Schedule &st, int64_t localSec, co
     const int id = c.ids[i];
     bool ok = false;
     if (id >= 0 && id < ID_COUNT) ok = id != MONSTER || ctx.hasMonster;
+    else if (id >= TICKER_BASE) { for (int k = 0; k < ctx.nTickers; k++) if (ctx.tickers[k] == id - TICKER_BASE) ok = true; }
     else if (id >= WORK_BASE) for (int k = 0; k < ctx.nWorks; k++) if (ctx.works[k] == id - WORK_BASE) ok = true;
     if (ok) pool[n++] = id;
   }
