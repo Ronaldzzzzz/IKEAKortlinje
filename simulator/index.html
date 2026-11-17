@@ -536,7 +536,7 @@
     <h3>📱 手機設定網頁</h3>
     <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:8px;">與時鐘連動的設定網頁；韌體版會由 ESP32 直接提供同一個頁面。</p>
     <div style="display:flex; justify-content:center;">
-      <iframe id="phoneFrame" src="webui/index.html" title="手機設定網頁"
+      <iframe id="phoneFrame" src="about:blank" title="手機設定網頁"
         class="phone-frame"></iframe>
     </div>
   </div>
@@ -4467,6 +4467,8 @@
     monUpdateUI();
     switchMode('CLOCK');
     requestAnimationFrame(gameLoop);
+    // 手機框網頁加上時間參數，避免瀏覽器用快取的舊版
+    document.getElementById('phoneFrame').src = 'webui/index.html?v=' + Date.now();
   </script>
 </body>
 </html>

@@ -26,7 +26,7 @@
   node simulator/tools/check_webui_size.js   # 網頁 gzip ≤ 60 KB
   bash tests/host/run.sh                     # 韌體 vs 模擬器
   ```
-* 模擬器在瀏覽器測試：`cd simulator && python3 -m http.server 8765`，開 `http://127.0.0.1:8765/`。
+* 模擬器在瀏覽器測試：`python3 simulator/tools/serve.py`（不快取，改完重新整理就是新版），開 `http://127.0.0.1:8765/`。
 
 ## 文件與圖片
 * 文件中的圖片 / 示意圖**不放任何文字**（中英文都不要），只用編號標示，說明寫在 Markdown 表格裡（之後要出英文版）。

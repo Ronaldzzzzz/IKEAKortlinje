@@ -51,7 +51,7 @@ node simulator/tools/check_webui_size.js # 網頁 gzip 大小 (≤ 60 KB)
 直接開檔即可；若右側手機框無法連動，改用本機伺服器：
 
 ```bash
-cd simulator && python3 -m http.server 8765   # 開 http://127.0.0.1:8765/
+python3 simulator/tools/serve.py   # 開 http://127.0.0.1:8765/（不快取；用 http.server 會被瀏覽器快取住舊版）
 ```
 
 `simulator/firmware_preview.html` 以與 ESP32 韌體完全相同的規則播放匯出的鬧鐘資料。
