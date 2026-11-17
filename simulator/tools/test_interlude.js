@@ -67,6 +67,30 @@ for (const id of I.IDS.filter((x) => x !== 'crumble')) {
   check(show(clockAt(12, 34)) === show(clockAt(8, 8)), `${id}: full screen, never shows the clock`);
 }
 
+// 生命遊戲：每一代都照規則演化 (環形畫面)，不夾帶雜訊；停滯時重新激活，畫面不會長時間不動
+{ const frames = []; run('life', 8, 15, (out) => frames.push(Uint8Array.from(out)));
+  let longestStill = 0, still = 0;
+  for (let i = 1; i < frames.length; i++) { still = frames[i].every((v, k) => v === frames[i - 1][k]) ? still + 1 : 0; longestStill = Math.max(longestStill, still); }
+  check(longestStill * 100 < 2500, `life: never frozen for more than 2.5s (${longestStill * 100}ms)`);
+  check(frames.filter((f) => lit(f) === 0).length < 5, 'life: never stays empty');
+  const p = I.createPlayer('life', 8, env), g = new Uint8Array(N), inp = { clock: clockAt(1, 1), minute: 61 };
+  let rule = 0, gens = 0, prev = null;
+  for (let k = 0; k < 120; k++) {
+    p.anim.step(inp); g.fill(0); p.anim.render(g, inp);
+    if (prev && !p.anim.reseeded) {
+      gens++;
+      let ok = true;
+      for (let y = 0; y < 9; y++) for (let x = 0; x < 42; x++) {
+        let n = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && prev[((y + dy + 9) % 9) * 42 + (x + dx + 42) % 42]) n++;
+        if (g[y * 42 + x] !== (n === 3 || (prev[y * 42 + x] && n === 2) ? 1 : 0)) ok = false;
+      }
+      if (ok) rule++;
+    }
+    prev = Uint8Array.from(g);
+  }
+  check(gens > 60 && rule === gens, `life: every normal generation follows Conway's rules on a torus (${rule}/${gens})`); }
+
 // 左右堆疊：最後填滿整個畫面才結束
 { let full = false; run('stack', 1, 30, (out) => { if (lit(out) === N) full = true; }); check(full, 'stack: fills the whole screen'); }
 

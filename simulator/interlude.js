@@ -84,26 +84,40 @@
     };
   });
 
+  // 生命遊戲：環形畫面 (上下左右相連，42×9 太小，有邊界會很快死光)。每一代只照 Conway 規則演化；
+  // 停滯 (12 代內出現重複畫面) 或快死光時，在隨機位置放一個會長很久的 R-pentomino 重新激活。
+  const R_PENTOMINO = [[1, 0], [2, 0], [0, 1], [1, 1], [1, 2]];
+  const frameHash = (f) => { let h = 0x811c9dc5; for (let i = 0; i < N; i++) h = Math.imul(h ^ f[i], 0x01000193) >>> 0; return h; };   // FNV-1a
   def('life', { name: '生命遊戲', source: 'VIPnytt' }, (rng) => {
-    let grid = null, births = 0;
-    return {
-      stepMs: 200, durationMs: 15000,
+    let grid = new Uint8Array(N), history = [];
+    for (let i = 0; i < N; i++) grid[i] = rng.rand(3) === 0 ? 1 : 0;      // 約 1/3 亮
+    const self = {
+      stepMs: 180, durationMs: 15000, reseeded: false,
       step() {
-        if (!grid) { grid = new Uint8Array(N); for (let i = 0; i < N / 4; i++) grid[rng.rand(N)] = 1; births = 255; return; }   // 隨機播種
-        for (let i = births; i < Math.floor(N / 16); i++) grid[at(rng.range(1, W - 1), rng.range(1, H - 1))] = 1;   // 停滯時補播種
         const next = new Uint8Array(N);
-        births = 0;
+        let pop = 0;
         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
           let n = 0;
-          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && get(grid, x + dx, y + dy)) n++;
-          const live = grid[at(x, y)];
-          next[at(x, y)] = n === 3 || (live && n === 2) ? 1 : 0;
-          if (!live && next[at(x, y)] && births < 255) births++;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && grid[((y + dy + H) % H) * W + (x + dx + W) % W]) n++;
+          const v = n === 3 || (grid[at(x, y)] && n === 2) ? 1 : 0;
+          next[at(x, y)] = v; pop += v;
         }
         grid = next;
+        const h = frameHash(grid);
+        self.reseeded = false;
+        if (pop < 8 || history.includes(h)) {                             // 少於 8 格 (例如只剩一隻滑翔機繞圈) 也算停滯
+          const ox = rng.rand(W), oy = rng.rand(H);
+          for (const [dx, dy] of R_PENTOMINO) grid[((oy + dy) % H) * W + (ox + dx) % W] = 1;
+          history = [];
+          self.reseeded = true;
+        } else {
+          history.push(h);
+          if (history.length > 12) history.shift();
+        }
       },
-      render(out) { if (grid) copy(out, grid); },
+      render(out) { copy(out, grid); },
     };
+    return self;
   });
 
   def('equalizer', { name: '頻譜', source: 'VIPnytt' }, (rng) => {
