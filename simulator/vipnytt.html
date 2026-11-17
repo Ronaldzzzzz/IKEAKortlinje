@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VIPnytt 模式對照</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --card: #1a1d24;
+      --border: #2d3342;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #f59e0b;
+      --led-on: #ffbe3b;
+      --led-off: #181b22;
+      --frame: #080a0e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      padding: 20px 16px 40px; line-height: 1.5;
+    }
+    main { max-width: 1000px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    header h1 { font-size: 1.35rem; }
+    header p { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    header a { color: var(--accent); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+    .stage { position: sticky; top: 0; z-index: 2; background: var(--bg); padding-bottom: 8px; }
+    canvas { width: 100%; height: auto; display: block; background: var(--frame); border-radius: 6px; touch-action: none; }
+    canvas.drawing { cursor: crosshair; outline: 2px dashed var(--accent); outline-offset: 2px; }
+    .now { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin-top: 10px; }
+    .now h2 { font-size: 1.1rem; }
+    .now .en { color: var(--muted); font-size: 0.85rem; }
+    .now p { width: 100%; font-size: 0.92rem; }
+    .now .ours { color: var(--muted); font-size: 0.85rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 10px; font-size: 0.9rem; }
+    .controls:empty { display: none; }
+    .controls label { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+    input, select, button {
+      font: inherit; color: var(--text); background: #11141a; border: 1px solid var(--border);
+      border-radius: 6px; padding: 5px 8px;
+    }
+    input[type=number] { width: 80px; }
+    input[type=text] { width: min(260px, 60vw); }
+    button { cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    .groups { display: flex; flex-direction: column; gap: 14px; }
+    .group h3 { font-size: 0.95rem; color: var(--muted); margin-bottom: 8px; }
+    .modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+    .mode {
+      text-align: left; padding: 8px 10px; border-radius: 8px; background: #11141a;
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .mode b { font-weight: 600; }
+    .mode span { color: var(--muted); font-size: 0.78rem; }
+    .mode.active { border-color: var(--accent); background: #241d0f; }
+    .tag { align-self: flex-start; white-space: nowrap; font-size: 0.72rem; border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; color: var(--muted); }
+    .tag.have { border-color: #4b6b3a; color: #a3d18a; }
+    .tag.plan { border-color: #6b5a2a; color: #e8c46b; }
+    footer { color: var(--muted); font-size: 0.8rem; }
+    footer a { color: var(--muted); }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>VIPnytt 顯示模式對照</h1>
+    <p>把 <a href="https://github.com/VIPnytt/Kortlinje">VIPnytt/Kortlinje</a> 韌體的 30 個顯示模式逐行移植到瀏覽器，方便和本專案比較。這不是本專案的功能。<a href="index.html">← 回主模擬器</a></p>
+  </header>
+
+  <section class="stage">
+    <div class="card">
+      <canvas id="matrix" width="840" height="180" aria-label="42×9 LED 點陣"></canvas>
+      <div class="now">
+        <h2 id="nowName"></h2><span class="en" id="nowEn"></span><span class="tag" id="nowTag"></span>
+        <p id="nowDesc"></p>
+        <p class="ours" id="nowOurs"></p>
+      </div>
+      <div class="controls" id="controls"></div>
+    </div>
+  </section>
+
+  <section class="card groups" id="groups"></section>
+
+  <footer>
+    模式程式改寫自 VIPnytt/Kortlinje（MIT License, Copyright (c) 2026 Jan-Petter Gundersen）。
+    上游在 RP2350 上由主迴圈不斷呼叫各模式；這裡以每 1 ms 呼叫一次模擬，實機迴圈速度不同時，閃粉（Glitter）的密度和煙火（Firework）的發射間隔會不一樣。
+  </footer>
+</main>
+
+<script src="vipnytt/fonts.js"></script>
+<script src="vipnytt/modes.js"></script>
+<script>
+'use strict';
+const { W, H, display, inputs, runner, FONTS } = VIPNYTT;
+
+// tag: have = 我們有相近功能、plan = 規格書待決定 / 已列為目標、空白 = 我們沒有
+const INFO = {
+  'Clock':         { zh: '時鐘', g: 'info', tag: 'have', desc: '7×9 雙線粗體顯示 HH:MM。', ours: '我們：時鐘樣式 A（同一套字型）與樣式 B（多了秒數）。' },
+  'Date':          { zh: '日期', g: 'info', desc: '英文月份縮寫 + 日，例如 NOV 16。', ours: '我們：沒有。' },
+  'Weekday':       { zh: '星期', g: 'info', desc: '英文星期縮寫，例如 MON。', ours: '我們：沒有。' },
+  'Countdown':     { zh: '倒數計時', g: 'info', desc: '由網頁 / MQTT 設定秒數或到期時刻，最多 99:59；歸零後整面每秒反相閃爍約 4 分鐘。', ours: '我們：沒有計時器（主題 6 街機倒數只是鬧鐘動畫）。' },
+  'Temperature':   { zh: '室內溫度', g: 'info', tag: 'plan', desc: '機身 U6 溫濕度晶片的溫度，一位小數。', ours: '我們：驅動已寫好，怎麼顯示待決定。' },
+  'Humidity':      { zh: '室內濕度', g: 'info', tag: 'plan', desc: 'U6 的相對濕度。', ours: '我們：驅動已寫好，怎麼顯示待決定。' },
+  'Weather':       { zh: '戶外天氣', g: 'info', tag: 'plan', desc: '天氣圖示 + 整數溫度；上游每約 9 分鐘從 Open-Meteo / wttr.in / yr.no 抓一次。這裡改由下方手動選擇，不連網。', ours: '我們：規格書列為待決定。' },
+  'Epoch counter': { zh: '二進位 Unix 時間', g: 'info', desc: 'Unix 秒數的 32 個位元，排成上下兩列直條，每秒變化。', ours: '我們：沒有。' },
+  'Draw':          { zh: '塗鴉', g: 'input', tag: 'plan', desc: '在網頁上直接畫 42×9 的圖。這裡可以直接在上方點陣上點擊 / 拖曳作畫。', ours: '我們：舊版改裝指南列為目標，規格書未定義。' },
+  'Ticker':        { zh: '跑馬燈', g: 'input', tag: 'plan', desc: '自訂文字由右往左捲動，每 128 ms 一格，可選 8 種字型。', ours: '我們：舊版改裝指南列為目標，規格書未定義。' },
+  'Animation':     { zh: '自訂動畫', g: 'input', desc: '上傳多張畫格循環播放，間隔可調（預設 512 ms）。這裡可把塗鴉畫面加成畫格，或載入示範。', ours: '我們：沒有。' },
+  'Stream':        { zh: '即時串流', g: 'input', desc: '電腦用 UDP（DDP 協定，埠 4048）即時送畫面，可接 xLights 等燈光軟體。瀏覽器無法收 UDP，這裡用頁面內的示範發送端代替。', ours: '我們：沒有。' },
+  'Bright':        { zh: '全亮', g: 'anim', desc: '整面點亮，當小夜燈或照明。', ours: '我們：沒有。' },
+  'Blink':         { zh: '全面閃爍', g: 'anim', desc: '整面每 1 秒全亮 / 全暗切換。', ours: '我們：沒有。' },
+  'Rain':          { zh: '下雨', g: 'anim', desc: '10 道長短、速度不一的雨滴往下落。', ours: '我們：沒有。' },
+  'Stars':         { zh: '星空', g: 'anim', desc: '23 顆星星隨機亮起、熄滅。', ours: '我們：沒有。' },
+  'Leaf fall':     { zh: '落葉', g: 'anim', desc: '18 片葉子左右飄移、慢慢落下。', ours: '我們：沒有。' },
+  'Game of Life':  { zh: '生命遊戲', g: 'anim', desc: '康威生命遊戲；新生細胞太少時，會在中間隨機補種。', ours: '我們：沒有。' },
+  'Equalizer':     { zh: '頻譜柱', g: 'anim', desc: '10 根假的音樂頻譜柱隨機升降。', ours: '我們：沒有。' },
+  'Waveform':      { zh: '波形', g: 'anim', desc: '往左捲動的正弦波，振幅與頻率緩慢飄移。', ours: '我們：沒有。' },
+  'Circle':        { zh: '同心圓', g: 'anim', desc: '從中心往外擴散的同心圓。', ours: '我們：沒有。' },
+  'Blinds':        { zh: '百葉窗', g: 'anim', desc: '直條紋的間距時密時疏。', ours: '我們：沒有。' },
+  'Lines':         { zh: '條紋', g: 'anim', desc: '兩格寬的直條紋往橫向移動。', ours: '我們：沒有。' },
+  'Scan':          { zh: '掃描', g: 'anim', desc: '一條兩格寬的亮柱由左往右掃過。', ours: '我們：沒有。' },
+  'Glitter':       { zh: '閃粉', g: 'anim', desc: '每次主迴圈隨機翻轉一顆像素。', ours: '我們：沒有。' },
+  'Noise':         { zh: '雜訊', g: 'anim', desc: '42 個亮點每 5 ms 輪流跳到新位置。', ours: '我們：沒有。' },
+  'Firework':      { zh: '煙火', g: 'anim', tag: 'have', desc: '隨機位置發射，升到上半部炸開成實心圓。', ours: '我們：只在主題 3 馬力歐的結尾放 3 朵十字煙火。' },
+  'Breakout':      { zh: '打磚塊時鐘', g: 'game', desc: '開場整片都是磚塊，電腦自動接球打磚。每分鐘把目前時間畫回去，數字會「長」在已經打空的地方，所以打得越久、時間越清楚。', ours: '我們：沒有。' },
+  'Snake':         { zh: '貪食蛇', g: 'game', tag: 'have', desc: '蛇用最短路徑自己找果實，越吃越長，撞死後閃爍、由尾巴消失再重來。', ours: '我們：主題 9 貪食蛇是固定劇本、最後一定撞死的鬧鐘動畫。' },
+  'Ping-pong':     { zh: '乒乓球', g: 'game', tag: 'have', desc: '兩邊電腦無限對打，球拍追球。', ours: '我們：主題 13 乒乓球有劇本，電腦一定贏。' },
+};
+const GROUPS = { info: '時間與資訊', input: '互動 / 外部輸入', anim: '氛圍動畫', game: '自動遊戲' };
+const TAGS = { have: '我們有相近功能', plan: '我們待決定 / 列為目標' };
+
+// ---------- 時間來源 ----------
+let timeOffset = 0;           // 自訂時間與真實時間的差
+inputs.now = () => new Date(Date.now() + timeOffset);
+
+// ---------- 畫面 ----------
+const canvas = document.getElementById('matrix');
+const ctx = canvas.getContext('2d');
+function render() {
+  const cw = canvas.width / W, ch = canvas.height / H, pad = 2;
+  ctx.fillStyle = '#080a0e';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      ctx.fillStyle = display.frame[x + y * W] ? '#ffbe3b' : '#181b22';
+      ctx.fillRect(x * cw + pad, y * ch + pad, cw - pad * 2, ch - pad * 2);
+    }
+}
+
+// ---------- 模式清單 ----------
+const groupsEl = document.getElementById('groups');
+for (const [g, title] of Object.entries(GROUPS)) {
+  const wrap = document.createElement('div');
+  wrap.className = 'group';
+  wrap.innerHTML = `<h3>${title}</h3><div class="modes"></div>`;
+  const list = wrap.querySelector('.modes');
+  for (const name of Object.keys(INFO).filter((n) => INFO[n].g === g)) {
+    const b = document.createElement('button');
+    b.className = 'mode';
+    b.dataset.mode = name;
+    b.innerHTML = `<b>${INFO[name].zh}</b><span>${name}</span>` + (INFO[name].tag ? `<span class="tag ${INFO[name].tag}">${TAGS[INFO[name].tag]}</span>` : '');
+    b.addEventListener('click', () => select(name));
+    list.appendChild(b);
+  }
+  groupsEl.appendChild(wrap);
+}
+const missing = VIPNYTT.modeNames.filter((n) => !INFO[n]);
+if (missing.length) console.warn('missing INFO for', missing);
+
+// ---------- 控制項 ----------
+const controlsEl = document.getElementById('controls');
+const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
+
+function timeControls() {
+  const box = el(`<label>時間 <input type="datetime-local" step="1"></label>`);
+  const input = box.querySelector('input');
+  const fmt = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+  input.value = fmt(inputs.now());
+  input.addEventListener('change', () => { const t = new Date(input.value); if (!isNaN(t)) { timeOffset = t.getTime() - Date.now(); reselect(); } });
+  const reset = el(`<button>用現在時間</button>`);
+  reset.addEventListener('click', () => { timeOffset = 0; input.value = fmt(inputs.now()); reselect(); });
+  return [box, reset];
+}
+
+const DEMO_FRAMES = (() => {   // 示範動畫：一顆實心方塊左右來回
+  const frames = [];
+  const make = (x0) => { const f = new Uint8Array((W * H + 7) >> 3); for (let y = 2; y < 7; y++) for (let x = x0; x < x0 + 5; x++) { const i = x + y * W; f[i >> 3] |= 1 << (i & 7); } return f; };
+  for (let x = 0; x <= W - 5; x += 3) frames.push(make(x));
+  for (let x = W - 8; x > 0; x -= 3) frames.push(make(x));
+  return frames;
+})();
+
+let streamTimer = null;
+function startStream(on) {
+  clearInterval(streamTimer);
+  streamTimer = null;
+  if (!on) return;
+  let t = 0;
+  streamTimer = setInterval(() => {   // 示範發送端：每 40 ms 送一格電漿紋路
+    t += 0.12;
+    const f = new Uint8Array((W * H + 7) >> 3);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const v = Math.sin(x / 4 + t) + Math.sin(y / 2 - t * 1.3) + Math.sin((x + y) / 6 + t * 0.7);
+        if (v > 0.6) { const i = x + y * W; f[i >> 3] |= 1 << (i & 7); }
+      }
+    inputs.streamFrame = f;
+  }, 40);
+}
+
+const CONTROLS = {
+  'Clock': timeControls, 'Date': timeControls, 'Weekday': timeControls, 'Epoch counter': timeControls, 'Breakout': timeControls,
+  'Temperature': () => {
+    const box = el(`<label>溫度 °C <input type="number" step="0.1" value="${inputs.temperature}"></label>`);
+    box.querySelector('input').addEventListener('input', (e) => { const v = parseFloat(e.target.value); if (!isNaN(v)) inputs.temperature = v; });
+    return [box];
+  },
+  'Humidity': () => {
+    const box = el(`<label>濕度 % <input type="number" min="0" max="100" value="${inputs.humidity}"></label>`);
+    box.querySelector('input').addEventListener('input', (e) => { const v = parseInt(e.target.value, 10); if (!isNaN(v)) inputs.humidity = v; });
+    return [box];
+  },
+  'Weather': () => {
+    const names = { CLEAR: '晴', CLOUDY: '陰', CLOUDY_PARTLY: '多雲', FOG: '霧', RAIN: '雨', SNOW: '雪', THUNDER: '雷雨', WIND: '強風' };
+    const sel = el(`<label>天氣 <select>${VIPNYTT.weatherConditions.map((c) => `<option value="${c}">${names[c]}</option>`).join('')}</select></label>`);
+    sel.querySelector('select').value = inputs.weather.condition;
+    sel.querySelector('select').addEventListener('change', (e) => { inputs.weather = { ...inputs.weather, condition: e.target.value }; });
+    const temp = el(`<label>溫度 °C <input type="number" value="${inputs.weather.temperature}"></label>`);
+    temp.querySelector('input').addEventListener('input', (e) => { const v = parseInt(e.target.value, 10); if (!isNaN(v)) inputs.weather = { ...inputs.weather, temperature: v }; });
+    return [sel, temp];
+  },
+  'Ticker': () => {
+    const text = el(`<label>文字 <input type="text"></label>`);
+    text.querySelector('input').value = inputs.tickerMessage;
+    text.querySelector('input').addEventListener('input', (e) => { inputs.tickerMessage = e.target.value; });
+    const font = el(`<label>字型 <select>${Object.keys(FONTS).map((f) => `<option>${f}</option>`).join('')}</select></label>`);
+    font.querySelector('select').value = inputs.tickerFont;
+    font.querySelector('select').addEventListener('change', (e) => { inputs.tickerFont = e.target.value; });
+    const note = el(`<span class="en">Medium / Large 系列只有數字與少數字母，其他字元會被略過（與上游相同）。</span>`);
+    return [text, font, note];
+  },
+  'Countdown': () => {
+    const sec = el(`<label>秒數 <input type="number" min="1" value="10"></label>`);
+    const go = el(`<button>開始倒數</button>`);
+    go.addEventListener('click', () => { const s = parseInt(sec.querySelector('input').value, 10); if (s > 0) inputs.countdownEpoch = inputs.now().getTime() + s * 1000; });
+    return [sec, go];
+  },
+  'Draw': () => {
+    const clear = el(`<button>清除</button>`);
+    clear.addEventListener('click', () => { inputs.drawFrame = new Uint8Array(inputs.drawFrame.length); });
+    const add = el(`<button>加到自訂動畫</button>`);
+    const count = el(`<span class="en"></span>`);
+    const upd = () => { count.textContent = `動畫目前 ${inputs.animationFrames.length} 格`; };
+    add.addEventListener('click', () => { inputs.animationFrames.push(inputs.drawFrame.slice()); upd(); });
+    upd();
+    return [el(`<span class="en">在上方點陣點擊 / 拖曳作畫</span>`), clear, add, count];
+  },
+  'Animation': () => {
+    const count = el(`<span class="en">目前 ${inputs.animationFrames.length} 格（到「塗鴉」畫好後可加入）</span>`);
+    const demo = el(`<button>載入示範畫格</button>`);
+    demo.addEventListener('click', () => { inputs.animationFrames = DEMO_FRAMES.slice(); rebuild(); reselect(); });
+    const clear = el(`<button>清除畫格</button>`);
+    clear.addEventListener('click', () => { inputs.animationFrames = []; rebuild(); reselect(); });
+    const iv = el(`<label>間隔 ms <input type="number" min="16" step="16" value="${inputs.animationInterval}"></label>`);
+    iv.querySelector('input').addEventListener('change', (e) => { const v = parseInt(e.target.value, 10); if (v > 0) { inputs.animationInterval = v; reselect(); } });
+    return [count, demo, clear, iv];
+  },
+  'Stream': () => [el(`<span class="en">示範發送端每 40 ms 送一格</span>`)],
+};
+
+// ---------- 塗鴉：直接在點陣上畫 ----------
+let painting = null;   // 這次拖曳要畫上 (1) 還是擦掉 (0)
+let dragging = false;
+function cellAt(ev) {
+  const r = canvas.getBoundingClientRect();
+  const x = Math.floor(((ev.clientX - r.left) / r.width) * W);
+  const y = Math.floor(((ev.clientY - r.top) / r.height) * H);
+  return x >= 0 && x < W && y >= 0 && y < H ? x + y * W : -1;
+}
+function paint(ev) {
+  const i = cellAt(ev);
+  if (i < 0) return;
+  const f = inputs.drawFrame.slice();
+  if (painting === null) painting = (f[i >> 3] >> (i & 7)) & 1 ? 0 : 1;
+  if (painting) f[i >> 3] |= 1 << (i & 7); else f[i >> 3] &= ~(1 << (i & 7));
+  inputs.drawFrame = f;
+}
+canvas.addEventListener('pointerdown', (ev) => {
+  if (runner.name !== 'Draw') return;
+  painting = null; dragging = true;
+  try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* 忽略 */ }
+  paint(ev);
+});
+canvas.addEventListener('pointermove', (ev) => { if (runner.name === 'Draw' && dragging) paint(ev); });
+for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, () => { dragging = false; painting = null; });
+
+// ---------- 切換模式 ----------
+function rebuild() {
+  controlsEl.replaceChildren(...(CONTROLS[runner.name] ? CONTROLS[runner.name]() : []));
+}
+function reselect() { runner.select(runner.name); }
+function select(name) {
+  runner.select(name);
+  const info = INFO[name];
+  document.getElementById('nowName').textContent = info.zh;
+  document.getElementById('nowEn').textContent = name;
+  const tag = document.getElementById('nowTag');
+  tag.className = 'tag ' + (info.tag || '');
+  tag.textContent = info.tag ? TAGS[info.tag] : '我們沒有';
+  document.getElementById('nowDesc').textContent = info.desc;
+  document.getElementById('nowOurs').textContent = info.ours;
+  for (const b of document.querySelectorAll('.mode')) b.classList.toggle('active', b.dataset.mode === name);
+  canvas.classList.toggle('drawing', name === 'Draw');
+  startStream(name === 'Stream');
+  rebuild();
+  try { localStorage.setItem('vipnytt-mode', name); } catch (e) { /* 無痕視窗等情況 */ }
+}
+
+// ---------- 主迴圈：依真實經過時間推進 ----------
+let last = performance.now();
+function frame(now) {
+  const ms = Math.min(250, Math.round(now - last));   // 分頁在背景時不要一次補太多
+  last += ms;
+  runner.advance(ms);
+  render();
+  requestAnimationFrame(frame);
+}
+
+let start = 'Clock';
+try { const saved = localStorage.getItem('vipnytt-mode'); if (saved && INFO[saved]) start = saved; } catch (e) { /* 忽略 */ }
+select(start);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
