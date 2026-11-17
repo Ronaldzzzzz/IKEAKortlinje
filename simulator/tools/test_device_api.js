@@ -327,7 +327,7 @@ const CF = require(path.join(__dirname, '..', 'clock_face.js'));
 const frameB64 = (fill) => Buffer.from(new Uint8Array(48).fill(fill)).toString('base64');
 const mkDisplay = () => {
   const { h, api } = mk();
-  Object.assign(h.settings, { info: Object.assign({}, CF.INFO_DEFAULT), interlude: Object.assign({}, IL.SCHED_DEFAULT, { ids: IL.IDS.slice() }), main: { mode: 'clock' } });
+  Object.assign(h.settings, { info: Object.assign({}, CF.INFO_DEFAULT), interlude: Object.assign({}, IL.SCHED_DEFAULT, { ids: IL.IDS.slice() }), main: { mode: 'clock' }, petAlert: { enabled: true } });
   h.runTest = (cmd) => { h.tests.push(cmd); return true; };
   return { h, api, tok: pair(h, api) };
 };
@@ -345,6 +345,7 @@ test('displayGet', () => {
   assert.deepEqual(d.info, CF.INFO_DEFAULT);
   assert.equal(d.interlude.ids.length, IL.IDS.length);
   assert.deepEqual(d.main, { mode: 'clock' });
+  assert.deepEqual(d.petAlert, { enabled: true });
   assert.deepEqual(d.anims.map((a) => a.id), IL.IDS);
   assert.ok(d.anims.every((a) => a.name));
   assert.deepEqual(d.styles, DeviceApi.CLOCK_STYLES);
@@ -371,6 +372,12 @@ test('displayValidate', () => {
   assert.equal(h.settings.clockStyle, 'seg7');
   assert.equal(h.settings.info.dateFormat, 'en');
   assert.deepEqual(h.settings.interlude.ids, ['rain', 'snake']);
+  // 怪獸提醒開關 (規格書第四節第 7 點)；提醒動畫不能放進穿插清單
+  assert.equal(post({ petAlert: { enabled: 'yes' } }).json.error, 'petAlert');
+  assert.equal(post({ petAlert: null }).json.error, 'petAlert');
+  assert.equal(post({ interlude: Object.assign({}, il, { ids: ['petCall'] }) }).json.error, 'interlude');
+  assert.equal(post({ petAlert: { enabled: false } }).status, 200);
+  assert.deepEqual(h.settings.petAlert, { enabled: false });
 });
 
 test('worksCrud', () => {

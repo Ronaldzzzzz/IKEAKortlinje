@@ -477,6 +477,8 @@
         <button class="opt-btn" onclick="monDebug('snack')">🍰 餵零食</button>
         <button class="opt-btn" onclick="monDebug('battle')">⚔️ 立即對戰</button>
         <button class="opt-btn" onclick="monDebug('challenge')">❗ 野生挑戰上門</button>
+        <button class="opt-btn" onclick="petClockTest('call')">🔔 時鐘上的怪獸提醒</button>
+        <button class="opt-btn" onclick="petClockTest('challenge')">❗ 時鐘上的野生挑戰</button>
       </div>
       <div style="font-size:0.8rem; color:#cbd5e1; margin:8px 0 4px; font-weight:600;">🧪 測試用</div>
       <div class="btn-group">
@@ -943,6 +945,14 @@
       } 
       // 一般時鐘模式下
       else if (currentMode === 'CLOCK') {
+        // 怪獸提醒 / 野生挑戰播放中：任一鍵進入怪獸模式 (挑戰則直接開打)
+        if (interludePlayer && Interlude.PET_IDS.includes(interludePlayer.id)) {
+          const fight = interludePlayer.id === 'petChallenge';
+          stopInterlude('按鍵 → 怪獸模式');
+          switchMode('TAMA');
+          if (fight && monView.challenge) monTrain();   // K2 = 接受挑戰
+          return;
+        }
         // 穿插動畫播放中：任一鍵回到時鐘 (吃掉這次按鍵)
         if (interludePlayer) { stopInterlude('按鍵'); return; }
         // 主畫面為作品、正在播作品：任一鍵顯示時間 showSec 秒 (吃掉這次按鍵)
@@ -1738,6 +1748,14 @@
     function monSetSpeed(v) {
       monSpeed = v;
       document.querySelectorAll('[data-monspeed]').forEach(b => b.classList.toggle('active', +b.dataset.monspeed === v));
+    }
+    // 測試：留在時鐘模式觸發提醒 / 挑戰 (規格書第四節第 7 點)
+    function petClockTest(kind) {
+      if (monStage() < 1) { simLog('蛋還沒孵化，不會提醒'); return; }
+      if (currentMode !== 'CLOCK') switchMode('CLOCK');
+      if (kind === 'call') { if (!monHasNeed()) MON.hunger = 0; petRem.nextAt = null; }
+      else monView.challenge = { enemy: Math.random() < 0.5 ? 'slime' : 'bat', until: performance.now() + 20000 };
+      if (monSleeping()) simLog('怪獸睡覺中，不會提醒（先跳到 06:58）');
     }
     function monDebug(cmd) {
       if (cmd === 'hunger') MON.hunger = Math.max(0, MON.hunger - 1);
@@ -3060,6 +3078,8 @@
         document.getElementById('indAM').classList.remove('active');
         document.getElementById('indPM').classList.remove('active');
         renderMonster(performance.now());
+        // 主人正在看怪獸：算是提醒過了，回到時鐘後 15 分鐘內不再插播提醒
+        if (petRem.nextAt !== null || (monStage() > 0 && monHasNeed())) { const ns = simNow(); petRem.nextAt = ns - new Date(ns * 1000).getTimezoneOffset() * 60 + Interlude.PET_REMIND_SEC; }
       }
 
       // C. 13 大復古鬧鐘主題演出 (全部改以真實毫秒 elapsedMs 驅動，速度平穩清晰)
@@ -4257,13 +4277,14 @@
     const SIM_SETTINGS = Object.assign(
       { tz: 'CST-8', brightness: 6, nightDim: { enabled: true, from: '23:00', to: '07:00', level: 1 }, wifi: { ssid: 'MyHome-2.4G', rssi: -58 },
         info: Object.assign({}, ClockFace.INFO_DEFAULT), interlude: Object.assign({}, Interlude.SCHED_DEFAULT, { ids: Interlude.IDS.slice() }),
-        main: { mode: 'clock' } },
+        main: { mode: 'clock' }, petAlert: { enabled: true } },
       (() => { try { return JSON.parse(localStorage.getItem(SIM_SETTINGS_KEY) || '{}'); } catch (e) { return {}; } })());
     function applySimSettings(b) {
       if (b.clockStyle) setClockStyle(b.clockStyle);
-      for (const k of ['tz', 'brightness', 'nightDim', 'info', 'interlude', 'main']) if (k in b) SIM_SETTINGS[k] = b[k];
+      for (const k of ['tz', 'brightness', 'nightDim', 'info', 'interlude', 'main', 'petAlert']) if (k in b) SIM_SETTINGS[k] = b[k];
       if (b.interlude) { ilSched.nextAt = null; if (typeof syncInterludeUi === 'function') syncInterludeUi(); }   // 網頁改的也同步到模擬器面板
       if (b.info && typeof syncInfoUi === 'function') { infoDismissedCycle = -1; syncInfoUi(); }
+      if (b.petAlert) simLog(`怪獸提醒${b.petAlert.enabled ? '開啟' : '關閉'}`);
       if (b.main) { mainPlayer = null; mainKeyUntil = 0; simLog(b.main.mode === 'work' ? `主畫面改為作品 #${b.main.work}` : '主畫面改回時鐘'); }
       if (b.tz) simLog(`時區改為 ${b.tz}（模擬器沿用瀏覽器時區）`);
       if (b.wifi) { SIM_SETTINGS.wifi = { ssid: b.wifi.ssid, rssi: -60 }; simLog(`Wi-Fi 改為連線到「${b.wifi.ssid}」（模擬）`); }
@@ -4289,6 +4310,13 @@
         if (!w) return;
         if (currentMode !== 'CLOCK') switchMode('CLOCK');
         interludePlayer = Interlude.createWorkPlayer(w);
+      } else if (Interlude.PET_IDS.includes(id)) {
+        // 怪獸提醒 / 野生挑戰 (規格書第四節第 7 點)
+        const ch = monView.challenge;
+        if (id === 'petChallenge' && !ch) return;
+        if (currentMode !== 'CLOCK') switchMode('CLOCK');
+        interludePlayer = Interlude.createPlayer(id, ilRng.next(), { monster: { frames: MON_FORMS[MON.form].frames }, alert: { sick: !!MON.sick },
+          enemy: ch ? { frames: MON_FORMS[ch.enemy].frames } : null, durationMs: ch ? Math.max(50, Math.round(ch.until - performance.now())) : 0 });
       } else {
         const env = { monster: MON ? { frames: MON_FORMS[MON.form].frames } : null };
         if (Interlude.ANIMS[id].needsMonster && !env.monster) return;
@@ -4305,7 +4333,30 @@
       updateInterludeUi();
     }
     // 每秒呼叫一次排程 (時鐘模式才會走到這裡)
+    // 怪獸在時鐘模式下的提醒 (規格書第四節第 7 點)：每圈呼叫 (挑戰要立即插播)，提醒每秒判斷一次
+    const petRem = Interlude.createPetReminder();
+    let petLastSec = null;
+    function petClockTick(localSec) {
+      const on = !SIM_SETTINGS.petAlert || SIM_SETTINGS.petAlert.enabled;
+      const pairing = pairCode && pairCode.untilMs > performance.now();
+      const playingPet = interludePlayer && Interlude.PET_IDS.includes(interludePlayer.id);
+      // 挑戰結束 (逾時 / 接受) 時收掉挑戰畫面
+      if (interludePlayer && interludePlayer.id === 'petChallenge' && !(monView.challenge && monView.challenge.shownInClock)) stopInterlude('挑戰結束');
+      // 野生挑戰：立即插播 (中斷一般穿插動畫)，每次挑戰只播一次
+      const ch = monView.challenge;
+      if (on && ch && !ch.shownInClock && !pairing && !playingPet && monStage() >= 1) {
+        ch.shownInClock = true;
+        if (interludePlayer) stopInterlude('野生挑戰');
+        startInterlude('petChallenge', '野生挑戰上門');
+        return;
+      }
+      if (localSec === petLastSec) return;
+      petLastSec = localSec;
+      const need = monStage() > 0 && monHasNeed();
+      if (Interlude.petReminderTick(on, petRem, localSec, { need, sleeping: monSleeping(), canPlay: !interludePlayer && !pairing })) startInterlude('petCall', '怪獸需要照顧');
+    }
     function interludeTick(localSec) {
+      petClockTick(localSec);
       if (localSec === ilLastSec) return;
       ilLastSec = localSec;
       // 主畫面是作品時不穿插 (主次對調)

@@ -16,6 +16,8 @@ struct GameCase { int id; uint32_t seed; int steps, a, b; uint32_t hash; };
 struct WorkCase { int work, n; uint16_t delays[3]; uint32_t elapsed; bool done; uint32_t hash; };
 struct SchedCase { const char *name; struct { bool enabled, fixed; int fixedMin, minMin, maxMin; bool hourly, nightQuiet; } c; const char *ids;
                    struct { bool canPlay, night, hasMonster; } ctx; const char *works; int secs; const char *plays; };
+struct PetRun { int id; uint32_t seed; bool sick; uint32_t dur; int nf, n, off; uint32_t elapsed; };
+struct RemCase { const char *name; bool enabled; const char *ctx; const char *plays; };
 #include "display_cases.inc"
 
 using namespace ClockFace;
@@ -172,6 +174,40 @@ int main() {
     total++;
     if (plays != s.plays) { fails++; printf("FAIL schedule %s\n  want %.120s\n  got  %.120s\n", s.name, s.plays, plays.c_str()); }
     else printf("schedule %s: %d plays match\n", s.name, plays.empty() ? 0 : (int)std::count(plays.begin(), plays.end(), ' ') + 1);
+  }
+
+  // ---- 怪獸在時鐘模式下的提醒 ----
+  for (const PetRun &r : PET_RUNS) {
+    Interlude::Player p;
+    const Interlude::PetEnv env = {r.sick, &ENEMY_SPRITE, r.dur};
+    p.start(r.id, r.seed, r.nf == 2 ? &MONSTER_SPRITE : &ONE_SPRITE, &env);
+    uint8_t out[NPX], clock[NPX];
+    uint32_t sec = START_SEC;
+    int bad = -1, steps = 0;
+    for (int i = 0; i < 1000 && !p.done(); i++, steps++) {
+      if (i % 20 == 0 && i) sec++;
+      memset(clock, 0, NPX);
+      render(clock, ORIGINAL, {(int)(sec / 3600 % 24), (int)(sec / 60 % 60), (int)(sec % 60), 0, 11, 17, 2});
+      const Interlude::Input in = {clock, 0};
+      p.advance(50, in); p.render(out, in);
+      if ((i >= r.n || hashOf(out) != PET_HASHES[r.off + i]) && bad < 0) bad = i;
+    }
+    total++;
+    if (bad >= 0 || steps != r.n || p.elapsed() != r.elapsed) { fails++; printf("FAIL pet anim %d seed %u: first diff %d, steps %d/%d, elapsed %u/%u\n", r.id, r.seed, bad, steps, r.n, p.elapsed(), r.elapsed); }
+    else printf("pet anim %d seed %u: %d steps match\n", r.id, r.seed, steps);
+  }
+  total++;
+  if (Interlude::PET_REMIND_SEC != PET_REMIND_SEC_JS) { fails++; printf("FAIL PET_REMIND_SEC\n"); }
+  for (const RemCase &c : REM_CASES) {
+    Interlude::PetReminder st;
+    std::string plays;
+    for (int t = 0; c.ctx[t]; t++) {
+      const int v = c.ctx[t] - '0';
+      if (Interlude::petReminderTick(c.enabled, st, 20000LL * 86400 + t, {(v & 1) != 0, (v & 2) != 0, (v & 4) != 0})) { if (!plays.empty()) plays += ','; plays += std::to_string(t); }
+    }
+    total++;
+    if (plays != c.plays) { fails++; printf("FAIL pet reminder %s\n  want %.120s\n  got  %.120s\n", c.name, c.plays, plays.c_str()); }
+    else printf("pet reminder %s: match\n", c.name);
   }
 
   printf("%s display: %d/%d checks\n", fails ? "FAILED" : "ALL DISPLAY OK", total - fails, total);

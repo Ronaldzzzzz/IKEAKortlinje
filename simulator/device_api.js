@@ -79,11 +79,12 @@
     }
     if ('interlude' in b) {
       const c = b.interlude;
-      const idOk = (id) => typeof id === 'string' && (IL.ANIMS[id] ? true : /^work:\d+$/.test(id) && workIds.includes(+id.slice(5)));
+      const idOk = (id) => typeof id === 'string' && (IL.IDS.includes(id) ? true : /^work:\d+$/.test(id) && workIds.includes(+id.slice(5)));
       if (!c || !isBool(c.enabled) || !['random', 'fixed'].includes(c.mode) || !inRange(c.fixedMin, 1, 120) || !inRange(c.minMin, 1, 120) ||
           !inRange(c.maxMin, c.minMin, 120) || !isBool(c.hourly) || !isBool(c.nightQuiet) || !Array.isArray(c.ids) || c.ids.length > 64 ||
           !c.ids.every(idOk) || new Set(c.ids).size !== c.ids.length) return 'interlude';
     }
+    if ('petAlert' in b && !(b.petAlert && isBool(b.petAlert.enabled))) return 'petAlert';   // 怪獸提醒開關
     if ('main' in b) {
       const m = b.main;
       const okClock = m && m.mode === 'clock' && Object.keys(m).length === 1;
@@ -242,7 +243,7 @@
       return ok();
     });
     // ---- 畫面分頁：時鐘樣式、日期 / 星期輪播、穿插動畫、主畫面與作品 ----
-    const DISPLAY_KEYS = ['clockStyle', 'info', 'interlude', 'main'];
+    const DISPLAY_KEYS = ['clockStyle', 'info', 'interlude', 'main', 'petAlert'];
     route('GET', '/api/display', () => {
       const cur = host.getSettings();
       const out = {};

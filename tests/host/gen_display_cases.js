@@ -132,6 +132,55 @@ sched.forEach((sc, si) => {
 L.push('};');
 L.push(`static const int64_t SCHED_BASE = ${base}LL;`);
 
+// ---------- 怪獸在時鐘模式下的提醒 (規格書第四節第 7 點) ----------
+const ENEMY = { frames: [['.......', '..###..', '.#####.', '#o###o#', '#######', '#.#.#.#'], ['.......', '.......', '.#####.', '#o###o#', '#######', '#######']] };
+L.push(`static const uint16_t ENEMY_ROWS[] = {${ENEMY.frames.flat().map(mask).join(', ')}};`);
+L.push(`static const Interlude::Sprite ENEMY_SPRITE = {${ENEMY.frames[0][0].length}, ${ENEMY.frames[0].length}, ${ENEMY.frames.length}, ENEMY_ROWS};`);
+const ONE = { frames: [MONSTER.frames[0]] };   // 單幀造型 (走路時上下跳)
+L.push(`static const Interlude::Sprite ONE_SPRITE = {${MONSTER.frames[0][0].length}, ${MONSTER.frames[0].length}, 1, MONSTER_ROWS};`);
+const PET_CODE = { petCall: 100, petChallenge: 101 };
+const petRuns = [['petCall', 1, false, 0, 2], ['petCall', 2, true, 0, 2], ['petCall', 7, true, 0, 1], ['petCall', 8, false, 0, 1], ['petChallenge', 5, false, 3000, 2], ['petChallenge', 6, false, 7050, 2]];
+const petOut = [];
+let pOff = 0;
+L.push('static const uint32_t PET_HASHES[] = {');
+for (const [id, seed, sick, dur, nf] of petRuns) {
+  const p = I.createPlayer(id, seed, { monster: nf === 2 ? MONSTER : ONE, alert: { sick }, enemy: ENEMY, durationMs: dur });
+  const out = new Uint8Array(N), hs = [];
+  let sec = START;
+  for (let i = 0; i < 1000 && !p.done; i++) {
+    if (i % 20 === 0 && i) sec++;
+    const input = { clock: clockAt(sec), minute: 0 };
+    p.advance(50, input); p.render(out, input); hs.push(hash(out));
+  }
+  L.push(`  ${hs.join(', ')},`);
+  petOut.push(`  {${PET_CODE[id]}, ${seed}u, ${sick}, ${dur}u, ${nf}, ${hs.length}, ${pOff}, ${p.elapsed}u},`);
+  pOff += hs.length;
+}
+L.push('};');
+L.push('static const PetRun PET_RUNS[] = {', ...petOut, '};');
+// 提醒時機：每秒的狀態 = '0' + (需要照顧 1 | 睡覺 2 | 能播 4)
+let lcg = 12345;
+const rnd = () => { lcg = (Math.imul(lcg, 1103515245) + 12345) >>> 0; return lcg >>> 16; };
+const remCases = [
+  ['steady', true, (t) => 1 | 4, 4000],
+  ['cared', true, (t) => (t >= 100 && t < 1000 ? 1 : 0) | 4, 2000],
+  ['blocked', true, (t) => 1 | (t >= 40 && (t < 1000 || t > 1300) ? 4 : 0), 3000],
+  ['sleep', true, (t) => 1 | (t < 500 ? 2 : 0) | 4, 3000],
+  ['off', false, (t) => 1 | 4, 2000],
+  ['random', true, (() => { const seq = []; let v = 5; for (let t = 0; t < 6000; t++) { if (rnd() % 97 === 0) v = rnd() % 8; seq.push(v); } return (t) => seq[t]; })(), 6000],
+];
+L.push(`static const int PET_REMIND_SEC_JS = ${I.PET_REMIND_SEC};`);
+L.push('static const RemCase REM_CASES[] = {');
+for (const [name, en, f, secs] of remCases) {
+  const st = I.createPetReminder(), plays = [], ctxs = [];
+  for (let t = 0; t < secs; t++) {
+    const v = f(t); ctxs.push(String(v));
+    if (I.petReminderTick(en, st, day0 + t, { need: !!(v & 1), sleeping: !!(v & 2), canPlay: !!(v & 4) })) plays.push(t);
+  }
+  L.push(`  {"${name}", ${en}, "${ctxs.join('')}", "${plays.join(',')}"},`);
+}
+L.push('};');
+
 const out = path.join(__dirname, 'build');
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, 'display_cases.inc'), L.join('\n') + '\n');
