@@ -1,0 +1,70 @@
+# IKEA KORTLINJE Retro Interactive Clock
+
+[中文](README.md) | **English**
+
+Add a tiny **Seeed XIAO ESP32-C6** to IKEA's KORTLINJE dot-matrix LED alarm clock, solder a few wires to the matching pads, and it becomes a retro smart clock that sets its own time and is configured from your phone. When the alarm goes off it plays one of 13 pixel animations paying tribute to classic games, and the rest of the time it is home to an original pixel monster you can raise.
+
+> **Status**: every feature can already be tried in the browser. The hardware mod and firmware integration are still in progress, and the firmware has not been verified on a real clock yet. Teardown and soldering photos will be added along the way.
+
+## What it does
+
+* **Always on time**: syncs with the internet over your home Wi-Fi, so you never set the clock by hand again.
+* **5 clock styles**: original font, with seconds, big digits, seven-segment and with date. The date and weekday can also rotate in once a minute.
+* **Interludes**: every so often the clock face is replaced by a short full-screen animation (rain, fireworks, Game of Life, electric arcs, self-playing Snake / Pong and more: 21 in total). Pick which ones play, how often, and whether one plays on the hour.
+* **Drawings and custom animations**: draw a 42×9 picture in the web page on your phone or computer, or let the page convert a GIF, picture or short video into dots, then upload it straight to the clock without reflashing. Add it to the interludes or make it the main screen.
+* **Random blind-box alarm**: every morning a random little pixel show plays: Pac-Man, the dinosaur, Mario, Space Invaders, Pokémon, Tetris, Snake, Flappy Bird, Pong and more, 13 in total. Press any key for a twist ending, then it returns to the clock.
+* **As many alarms as you like**: each alarm has its own repeat days, style (random theme / a chosen theme / simple flashing) and snooze time. An alarm nobody stops snoozes by itself; one missed during a power cut or while you were out leaves a small mark in the corner of the clock.
+* **Pixel monster**: an original little monster lives in the clock. Feed it, train it, clean up after it and battle; it grows up in about two weeks. 12 species hatch at random and are collected in a monster book. It never dies or runs away, so forgetting it for a while is fine; if it needs care while the clock face is showing, it walks out to tell you.
+* **Phone settings page**: open it in any browser on the same Wi-Fi to manage alarms, check on the monster, and set brightness and time zone. No app to install. The first time, pair by typing the 6-digit code shown on the clock; there is no password.
+* **Wireless updates**: once the case is closed, later updates go over Wi-Fi, so you never open it again.
+
+## Try it in the browser (no hardware needed)
+
+1. On this page click **Code → Download ZIP** and unzip it.
+2. Open `simulator/index.html` in a browser.
+
+The left side is the 42×9 dot-matrix clock: preview every alarm theme and interlude, raise the monster, and fast-forward time from the test panel. The phone frame on the right is the clock's settings page, linked to the clock on the left, so you can try adding alarms, pairing a phone and uploading drawings.
+
+The simulator page is currently in Chinese only.
+
+## Build it yourself
+
+Full steps are in the **[modding guide](ikea_clock_modding_guide.en.md)**:
+
+| Step | What it covers |
+| --- | --- |
+| [Parts and tools](ikea_clock_modding_guide.en.md#2-parts-and-tools-bom) | Parts, tools and spares to buy |
+| [Wiring table](ikea_clock_modding_guide.en.md#3-complete-wiring-table) | Which pad of the original board goes to which ESP32 pin |
+| [Opening the case](ikea_clock_modding_guide.en.md#step-1-open-the-case) | Getting the back cover off (with a diagram of the clip) |
+| [Soldering and wiring](ikea_clock_modding_guide.en.md#4-step-by-step-mod) | Removing the original controller, measuring voltages, then display, buttons, buzzer, temperature / humidity and power |
+| [Flashing and Wi-Fi](ikea_clock_modding_guide.en.md#5-flashing-and-first-wi-fi-setup) | Setting up the tools, the first flash, connecting the clock to your Wi-Fi |
+
+Basic soldering experience is required. Please read the disclaimer at the end before you start.
+
+## Contributing
+
+How to change the screens, alarm themes or firmware is described in the [development notes](docs/DEVELOPMENT.md) (Chinese).
+
+## Credits
+
+This project builds on the hardware reverse engineering and clock groundwork of two open-source projects, with thanks:
+
+* [`kobebeefg/ikea-clock-lab`](https://github.com/kobebeefg/ikea-clock-lab) (with the original author's permission, its code may be used in this project and released under the MIT license; copyright remains with the original author)
+* [`VIPnytt/Kortlinje`](https://github.com/VIPnytt/Kortlinje) (MIT License, copyright of the original author)
+
+The wiring follows the VIPnytt/Kortlinje wiki. `firmware/KortlinjeHardware.h` is a reimplementation of its firmware for the ESP32, with the source and the original author's copyright noted at the top of the file.
+
+## AI-assisted development
+
+This project is developed with the help of AI (Anthropic Claude): the spec discussions, simulator, export tools, firmware and documentation are worked out by the author together with the AI, and reviewed and decided by the author.
+
+## Disclaimer
+
+* **Unofficial project**: this project is not affiliated with, endorsed or sponsored by IKEA. KORTLINJE is the name of an IKEA product.
+* **Game tributes**: the alarm themes are original 42×9 dot-matrix tributes to classic games and use no original assets. Game names mentioned here (such as Pac-Man, Super Mario, Pokémon, Space Invaders, Tetris, Flappy Bird and the Chrome offline dinosaur game) and related trademarks belong to their respective owners, who are not connected to this project. The pixel monsters are entirely original.
+* **Modify at your own risk**: opening the case and soldering voids the warranty and can damage the device or cause electric shock, short circuits or burns. Work with the power disconnected and judge your own skills and the risks. The author accepts no liability for any loss resulting from following this project.
+* The v0.1 firmware has not been verified on real hardware.
+
+## License
+
+[MIT License](LICENSE).

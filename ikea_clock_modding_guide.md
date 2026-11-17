@@ -1,5 +1,7 @@
 # IKEA KORTLINJE 點陣鬧鐘 ESP32 改裝步驟指南
 
+**中文** | [English](ikea_clock_modding_guide.en.md)
+
 本指南的硬體逆向資料以 [`VIPnytt/Kortlinje`](https://github.com/VIPnytt/Kortlinje) 的 [wiki](https://github.com/VIPnytt/Kortlinje/wiki) 為準（作者已實際改裝完成，使用 RP2350 / Raspberry Pi Pico 2 W），並參考 [`kobebeefg/ikea-clock-lab`](https://github.com/kobebeefg/ikea-clock-lab)。本專案把同樣的接法改配到 **Seeed Studio XIAO ESP32-C6**。
 
 > [!IMPORTANT]

@@ -1,0 +1,281 @@
+# IKEA KORTLINJE Dot-Matrix Alarm Clock: ESP32 Mod Guide
+
+[中文](ikea_clock_modding_guide.md) | **English**
+
+The hardware reverse-engineering data in this guide follows the [wiki](https://github.com/VIPnytt/Kortlinje/wiki) of [`VIPnytt/Kortlinje`](https://github.com/VIPnytt/Kortlinje) (its author has completed the mod, using an RP2350 / Raspberry Pi Pico 2 W), with reference to [`kobebeefg/ikea-clock-lab`](https://github.com/kobebeefg/ikea-clock-lab). This project moves the same wiring to a **Seeed Studio XIAO ESP32-C6**.
+
+> [!IMPORTANT]
+> **This guide has not been verified on real hardware yet**: so far the author has only opened the case. The ESP32 pin assignment and voltage handling are derived from the upstream data; they will be measured, photographed and corrected step by step during soldering. For the upstream wiring diagrams, refer directly to the [VIPnytt wiki](https://github.com/VIPnytt/Kortlinje/wiki). For the risks of the mod, see the disclaimer in `README.en.md`.
+
+---
+
+## 1. Goal of the mod
+
+Remove the original controller chip `U3` and let the ESP32 drive all the hardware:
+* **42×9 dot matrix and 5 side indicator LEDs** (AM / PM / Alarm 1 / Snooze / Alarm 2), driven by 3 `VK1640` chips with 8 brightness levels.
+* **8 physical buttons**: 4 on top (snooze, brightness, switch, alarm) and 4 on the back (settings, alarm, +, −), each group read through one analog voltage-divider line.
+* **Buzzer**: alarms and 8-bit sound effects.
+* **Indoor temperature and humidity**: read from the sensor chip `U6` already in the clock (digital signal).
+* **Ambient light sensor** (optional): dim or turn off the display when it gets dark.
+* **Wi-Fi**: automatic time sync, settings page on your phone, and wireless (OTA) updates, so the case never needs opening again.
+
+The ESP32 version **does not support battery backup**: upstream battery backup needs the Pico's `VSYS` power input, which the XIAO has no equivalent for. This guide uses the wiki's "simplified wiring" instead, powered over USB only; after a power cut the clock restarts and sets its time from the network. Remove the AAA batteries from the battery compartment.
+
+---
+
+## 2. Parts and tools (BOM)
+
+### 1. Parts (including suggested spares)
+
+"Spares" are insurance: the parts most easily damaged or lost during the mod. Having one extra means you never have to stop and wait for a delivery.
+
+| Item | Suggested spec / model | Needed | Spares | Purpose / notes |
+|:--|:--|:-:|:-:|:--|
+| **Controller board** | **Seeed Studio XIAO ESP32-C6** (the version without soldered headers is best) | 1 | **+1** | About NT$ 345–450 in Taiwan. About 21×17.5 mm, fits inside the case; the 11 pins on the front are exactly enough for the required signals, and a pad on the back takes the optional light sensor. **The pins are not 5V tolerant**: one wrong measurement or wire can destroy it. |
+| **Level shifter** | **BSS138 bidirectional level shifter module** (often sold as "I2C level converter 3.3V-5V", with 10kΩ pull-ups on board) | 2 of the 4-channel version (4 + 2), or 1 of the 8-channel version | **+1** | Raises the 6 display signals from 3.3V to 5V. **Only fit it if the display flickers or you measure a 5V pull-up** (see step 4 and section 5), but buying it now saves opening the clock again. |
+| **Resistors** | 10kΩ, 20kΩ (1/4W or SMD) | 2 of each | **10 of each** or an assorted pack | **Depending on measurements**: if the temperature / humidity data line or the light line carries 5V, these divide it down to 3.3V (see step 4). Small parts are easy to lose. |
+| **Jumper wire** | **30AWG Kynar (wire-wrap) wire** or **30AWG extra-soft silicone wire** | 1 roll | **1–2 extra colours** | For jumpers to small pads; flexible, so it is less likely to tear pads off. Different colours help tell the 6 display wires and the button wires apart. |
+| **Insulating tape** | **Kapton high-temperature tape** | 1 roll | — | Holds jumper wires in place and insulates the back of the ESP32. |
+| **Heat-shrink tubing** | Small diameter, 1.5–2 mm | — | 1 small pack | Covers divider resistors spliced into wires to prevent shorts. |
+| **Mounting tape** | Thin double-sided foam tape | A little | — | Sticks the ESP32 to the inside of the case. |
+| **USB-C cable** | Must be a **data** cable | 1 | — | For the first flash of the XIAO; with a charge-only cable the computer will not see the board. |
+| **Low-melt desoldering alloy** | e.g. Chip Quik SMD1 | 1 kit | — | Only needed for method A of removing `U3` (no hot-air station); other methods need a hot-air station or a hobby knife instead (see step 3). One kit usually removes several chips. |
+| **Flux** | Paste or pen | 1 | — | Essential for removing chips and soldering fine wires. |
+| **Desoldering braid** | 2–3 mm wide | 1 roll | — | Cleans the pads after removal and removes leftover low-melt alloy. |
+| **Solder wire** | 0.6 mm or 0.8 mm | 1 roll | — | |
+| **USB power adapter** | **5V, at least 1A** | 1 | — | After the mod the clock is powered through its original USB cable; with Wi-Fi plus all LEDs on, a weak adapter may be unstable. |
+| KORTLINJE (optional) | Same clock | — | 1 | A spare in case a pad on the main board gets torn off; also lets you compare original voltages and signals. |
+
+### 2. Required tools (skip the ones you have)
+
+* **Temperature-controlled soldering iron** (fine conical or chisel/knife tip).
+* **Multimeter**: voltages must be measured before the ESP32 is soldered on (step 4); also used to check continuity.
+* **Precision tweezers**, **flush cutters**, **precision Phillips screwdriver**, plastic pry tool.
+* For removal methods C / D of `U3`, also a **hobby knife / fine needle** or a **hot-air station** (see step 3; a hot-air station is not required).
+
+---
+
+## 3. Complete wiring table
+
+Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](https://github.com/VIPnytt/Kortlinje/wiki) ("LED panel diagram", "Buttons top / rear diagram", "USB cable diagram"). The firmware pin assignment is in `firmware/PinSettings.h`.
+
+| Original signal (wiki name) | Location on the clock | XIAO ESP32-C6 | Notes |
+|:--|:--|:--|:--|
+| `CLK1` / `DA1` | Clock / data of display chip `U1` | **D5** / **D6** | Direct connection; if it flickers see section 5 |
+| `CLK2` / `DA2` | Display chip `U2` | **D7** / **D8** | Same as above |
+| `CLK3` / `DA3` | Display chip `U4` | **D9** / **D10** | Same as above |
+| Buttons top | Top button ribbon **red wire** (pin 2) | **D2** (ADC) | |
+| +3.3 V | Top ribbon **black wire**, rear ribbon **blue wire** | **3V3** | The ESP32 powers the button divider lines |
+| 0 V | Top ribbon **white wire**, rear ribbon **red wire** | **GND** | |
+| Buttons rear | Rear button ribbon **black wire** (pin 2) | **D1** (ADC) | |
+| BAT+ | Rear ribbon **white wire** | Not connected | No battery backup; cut short and insulate |
+| Buzzer | Buzzer point next to `R31` on the right of the main board | **D3** | Buzzer drive signal |
+| Enable | Enable point on the right of the main board | **D4** | Turns on the temperature / humidity chip `U6` |
+| Data | Data point on the right of the main board | **D0** | Temperature / humidity data; **divider depends on measurement** |
+| Light (optional) | Light point on the right of the main board (next to `R33` / `Q3`) | **MTCK** pad on the back (GPIO6) | Ambient light; **divider depends on measurement** |
+| Power | Right of `R32` / `R33` | Not connected | Detects USB / battery switching; unused in the ESP32 version |
+| VDD +5.0 V | VDD on the right of the main board (where the USB cable's white wire lands) | **5V** | The ESP32 is powered from the clock's USB |
+| GND | GND on the right of the main board (where the USB cable's black wire lands) | **GND** | |
+
+> [!CAUTION]
+> * The clock's 5V may only go to the XIAO's **5V pin**; connecting it to the **3V3 pin** destroys the ESP32.
+> * **The ESP32-C6 pins are not 5V tolerant** (the upstream RP2350 is). Any signal that might carry 5V (Data, Light) must be measured before soldering; see step 4.
+> * Only one power source at a time: when powered inside the case, **do not also plug in the XIAO's own USB-C**. Unplug the clock's USB cable while flashing.
+> * **MTMS / MTDI** (GPIO4 / 5) on the back of the XIAO are boot strapping pins; do not use them. D6 / D7 send serial output at boot, so the display may flicker briefly; this is normal.
+
+---
+
+## 4. Step-by-step mod
+
+### Step 1: Open the case
+
+> [!WARNING]
+> Opening the case is the first hurdle of this mod: neither upstream guide explains the clip, and pulling the wrong way only makes it tighter. The author was stuck for almost 20 minutes. **Read the diagram below before you start, and do not force the left side.**
+
+1. Remove the battery cover and take out the **5 screws** inside the battery compartment.
+
+   > 📷 **Photo to be added**: full view of the back with all screw positions marked.
+
+2. Remove the back cover: **first press the left side back into place, then pry outwards from the right**.
+
+   * **How it is held**: the only thing holding the back cover is a **reverse barbed clip on the right** (the VIPnytt wiki lists 2 on the right). A U-shaped loop extends down from the inside of the cover and hooks over a barb on the internal frame. The clip is inside the case near the right side and cannot be seen from outside. The left side has no clip; only the battery spring presses lightly against it, so it opens easily.
+
+   * **Common mistake**: pulling the left side out first. The cover pivots near the clip, the loop is levered against the barb, and the right side only gets tighter until it will not come out at all.
+
+   * **The right way**:
+     1. If the left side has already been pulled open, press it **fully back** until the whole cover sits flat.
+     2. Insert a flat screwdriver or plastic pry tool into the **right-hand seam** and push the right end of the cover **outwards**. This releases the pressure on the barb correctly and the cover comes free.
+
+   ![Cross-section of the case clip: wrong way on the left, right way on the right](docs/images/case-clip.svg)
+
+   *Cross-section diagram, not to scale or exact shape; back cover at the top, front at the bottom.*
+
+   | No. | Description |
+   | ---- | ------------------------------------------------------ |
+   | 1 | U-shaped loop on the inside of the back cover (blue) |
+   | 2 | Reverse barb on the internal frame (red) |
+   | 3 | Internal frame |
+   | 4 | Left battery spring (presses lightly; no clip) |
+   | 5 | Front LED dot matrix |
+   | ✗ Left | Pulling the left side first (red arrow): the cover pivots near the red dot, loop 1 is pressed against barb 2 and gets tighter |
+   | ✓ Right | **A** press the left side fully back → **B** insert the screwdriver into the right-hand seam and pry the right side outwards; loop 1 slips off barb 2 |
+
+   > 📷 **Photo to be added**: the right-hand seam seen from outside and where the screwdriver goes in; close-up of the U-shaped loop inside the removed cover and the barb on the frame (so readers can compare with the diagram).
+
+### Step 2: Detach the ribbons and inspect the main board
+
+1. First photograph the colour and position of every wire in the two button ribbons, then separate the ribbons **completely** from the main board, using one of these methods:
+
+   | Method | How | Pros and cons |
+   |:--|:--|:--|
+   | **A. Desolder** (recommended) | Apply flux to the joint, heat with the iron while pulling the wire out with tweezers; clear leftover solder from the hole with braid | Ribbons keep their full length and nothing is left on the main board: the tidiest. They can also be soldered back later |
+   | **B. Cut** | Cut close to the main board, leaving the ribbon as long as possible; trim the stubs on the main board flat and insulate them with tape | No heating of the main board, fastest; stubs remain on the main board |
+   | **C. Unplug** | If your ribbons are plugged into a connector (not soldered), unplug them and solder new wires to the ends or use Dupont adapters | Fully reversible; every unit seen by this project so far was soldered |
+
+   All three are electrically the same. The key point is that **the whole ribbon (including GND) goes to the ESP32**; do not leave some wires on the main board as kobebeefg did. The buttons are told apart by voltage level, so taking the divider's supply and ground directly from the ESP32 keeps the readings in step with the ESP32's analog reference and free from interference by other circuits on the main board.
+   > 📷 **Photo to be added**: full view of the inside after separation, with the two button ribbons, the USB cable and the front-right leg ribbon marked.
+2. Leave the 5-wire ribbon of the front-right leg (`B1`–`B5`) and the USB cable (white / black / green) **as they are**.
+3. Using the wiki's "LED panel diagram", find `U1` / `U2` / `U4` (display chips), `U3` (original controller), `U6` (temperature / humidity), `R31` / `R32` / `R33`, and the Buzzer, Enable, Data, Light, VDD and GND points on the right of the main board.
+   > 📷 **Photo to be added**: full view of the main board with the parts and points above marked (numbers only, explained in a table).
+
+### Step 3: Remove the original controller `U3`
+
+`U3` controls the display, the buzzer, the temperature / humidity chip `U6` and the light sensor. For the ESP32 to take over all the hardware, `U3` has to go; if it stays, both would drive the same lines at once, which can damage the chips.
+
+The removed `U3` is not reused, so it does not matter if it breaks; just **protect the pads on the main board**. Pick one of the following methods depending on your tools; the result is the same:
+
+| Method | Tools needed | Advantages | Watch out |
+|:--|:--|:--|:--|
+| **A. Low-melt alloy** (no hot air, recommended) | Iron, low-melt desoldering alloy (e.g. Chip Quik), flux | Cleanest result; mixed with the existing solder, the low-melt alloy stays liquid for a long time so a whole row of pins can be kept molten at once | The alloy must be bought separately; clean all of it off afterwards |
+| **B. Solder bridge drag** | Iron (chisel/knife tip is best), solder, flux | No extra materials | Flood a whole row of pins with solder so it forms one bead, drag the iron back and forth so the row melts together, then gently lift that side with tweezers; alternate between the two sides |
+| **C. Lift pin by pin** (the wiki's method) | Iron, flux, fine needle or tweezers | Fewest tools | Heat one pin at a time and lever it up; slowest, and with many pins it is easy to pull up a pad |
+| **D. Hot air** | Hot-air station, flux | Fastest | Heats nearby parts too; protect the surroundings with Kapton tape or aluminium foil |
+| **E. Cut the pins** | Hobby knife or very fine flush cutters, iron | Least likely to damage pads | Cut every pin along the chip body, remove the body, then flick the remaining pin stubs off one by one with the iron; keep the blade off the board traces |
+
+Common steps:
+
+1. Apply flux to the pins first, then remove `U3` with the chosen method. **Do not yank it**: pulling before the solder is fully molten tears the pads off with it.
+2. Remove leftover solder with braid, and check with the multimeter that neighbouring pads are not shorted.
+   > 📷 **Photo to be added**: the `U3` pads before / during / after removal and cleaning.
+
+> [!NOTE]
+> **Can I keep `U3`?** kobebeefg's approach keeps `U3` and only removes 6 resistors to cut the display signals, and cuts the button and buzzer wires. That gives you display, buttons and sound, but **temperature / humidity and the light sensor cannot be used** (`U3` still controls those lines, so the ESP32 cannot be connected to them), and the buzzer can only be driven directly by the ESP32 (see the risk in step 7). This guide does not use that approach.
+
+### Step 4: Power-on measurements (before soldering the ESP32, required)
+
+The ESP32-C6 pins are not 5V tolerant, so you need to know the voltage of each signal first. With `U3` removed and the ESP32 not yet connected, power the clock through its original USB cable:
+
+| Measure (against GND) | How | Result → what to do |
+|:--|:--|:--|
+| `CLK1`–`CLK3`, `DA1`–`DA3` | Measure directly | About 0 V (floating) → connect directly. **4 V or more → there is a pull-up on the board; use the level shifter** (section 5) |
+| Light | Shine a torch on it, then cover it with your hand | Highest reading below 3.6 V → connect directly; about 4.5–5 V → put 10kΩ in series and 20kΩ to ground as a divider |
+| Data | First connect only the XIAO's 5V / GND (step 8), then briefly connect the Enable point to the XIAO's 3V3 with a wire and read the highest value on Data | Same as above |
+| VDD | Measure directly | About 5 V; confirms the supply point is correct |
+
+Write the values down, unplug the USB cable and continue.
+> 📷 **Photo to be added**: measurement points and meter readings.
+
+### Step 5: Solder the 6 display signal wires
+
+1. Pre-tin the 30AWG wire and cut pieces of about 8–10 cm.
+2. Choose where to solder. `U3` used to send the signals to the display chips through 6 small resistors (kobebeefg's data: `R1` / `R37` next to `U1`, `R4` / `R12` next to `U2`, `R77` / `R78` next to `U4`). With `U3` gone, pick one of these points:
+
+   | Point | Notes |
+   |:--|:--|
+   | **A. The end of the resistor towards `U3`** (recommended) | The resistor stays in the line and helps suppress ringing caused by the long thin jumpers |
+   | **B. Remove the resistor and solder to the pad towards the display chip** (kobebeefg's method) | The exposed pad is easier to solder; without the resistor, keep the jumpers as short as possible |
+   | **C. The empty `U3` pads** | You need the wiki to work out which pins; small pads at fine pitch, the hardest to solder |
+
+   **Before soldering, use the multimeter's continuity beeper to check that each point really connects to the CLK / DIN pin of the right chip**, and compare with the wiki's "LED panel diagram".
+3. Fix each wire with Kapton tape right after soldering, then connect them to **D5–D10** on the XIAO (see the wiring table).
+   > 📷 **Photo to be added**: close-up of the 6 solder points and the tape; the D5–D10 joints on the XIAO.
+
+### Step 6: Button ribbons
+
+1. **Top ribbon**: red → **D2**, black → **3V3**, white → **GND**.
+2. **Rear ribbon**: black → **D1**, blue → **3V3**, red → **GND**; cut the white wire (BAT+) short and insulate it.
+   > 📷 **Photo to be added**: both ribbons connected to the XIAO.
+
+### Step 7: Buzzer, temperature / humidity, light sensor
+
+1. Buzzer point → **D3**. This point goes to the transistor on the main board that drives the buzzer, and the transistor supplies the buzzer current. **Do not** wire the buzzer directly to the ESP32 as kobebeefg did: the buzzer may need more current than an ESP32 pin can supply, and the back-EMF when the coil switches off can damage the pin.
+2. Enable point → **D4**; Data point → **D0** (add the divider or not based on step 4).
+3. (Optional) Light point → **MTCK** pad on the back of the XIAO (add the divider or not based on step 4). The back pads are tiny; tin them before soldering the fine wire.
+   > 📷 **Photo to be added**: the Buzzer / Enable / Data / Light points; the MTCK pad on the back of the XIAO.
+
+### Step 8: Power
+
+1. Main board VDD → XIAO **5V**; GND → XIAO **GND**.
+2. Cover the back of the ESP32 completely with Kapton tape so it cannot touch other metal contacts.
+   > 📷 **Photo to be added**: the VDD / GND points; the back of the ESP32 after insulation.
+
+---
+
+## 5. Flashing and first Wi-Fi setup
+
+```mermaid
+flowchart TD
+    A["Install Arduino IDE"] --> B["Install the ESP32 board package"]
+    B --> C["Set up the custom partitions.csv"]
+    C --> D["First flash of ikea_clock.ino over USB"]
+    D --> E["Test the display and buttons"]
+    E --> F{"Frequent flicker?"}
+    F -- Yes --> G["Route display signals through the level shifter"]
+    F -- No --> H["Insulate and close the case"]
+    G --> H
+    H --> I["Connect the phone to hotspot IKEA-Clock-xxxxxx"]
+    I --> J["Everyday use: browser control + Wi-Fi OTA updates"]
+```
+
+### 1. Arduino IDE setup
+
+1. Install the latest Arduino IDE.
+2. Add the ESP32 board URL in Preferences, and install **ESP32 by Espressif Systems** from the Boards Manager (latest 3.x recommended).
+3. Select the board: `Seeed Studio XIAO ESP32C6`.
+4. Install the required library: `ArduinoJson` (v7).
+
+### 2. Custom partition table (important)
+
+The project includes fonts, the web UI and the alarm animations, which are larger than the default partition allows, so a custom partition scheme is required:
+
+* Run the Python script that comes with the project:
+
+  ```bash
+  python3 firmware/setup_ide_partition.py
+  ```
+* Reopen Arduino IDE and select under **Tools → Partition Scheme**:
+  `IKEA Clock (2 x 1920 KB OTA)`.
+
+### 3. First USB flash and test
+
+1. Connect the XIAO ESP32-C6 to the computer with a USB-C cable.
+2. Open `firmware/ikea_clock.ino` (not yet available; waiting for hardware integration) and click Upload.
+3. **Test before closing the case**:
+
+   * Power it on and check that the display lights up with the test pattern.
+
+   * **If the display flickers, shows garbage or occasionally drops pixels**: the `VK1640` needs an input high level of at least 0.7 × its supply voltage, which is 3.5V on a 5V supply. The ESP32 only outputs 3.3V, slightly below spec (the upstream RP2350 is also 3.3V, so most units display fine, but there is no margin). In that case fit the BSS138 level shifter:
+
+     | Module pin | Connect to |
+     |:--|:--|
+     | `LV` | XIAO **3V3** |
+     | `HV` | Main board **VDD** (5V) |
+     | `GND` (either side) | **GND** |
+     | `LV1`–`LV4` (6 channels in total) | XIAO **D5–D10** |
+     | `HV1`–`HV4` (matching channels) | The original 6 display points |
+
+     With two 4-channel modules, the first takes 4 lines and the second 2; connect `LV` / `HV` / `GND` on both. With an 8-channel module, use just the one. Leave unused channels empty. The display signals only go one way, out of the ESP32, so no other parts are needed.
+   > 📷 **Photo to be added**: the display lit for the first time; the level shifter wiring if fitted.
+
+   * Press all 8 buttons on top and on the back to check that they work and make sound; check that the temperature / humidity readings are reasonable.
+
+### 4. First Wi-Fi setup and everyday OTA
+
+1. Once everything works, tidy the wires inside, stick the ESP32 to the inside wall of the case with double-sided tape, and screw the case back together.
+
+   > 📷 **Photo to be added**: where the ESP32 sits in the case and how the wires run; a final full view before closing.
+2. Connect your phone to the Wi-Fi hotspot `IKEA-Clock-xxxxxx` created by the clock.
+3. Open `http://192.168.4.1/` on the phone, enter your home 2.4GHz Wi-Fi name and password, and save.
+4. Once connected the clock sets its time automatically. From then on, open it from your phone or computer at:
+   `http://ikea-pixel-clock.local/`
+5. **Wireless updates later**: when you need to update the firmware, select the network port `ikea-pixel-clock at 192.168.x.x` in Arduino IDE and click Upload; the update finishes wirelessly in seconds.
