@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>中文跑馬燈試做</title>
+<!-- 試做頁 (throwaway)：比較 42×9 畫面上不同高度的中文點陣字。字型從 jsDelivr 載入，只在瀏覽器裡轉成點陣，不放進專案。
+     Fusion Pixel Font (OFL-1.1, TakWolf)、GNU Unifont (OFL-1.1 / GPL)。 -->
+<style>
+  @font-face { font-family: FP8; src: url(https://cdn.jsdelivr.net/npm/@fontsource/fusion-pixel-8px-monospaced-tc@5.3.0/files/fusion-pixel-8px-monospaced-tc-latin-400-normal.woff2); }
+  @font-face { font-family: FP10; src: url(https://cdn.jsdelivr.net/npm/@fontsource/fusion-pixel-10px-monospaced-tc@5.3.0/files/fusion-pixel-10px-monospaced-tc-latin-400-normal.woff2); }
+  @font-face { font-family: FP12; src: url(https://cdn.jsdelivr.net/npm/@fontsource/fusion-pixel-12px-monospaced-tc@5.3.0/files/fusion-pixel-12px-monospaced-tc-latin-400-normal.woff2); }
+  @font-face { font-family: UNI16; src: url(https://cdn.jsdelivr.net/npm/@fontsource/unifont@5.3.0/files/unifont-latin-400-normal.woff2); }
+  body { background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; margin: 0; padding: 16px; }
+  h1 { font-size: 1.1rem; margin: 0 0 4px; }
+  p.sub { color: #94a3b8; font-size: .85rem; margin: 0 0 12px; }
+  .ctl { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 14px; font-size: .9rem; }
+  .ctl input[type=text] { width: min(520px, 90vw); padding: 6px 8px; background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 6px; font-size: 1rem; }
+  .row { display: grid; grid-template-columns: 170px auto 1fr; gap: 14px; align-items: center; margin-bottom: 18px; }
+  @media (max-width: 760px) { .row { grid-template-columns: 1fr; } }
+  .lbl b { display: block; } .lbl span { color: #94a3b8; font-size: .8rem; }
+  canvas.led { background: #111; border-radius: 8px; padding: 8px; image-rendering: pixelated; max-width: 100%; }
+  canvas.full { background: #111; image-rendering: pixelated; max-width: 100%; }
+  .status { color: #fbbf24; font-size: .85rem; }
+</style>
+</head>
+<body>
+<h1>中文跑馬燈試做：42×9 畫面的不同字高</h1>
+<p class="sub">每一列是同一句話的一種做法。字比 9 排高的，畫面會在字上上下移動（先停在上方、往下移、停在下方，再換下一頁）。右側小圖是整張畫布與目前看到的範圍。</p>
+<div class="ctl">
+  <label>文字 <input type="text" id="txt" value="記得帶傘 生日快樂 鬱悶的星期一 讀書 Hello 123"></label>
+  <label>移動速度 <input type="range" id="spd" min="40" max="400" value="140"> <span id="spdV"></span> ms / 排</label>
+  <label>停頓 <input type="range" id="hold" min="200" max="3000" step="100" value="900"> <span id="holdV"></span> ms</label>
+  <span class="status" id="st">載入字型中…</span>
+</div>
+<div id="rows"></div>
+<script>
+'use strict';
+const W = 42, H = 9, CELL = 9, GAP = 2;
+const MODES = [
+  { id: 'fp8', font: 'FP8', px: 8, name: '8px', note: 'Fusion Pixel 8px' },
+  { id: 'fp10', font: 'FP10', px: 10, name: '10px', note: 'Fusion Pixel 10px' },
+  { id: 'fp12', font: 'FP12', px: 12, name: '12px', note: 'Fusion Pixel 12px' },
+  { id: 'uni16', font: 'UNI16', px: 16, name: '16px', note: 'GNU Unifont 16px' },
+];
+
+// 用瀏覽器把點陣字型畫在原生大小，再以 alpha 門檻轉成點陣 (點陣字型在原生大小不會有灰階)
+function rasterize(text, m) {
+  const c = document.createElement('canvas'), w = m.px * 2, h = m.px * 2;
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.font = `${m.px}px ${m.font}`;
+  ctx.textBaseline = 'top';
+  const glyphs = [];
+  let top = 99, bot = -1;
+  for (const ch of [...text]) {
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(ch, 0, 0);
+    const adv = Math.round(ctx.measureText(ch).width);
+    const d = ctx.getImageData(0, 0, w, h).data, bits = [];
+    for (let y = 0; y < h; y++) { bits.push([]); for (let x = 0; x < w; x++) { const on = d[(y * w + x) * 4 + 3] > 127; bits[y].push(on); if (on) { top = Math.min(top, y); bot = Math.max(bot, y); } } }
+    glyphs.push({ ch, adv: ch === ' ' ? Math.ceil(m.px / 2) : adv, bits });
+  }
+  return { glyphs, top: Math.max(0, top), height: Math.max(bot - top + 1, 1) };
+}
+
+// 分頁：一頁塞得下多少就放多少 (空白處換頁)，每頁一張高畫布
+function paginate(r) {
+  const pages = [];
+  let cur = [], width = 0;
+  const flush = () => { if (cur.length) pages.push(cur); cur = []; width = 0; };
+  for (const g of r.glyphs) {
+    if (g.ch === ' ') { if (cur.length) flush(); continue; }
+    const need = (cur.length ? 1 : 0) + g.adv;
+    if (width + need > W) flush();
+    width += (cur.length ? 1 : 0) + g.adv;
+    cur.push(g);
+  }
+  flush();
+  return pages.map((gs) => {
+    const tw = gs.reduce((a, g, i) => a + g.adv + (i ? 1 : 0), 0), x0 = Math.floor((W - tw) / 2);
+    const rows = r.height, f = Array.from({ length: rows }, () => new Uint8Array(W));
+    let x = x0;
+    for (const g of gs) {
+      for (let y = 0; y < rows; y++) for (let c = 0; c < g.adv; c++) if (g.bits[r.top + y] && g.bits[r.top + y][c] && x + c < W) f[y][x + c] = 1;
+      x += g.adv + 1;
+    }
+    return f;
+  });
+}
+
+const state = {};
+function build() {
+  const text = document.getElementById('txt').value;
+  for (const m of MODES) {
+    const r = rasterize(text, m);
+    state[m.id] = { pages: paginate(r), height: r.height, page: 0, t0: performance.now() };
+    const mv = Math.max(0, r.height - H);
+    document.getElementById('note_' + m.id).textContent = `${m.note}：實際字高 ${r.height} 排，${mv ? `上下移 ${mv} 排` : '不需移動'}`;
+  }
+}
+
+function setupRows() {
+  const box = document.getElementById('rows');
+  for (const m of MODES) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `<div class="lbl"><b>${m.name}</b><span id="note_${m.id}">${m.note}</span></div>
+      <canvas class="led" id="led_${m.id}" width="${W * CELL}" height="${H * CELL}"></canvas>
+      <canvas class="full" id="full_${m.id}" width="${W * 3}" height="${20 * 3}"></canvas>`;
+    box.appendChild(row);
+  }
+}
+
+function frame(now) {
+  const spd = +document.getElementById('spd').value, hold = +document.getElementById('hold').value;
+  for (const m of MODES) {
+    const s = state[m.id];
+    if (!s || !s.pages.length) continue;
+    const travel = Math.max(0, s.height - H);
+    // 一頁的時間軸：停在上方 hold → 往下移 travel 排 → 停在下方 hold (不移動的字：只停 2×hold)
+    const dur = travel ? hold * 2 + travel * spd : hold * 2;
+    let t = now - s.t0;
+    if (t >= dur) { s.page = (s.page + 1) % s.pages.length; s.t0 = now; t = 0; }
+    const off = !travel ? 0 : t < hold ? 0 : t < hold + travel * spd ? Math.floor((t - hold) / spd) : travel;
+    const yPad = travel ? 0 : Math.floor((H - s.height) / 2);
+    const page = s.pages[s.page];
+    const led = document.getElementById('led_' + m.id).getContext('2d');
+    led.fillStyle = '#111'; led.fillRect(0, 0, W * CELL, H * CELL);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const src = page[y + off - yPad];
+      led.fillStyle = src && src[x] ? '#ffb020' : '#2a2a2a';
+      led.fillRect(x * CELL + 1, y * CELL + 1, CELL - 2, CELL - 2);
+    }
+    const full = document.getElementById('full_' + m.id).getContext('2d');
+    full.fillStyle = '#111'; full.fillRect(0, 0, W * 3, 20 * 3);
+    for (let y = 0; y < s.height; y++) for (let x = 0; x < W; x++) if (page[y][x]) { full.fillStyle = '#ffb020'; full.fillRect(x * 3, y * 3, 3, 3); }
+    full.strokeStyle = '#38bdf8'; full.lineWidth = 2;
+    full.strokeRect(1, (off - yPad) * 3 + 1, W * 3 - 2, H * 3 - 2);
+  }
+  document.getElementById('spdV').textContent = document.getElementById('spd').value;
+  document.getElementById('holdV').textContent = document.getElementById('hold').value;
+  requestAnimationFrame(frame);
+}
+
+setupRows();
+Promise.all(MODES.map((m) => document.fonts.load(`${m.px}px ${m.font}`, '記得帶傘'))).then(() => {
+  document.getElementById('st').textContent = '';
+  build();
+  requestAnimationFrame(frame);
+}).catch(() => { document.getElementById('st').textContent = '字型載入失敗（需要網路）'; });
+document.getElementById('txt').addEventListener('input', build);
+</script>
+</body>
+</html>
