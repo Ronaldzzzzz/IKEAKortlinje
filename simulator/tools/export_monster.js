@@ -19,10 +19,11 @@ const ROOT = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const SCRIPT = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
 
-const el = () => ({ classList: { add() {}, remove() {}, toggle() {} }, style: {}, textContent: '', value: '', addEventListener() {},
+const el = () => ({ classList: { add() {}, remove() {}, toggle() {} }, style: {}, textContent: '', value: '', addEventListener() {}, appendChild() {},
                     getContext: () => new Proxy({}, { get: () => () => {} }) });
-const g = { document: { getElementById: el, addEventListener() {}, querySelectorAll: () => [] }, window: { addEventListener() {} },
+const g = { document: { getElementById: el, createElement: el, addEventListener() {}, querySelectorAll: () => [] }, window: { addEventListener() {} },
             performance: { now: () => 0 }, requestAnimationFrame: () => {}, setTimeout: () => 0, clearTimeout() {}, console,
+            ClockFace: require(path.join(__dirname, '..', 'clock_face.js')),
             AlarmCore: require(path.join(__dirname, '..', 'alarm_core.js')),
             DeviceApi: require(path.join(__dirname, '..', 'device_api.js')) };
 const names = Object.keys(g);

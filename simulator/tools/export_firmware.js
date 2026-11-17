@@ -31,10 +31,10 @@ function makeSandbox() {
   const env = { now: 0, timers: [], timerId: 1, sounds: [], tag: 'loop' };
   const el = () => ({
     classList: { add() {}, remove() {}, toggle() {} }, style: {}, textContent: '', value: '',
-    addEventListener() {}, getContext: () => new Proxy({}, { get: () => () => {} })
+    addEventListener() {}, appendChild() {}, getContext: () => new Proxy({}, { get: () => () => {} })
   });
   const g = {
-    document: { getElementById: el, addEventListener() {}, querySelectorAll: () => [] },
+    document: { getElementById: el, createElement: el, addEventListener() {}, querySelectorAll: () => [] },
     window: { addEventListener() {} },
     performance: { now: () => env.now },
     requestAnimationFrame: () => {},
@@ -42,6 +42,7 @@ function makeSandbox() {
     clearTimeout: id => { env.timers = env.timers.filter(t => t.id !== id); },
     console,
     AlarmCore: require(path.join(__dirname, '..', 'alarm_core.js')),
+    ClockFace: require(path.join(__dirname, '..', 'clock_face.js')),
     DeviceApi: require(path.join(__dirname, '..', 'device_api.js')),
   };
   const code = `${SCRIPT}

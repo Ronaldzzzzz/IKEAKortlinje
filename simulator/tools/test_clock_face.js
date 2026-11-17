@@ -1,0 +1,92 @@
+#!/usr/bin/env node
+// 時鐘畫面 (simulator/clock_face.js)：時鐘樣式、日期 / 星期、資訊輪播
+'use strict';
+const C = require('../clock_face.js');
+
+let fails = 0, total = 0;
+const check = (ok, what) => { total++; if (!ok) { fails++; console.log('✗ ' + what); } };
+const frame = () => new Uint8Array(C.W * C.H);
+const px = (f, x, y) => f[y * C.W + x];
+const lit = (f) => f.reduce((a, b) => a + b, 0);
+const draw = (style, t) => { const f = frame(); C.render(f, style, Object.assign({ s: 0, ms: 0, month: 11, day: 17, wday: 2 }, t)); return f; };
+const same = (a, b) => a.every((v, i) => v === b[i]);
+const colsLit = (f) => { const c = []; for (let x = 0; x < C.W; x++) { let any = 0; for (let y = 0; y < C.H; y++) any |= f[y * C.W + x]; c.push(any); } return c; };
+
+check(C.STYLE_IDS.join() === 'original,hybrid,big,seg7,date', 'style list: 5 decided styles');
+
+// 每個樣式、每個時刻都畫得出東西，且不同時間畫面不同
+for (const st of C.STYLE_IDS) {
+  let ok = true, prev = null, changed = 0;
+  for (let h = 0; h < 24; h += 5) for (let m = 0; m < 60; m += 7) {
+    const f = draw(st, { h, m, s: (h + m) % 60 });
+    if (!lit(f)) ok = false;
+    if (prev && !same(prev, f)) changed++;
+    prev = f;
+  }
+  check(ok && changed > 30, `${st}: draws every time and changes with time`);
+}
+
+// 已定案 A/B 的版面不變 (冒號位置)
+let f = draw('original', { h: 12, m: 34 });
+check(px(f, 20, 1) && px(f, 21, 7) && !px(f, 20, 4), 'original: colon at x=20..21');
+f = draw('hybrid', { h: 12, m: 34, s: 56 });
+check(px(f, 15, 1) && px(f, 16, 7) && px(f, 34, 4), 'hybrid: colon x=15..16, seconds at x=34');
+
+// C 滿版大字：4 個 9 寬數字 + 冒號剛好排滿 42 格、數字用滿 9 列
+f = draw('big', { h: 8, m: 8 });
+check(colsLit(f).every((v, x) => v === (x === 9 || x === 19 || x === 22 || x === 32 ? 0 : 1)), 'big: 88:88 fills all columns except 4 gaps');
+check([0, 8].every((y) => px(f, 1, y)), 'big: digits use rows 0 and 8');
+
+// D 七段：顯示 HH:MM:SS，8 = 全部 7 段，冒號半秒閃
+const eight = C.FONTS.SEG7_5x9[8];
+check(eight.join() === [14, 17, 17, 17, 14, 17, 17, 17, 14].join(), 'seg7: 8 lights all 7 segments');
+check(C.FONTS.SEG7_5x9[1].every((r) => (r & 0b11110) === 0), 'seg7: 1 uses only the right segments');
+check(px(draw('seg7', { h: 1, m: 2, s: 3, ms: 0 }), 13, 2) && !px(draw('seg7', { h: 1, m: 2, s: 3, ms: 600 }), 13, 2), 'seg7: colon blinks each half second');
+check(!same(draw('seg7', { h: 1, m: 2, s: 3 }), draw('seg7', { h: 1, m: 2, s: 4 })), 'seg7: shows seconds');
+
+// E 時間＋日期：右側月 / 日，數字不重疊
+f = draw('date', { h: 23, m: 59, month: 12, day: 31 });
+check(!same(f, draw('date', { h: 23, m: 59, month: 1, day: 31 })) && !same(f, draw('date', { h: 23, m: 59, month: 12, day: 30 })), 'date style: month and day both shown');
+check(C.FONTS.TINY_3x4.every((g, i) => C.FONTS.TINY_3x4.every((h, j) => i === j || g.join() !== h.join())), 'date style: 3x4 digits all distinct');
+
+// 錯過提示的像素在每個樣式都落在沒亮的位置 (閃爍看得見)
+for (const st of C.STYLE_IDS) {
+  let clear = true;
+  for (let h = 0; h < 24; h++) for (let m = 0; m < 60; m += 3) {
+    const g = draw(st, { h, m, s: m, ms: 700 });
+    for (const [x, y] of C.missedPixels(st)) if (px(g, x, y)) clear = false;
+  }
+  check(clear, `${st}: missed-alarm pixels never overlap the time`);
+}
+
+// 日期 / 星期：每一天都放得進 42 格，置中
+let fits = true;
+for (let mo = 1; mo <= 12; mo++) for (let d = 1; d <= 31; d++) if (C.textWidth(`${String(mo).padStart(2, '0')}/${String(d).padStart(2, '0')}`) > 42) fits = false;
+check(fits, 'date page: every MM/DD fits');
+let enFits = true;
+for (let mo = 1; mo <= 12; mo++) for (let d = 1; d <= 31; d++) if (C.textWidth(C.dateText({ month: mo, day: d }, 'en')) > 42) enFits = false;
+check(enFits, 'date page: every English date (e.g. SEP 30) fits');
+check(C.dateText({ month: 11, day: 7 }, 'en') === 'NOV 7' && C.dateText({ month: 11, day: 7 }, 'num') === '11/07', 'date page: formats');
+check([...C.MONTHS.join('')].every((ch) => C.textWidth(ch) >= 5), 'date page: font has every month letter');
+f = frame(); C.renderDate(f, { month: 9, day: 30 }, 'en');
+check(lit(f) > lit((() => { const g = frame(); C.renderDate(g, { month: 9, day: 30 }, 'num'); return g; })()) * 0.5, 'date page: English date drawn');
+check(C.WEEKDAYS.every((w) => C.textWidth(w) > 15 && C.textWidth(w) <= 42), 'weekday page: every name fits');
+f = frame(); C.renderDate(f, { month: 11, day: 17 });
+const cols = colsLit(f), first = cols.indexOf(1), last = cols.lastIndexOf(1);
+check(Math.abs(first - (41 - last)) <= 1, `date page: centered (${first}..${last})`);
+f = frame(); C.renderWeekday(f, { wday: 1 });
+check(lit(f) > 40, 'weekday page: MON drawn');
+
+// 資訊輪播：預設 50/5/5 對齊整分鐘；跳過後該輪不再出現；可關閉
+const day0 = 20000 * 86400;
+const page = (sec, cfg, dis) => C.infoPage(cfg || C.INFO_DEFAULT, day0 + sec, dis).page;
+check(page(0) === 'clock' && page(49) === 'clock' && page(50) === 'date' && page(54) === 'date' && page(55) === 'weekday' && page(59) === 'weekday' && page(60) === 'clock',
+  'info: clock :00-:49, date :50-:54, weekday :55-:59');
+const cyc = C.infoPage(C.INFO_DEFAULT, day0 + 51).cycle;
+check(page(51, null, cyc) === 'clock' && page(56, null, cyc) === 'clock' && page(110, null, cyc) === 'date', 'info: key press skips rest of this cycle only');
+check(page(52, Object.assign({}, C.INFO_DEFAULT, { enabled: false })) === 'clock', 'info: disabled -> always clock');
+check(page(52, { enabled: true, clockSec: 50, dateSec: 0, weekdaySec: 0 }) === 'clock', 'info: zero info seconds -> always clock');
+check(page(57, { enabled: true, clockSec: 50, dateSec: 0, weekdaySec: 10 }) === 'weekday', 'info: weekday only');
+
+console.log(`clock face: ${total - fails}/${total} passed`);
+process.exit(fails ? 1 : 0);

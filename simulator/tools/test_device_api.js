@@ -151,6 +151,8 @@ test('settingsValidate', () => {
   assert.deepEqual(h.st.settings, { ringMin: 3, maxAuto: 0, defaultSnooze: 5 });
   assert.equal(h.settings.brightness, 8);
   assert.equal(h.settings.clockStyle, 'original');
+  assert.deepEqual(DeviceApi.CLOCK_STYLES, require('../clock_face.js').STYLE_IDS);   // 網頁與時鐘畫面的樣式清單一致
+  for (const id of DeviceApi.CLOCK_STYLES) assert.equal(post({ clockStyle: id }).status, 200, id);
   const g = call(api, 'GET', '/api/settings', null, tok).json;
   assert.equal(g.ringMin, 3);
   assert.equal(g.brightness, 8);
