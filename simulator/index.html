@@ -349,12 +349,15 @@
       <div style="margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border);">
         <div style="font-size: 0.82rem; color: #cbd5e1; margin-bottom: 6px; font-weight: 600;">🎨 時鐘畫面樣式選擇（亦可按上方 KEY 3 切換）：</div>
         <div class="btn-group" id="clockStyleBtns"></div>
+        <div style="font-size:0.75rem; color:#94a3b8; margin:6px 0 4px;">🔤 數字字型（套用在原廠、折衷版、時間＋日期；候選待篩選）</div>
+        <div class="btn-group" id="digitFontBtns"></div>
         <div style="margin-top: 10px; font-size: 0.82rem; color: #cbd5e1;">
           <label><input type="checkbox" id="infoEnabled"> 日期 / 星期輪播</label>
           時鐘 <input type="number" id="infoClockSec" min="5" max="600" style="width:4.2em"> 秒 →
           日期 <input type="number" id="infoDateSec" min="0" max="60" style="width:3.6em"> 秒 →
           星期 <input type="number" id="infoWeekdaySec" min="0" max="60" style="width:3.6em"> 秒；
-          日期格式 <select id="infoDateFormat"><option value="num">11/17</option><option value="en">NOV 17</option></select>
+          日期格式 <select id="infoDateFormat"><option value="num">11/17</option><option value="en">NOV 17</option><option value="zh">11月17日</option><option value="enzh">NOV 17日</option></select>
+          星期 <select id="infoWeekdayFormat"><option value="en">TUE</option><option value="zh">星期二</option><option value="short">週二</option></select>
           <span style="color:var(--text-muted)">（對齊整分鐘；輪播中按任一鍵回時鐘）</span>
         </div>
       </div>
@@ -3047,7 +3050,7 @@
         if (interludePlayer) {
           // 穿插動畫：整個畫面換成動畫 (時鐘畫面只給數字崩解當素材)
           ilClock.fill(0);
-          ClockFace.render(ilClock, currentClockStyle, t);
+          ClockFace.render(ilClock, currentClockStyle, t, SIM_SETTINGS.digitFont);
           const input = { clock: ilClock, minute: t.h * 60 + t.m };
           interludePlayer.advance(ilDt, input);
           interludePlayer.render(buffer, input);
@@ -3063,8 +3066,8 @@
           mainShowingWork = false;
           infoNow = ClockFace.infoPage(SIM_SETTINGS.info, localSec, infoDismissedCycle);
           if (infoNow.page === 'date') ClockFace.renderDate(buffer, t, SIM_SETTINGS.info.dateFormat);
-          else if (infoNow.page === 'weekday') ClockFace.renderWeekday(buffer, t);
-          else { ClockFace.render(buffer, currentClockStyle, t); renderMissedIcon(performance.now()); }
+          else if (infoNow.page === 'weekday') ClockFace.renderWeekday(buffer, t, SIM_SETTINGS.info.weekdayFormat);
+          else { ClockFace.render(buffer, currentClockStyle, t, SIM_SETTINGS.digitFont); renderMissedIcon(performance.now()); }
         }
       }
 
@@ -3993,6 +3996,22 @@
       }
     })();
 
+    // 數字字型按鈕 (字型與版面分開選)
+    function syncDigitFontUi() {
+      for (const d of ClockFace.DIGIT_FONTS) { const b = document.getElementById('btnDigitFont_' + d.id); if (b) b.classList.toggle('active', d.id === (SIM_SETTINGS.digitFont || 'default')); }
+    }
+    (function buildDigitFontButtons() {
+      const box = document.getElementById('digitFontBtns');
+      for (const d of ClockFace.DIGIT_FONTS) {
+        const b = document.createElement('button');
+        b.className = 'opt-btn';
+        b.id = 'btnDigitFont_' + d.id;
+        b.textContent = d.name;
+        b.onclick = () => { applySimSettings({ digitFont: d.id }); if (currentMode !== 'CLOCK') switchMode('CLOCK'); };
+        box.appendChild(b);
+      }
+    })();
+
     function setClockStyle(style) {
       if (!styleInfo(style)) style = 'hybrid';
       currentClockStyle = style;
@@ -4277,13 +4296,14 @@
     const SIM_SETTINGS = Object.assign(
       { tz: 'CST-8', brightness: 6, nightDim: { enabled: true, from: '23:00', to: '07:00', level: 1 }, wifi: { ssid: 'MyHome-2.4G', rssi: -58 },
         info: Object.assign({}, ClockFace.INFO_DEFAULT), interlude: Object.assign({}, Interlude.SCHED_DEFAULT, { ids: Interlude.IDS.slice() }),
-        main: { mode: 'clock' }, petAlert: { enabled: true } },
+        main: { mode: 'clock' }, petAlert: { enabled: true }, digitFont: 'default' },
       (() => { try { return JSON.parse(localStorage.getItem(SIM_SETTINGS_KEY) || '{}'); } catch (e) { return {}; } })());
     function applySimSettings(b) {
       if (b.clockStyle) setClockStyle(b.clockStyle);
-      for (const k of ['tz', 'brightness', 'nightDim', 'info', 'interlude', 'main', 'petAlert']) if (k in b) SIM_SETTINGS[k] = b[k];
+      for (const k of ['tz', 'brightness', 'nightDim', 'info', 'interlude', 'main', 'petAlert', 'digitFont']) if (k in b) SIM_SETTINGS[k] = b[k];
       if (b.interlude) { ilSched.nextAt = null; if (typeof syncInterludeUi === 'function') syncInterludeUi(); }   // 網頁改的也同步到模擬器面板
       if (b.info && typeof syncInfoUi === 'function') { infoDismissedCycle = -1; syncInfoUi(); }
+      if (b.digitFont) syncDigitFontUi();
       if (b.petAlert) simLog(`怪獸提醒${b.petAlert.enabled ? '開啟' : '關閉'}`);
       if (b.main) { mainPlayer = null; mainKeyUntil = 0; simLog(b.main.mode === 'work' ? `主畫面改為作品 #${b.main.work}` : '主畫面改回時鐘'); }
       if (b.tz) simLog(`時區改為 ${b.tz}（模擬器沿用瀏覽器時區）`);
@@ -4434,16 +4454,18 @@
         el('infoEnabled').checked = SIM_SETTINGS.info.enabled;
         for (const [id, k] of fields) el(id).value = SIM_SETTINGS.info[k];
         el('infoDateFormat').value = SIM_SETTINGS.info.dateFormat || 'num';
+        el('infoWeekdayFormat').value = SIM_SETTINGS.info.weekdayFormat || 'en';
       };
       syncInfoUi();
       const save = () => {
-        const info = { enabled: el('infoEnabled').checked, dateFormat: el('infoDateFormat').value };
+        const info = { enabled: el('infoEnabled').checked, dateFormat: el('infoDateFormat').value, weekdayFormat: el('infoWeekdayFormat').value };
         for (const [id, k, lo, hi] of fields) info[k] = Math.min(hi, Math.max(lo, Math.round(+el(id).value) || 0));
         infoDismissedCycle = -1;
         applySimSettings({ info });
       };
       el('infoEnabled').onchange = save;
       el('infoDateFormat').onchange = save;
+      el('infoWeekdayFormat').onchange = save;
       for (const [id] of fields) el(id).onchange = save;
     })();
     let simBootSec = simNow();
@@ -4525,6 +4547,7 @@
     switchMode('CLOCK');
     requestAnimationFrame(gameLoop);
     // 手機框網頁加上時間參數，避免瀏覽器用快取的舊版
+    syncDigitFontUi();   // SIM_SETTINGS 在後面才宣告，按鈕狀態等初始化完再同步
     document.getElementById('phoneFrame').src = 'webui/index.html?v=' + Date.now();
     // 同一個網頁開在新視窗：模擬電腦瀏覽器連進時鐘 (透過 window.opener 與模擬時鐘溝通)
     document.getElementById('btnPhoneRotate').onclick = () => {

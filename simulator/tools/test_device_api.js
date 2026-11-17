@@ -327,7 +327,7 @@ const CF = require(path.join(__dirname, '..', 'clock_face.js'));
 const frameB64 = (fill) => Buffer.from(new Uint8Array(48).fill(fill)).toString('base64');
 const mkDisplay = () => {
   const { h, api } = mk();
-  Object.assign(h.settings, { info: Object.assign({}, CF.INFO_DEFAULT), interlude: Object.assign({}, IL.SCHED_DEFAULT, { ids: IL.IDS.slice() }), main: { mode: 'clock' }, petAlert: { enabled: true } });
+  Object.assign(h.settings, { info: Object.assign({}, CF.INFO_DEFAULT), interlude: Object.assign({}, IL.SCHED_DEFAULT, { ids: IL.IDS.slice() }), main: { mode: 'clock' }, petAlert: { enabled: true }, digitFont: 'default' });
   h.runTest = (cmd) => { h.tests.push(cmd); return true; };
   return { h, api, tok: pair(h, api) };
 };
@@ -346,6 +346,9 @@ test('displayGet', () => {
   assert.equal(d.interlude.ids.length, IL.IDS.length);
   assert.deepEqual(d.main, { mode: 'clock' });
   assert.deepEqual(d.petAlert, { enabled: true });
+  assert.equal(d.digitFont, 'default');
+  assert.deepEqual(d.fonts.map((x) => x.id), CF.DIGIT_FONTS.map((x) => x.id));
+  assert.ok(d.fonts.every((x) => x.name));
   assert.deepEqual(d.anims.map((a) => a.id), IL.IDS);
   assert.ok(d.anims.every((a) => a.name));
   assert.deepEqual(d.styles, DeviceApi.CLOCK_STYLES);
@@ -360,7 +363,11 @@ test('displayValidate', () => {
   const il = Object.assign({}, IL.SCHED_DEFAULT, { ids: ['rain', 'snake'] });
   assert.equal(post({ clockStyle: 'fancy' }).json.error, 'clockStyle');
   assert.equal(post({ info: Object.assign({}, info, { clockSec: 2 }) }).json.error, 'info');
-  assert.equal(post({ info: Object.assign({}, info, { dateFormat: 'zh' }) }).json.error, 'info');
+  assert.equal(post({ info: Object.assign({}, info, { dateFormat: 'jp' }) }).json.error, 'info');
+  assert.equal(post({ info: Object.assign({}, info, { weekdayFormat: 'kr' }) }).json.error, 'info');
+  assert.equal(post({ info: Object.assign({}, info, { dateFormat: 'zh', weekdayFormat: 'short' }) }).status, 200);
+  assert.equal(h.settings.info.weekdayFormat, 'short');
+  assert.equal(post({ info: { enabled: true, clockSec: 50, dateSec: 5, weekdaySec: 5, dateFormat: 'num' } }).status, 200, 'weekdayFormat optional (older pages)');
   assert.equal(post({ interlude: Object.assign({}, il, { ids: ['nope'] }) }).json.error, 'interlude');
   assert.equal(post({ interlude: Object.assign({}, il, { minMin: 10, maxMin: 5 }) }).json.error, 'interlude');
   assert.equal(post({ interlude: Object.assign({}, il, { mode: 'sometimes' }) }).json.error, 'interlude');
@@ -378,6 +385,10 @@ test('displayValidate', () => {
   assert.equal(post({ interlude: Object.assign({}, il, { ids: ['petCall'] }) }).json.error, 'interlude');
   assert.equal(post({ petAlert: { enabled: false } }).status, 200);
   assert.deepEqual(h.settings.petAlert, { enabled: false });
+  // 數字字型
+  assert.equal(post({ digitFont: 'comic' }).json.error, 'digitFont');
+  assert.equal(post({ digitFont: 'thin' }).status, 200);
+  assert.equal(h.settings.digitFont, 'thin');
 });
 
 test('worksCrud', () => {

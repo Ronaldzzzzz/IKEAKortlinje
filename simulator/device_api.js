@@ -10,6 +10,7 @@
   const NODE = typeof module !== 'undefined' && module.exports;
   const AC = NODE ? require('./alarm_core.js') : root.AlarmCore;
   const IL = NODE ? require('./interlude.js') : root.Interlude;   // 穿插動畫清單 (id / 名稱)
+  const CF = NODE ? require('./clock_face.js') : root.ClockFace;   // 數字字型清單
   // 時鐘樣式代號 (與 clock_face.js 的 STYLE_IDS 相同；韌體網頁不載入 clock_face.js，因此另列一份並由測試比對)
   const CLOCK_STYLES = ['original', 'hybrid', 'big', 'seg7', 'date'];
 
@@ -23,7 +24,6 @@
   // 作品 (塗鴉 / 自訂動畫)：每格 42×9 = 378 位元 → 48 bytes，以 base64 (64 字元) 傳輸；位元順序 idx = y*42+x，byte = idx>>3，bit = idx&7
   const WORKS_KEY = 'kortlinje_works_v1', MAX_WORKS = 32, MAX_FRAMES = 300, WORK_NAME_BYTES = 24, DELAY_MIN = 20, DELAY_MAX = 5000;
   const FRAME_B64 = /^[A-Za-z0-9+/]{64}$/;
-  const DATE_FORMATS = ['num', 'en'];
 
   const ok = (json = { ok: true }) => ({ status: 200, json });
   const fail = (status, error) => ({ status, json: { error } });
@@ -75,7 +75,7 @@
     if ('info' in b) {
       const i = b.info;
       if (!i || !isBool(i.enabled) || !inRange(i.clockSec, 5, 600) || !inRange(i.dateSec, 0, 60) || !inRange(i.weekdaySec, 0, 60) ||
-          !DATE_FORMATS.includes(i.dateFormat)) return 'info';
+          !CF.DATE_FORMATS.includes(i.dateFormat) || ('weekdayFormat' in i && !CF.WEEKDAY_FORMATS.includes(i.weekdayFormat))) return 'info';
     }
     if ('interlude' in b) {
       const c = b.interlude;
@@ -84,6 +84,7 @@
           !inRange(c.maxMin, c.minMin, 120) || !isBool(c.hourly) || !isBool(c.nightQuiet) || !Array.isArray(c.ids) || c.ids.length > 64 ||
           !c.ids.every(idOk) || new Set(c.ids).size !== c.ids.length) return 'interlude';
     }
+    if ('digitFont' in b && !CF.DIGIT_FONTS.some((x) => x.id === b.digitFont)) return 'digitFont';
     if ('petAlert' in b && !(b.petAlert && isBool(b.petAlert.enabled))) return 'petAlert';   // 怪獸提醒開關
     if ('main' in b) {
       const m = b.main;
@@ -243,13 +244,13 @@
       return ok();
     });
     // ---- 畫面分頁：時鐘樣式、日期 / 星期輪播、穿插動畫、主畫面與作品 ----
-    const DISPLAY_KEYS = ['clockStyle', 'info', 'interlude', 'main', 'petAlert'];
+    const DISPLAY_KEYS = ['clockStyle', 'digitFont', 'info', 'interlude', 'main', 'petAlert'];
     route('GET', '/api/display', () => {
       const cur = host.getSettings();
       const out = {};
       for (const k of DISPLAY_KEYS) out[k] = cur[k];
       return ok(Object.assign(out, {
-        styles: CLOCK_STYLES, anims: IL.IDS.map((id) => ({ id, name: IL.ANIMS[id].name })),
+        styles: CLOCK_STYLES, fonts: CF.DIGIT_FONTS.map((x) => ({ id: x.id, name: x.name })), fontStyles: CF.FONT_STYLES, anims: IL.IDS.map((id) => ({ id, name: IL.ANIMS[id].name })),
         works: works.map(workSummary), limits: { works: MAX_WORKS, frames: MAX_FRAMES, nameBytes: WORK_NAME_BYTES },
       }));
     });

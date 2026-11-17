@@ -97,5 +97,59 @@ const mainK = Object.assign({}, mainI, { timeShow: 'key' });
 check(!C.mainShowsTime(mainK, day0 + 0, 0) && C.mainShowsTime(mainK, day0 + 50, day0 + 55) && !C.mainShowsTime(mainK, day0 + 55, day0 + 55), 'main: key -> time only until keyUntil');
 check(C.mainShowsTime(mainI, day0 + 100, day0 + 105), 'main: key press also shows the time in interval mode');
 
+// ---------- 數字字型 (字型與版面分開選) ----------
+const FONT_IDS = C.DIGIT_FONTS ? C.DIGIT_FONTS.map((d) => d.id) : [];
+check(FONT_IDS[0] === 'default' && FONT_IDS.length >= 5 && FONT_IDS.length <= 7, `digit fonts: default + 4-6 candidates (${FONT_IDS})`);
+check(C.FONT_STYLES && C.FONT_STYLES.join() === 'original,hybrid,date', 'digit fonts: apply to original / hybrid / date layouts');
+for (const d of (C.DIGIT_FONTS || []).slice(1)) {
+  check(d.name && d.glyphs.length === 10, `${d.id}: name and 10 digits`);
+  check(d.glyphs.every((g) => g.rows.length === 9 && g.w >= 3 && g.w <= 6 && g.rows.every((r) => r >> g.w === 0)), `${d.id}: 9 rows, width <= 6`);
+  check(d.glyphs.every((g, i) => d.glyphs.every((h, j) => i === j || g.rows.join() !== h.rows.join())), `${d.id}: digits all distinct`);
+}
+const drawF = (style, t, font) => { const f = frame(); C.render(f, style, Object.assign({ s: 7, ms: 0, month: 11, day: 17, wday: 2 }, t), font); return f; };
+for (const st of C.STYLE_IDS) check(same(drawF(st, { h: 12, m: 34 }, 'default'), draw(st, { h: 12, m: 34, s: 7 })), `${st}: default font = original look`);
+for (const st of ['big', 'seg7']) for (const id of FONT_IDS) check(same(drawF(st, { h: 12, m: 34 }, id), draw(st, { h: 12, m: 34, s: 7 })), `${st}: ${id} font does not change this layout`);
+const COLON = { original: 20, hybrid: 15, date: 14 };
+for (const st of ['original', 'hybrid', 'date']) for (const id of FONT_IDS.slice(1)) {
+  check(!same(drawF(st, { h: 12, m: 34 }, id), drawF(st, { h: 12, m: 34 }, 'default')), `${st}/${id}: looks different from default`);
+  let distinct = true, colonClear = true;
+  const seen = new Set();
+  for (const [h, m] of [[0, 0], [11, 11], [12, 34], [23, 59], [19, 28], [6, 47], [20, 35]]) {
+    const f = drawF(st, { h, m }, id), key = Array.from(f).join('');
+    if (seen.has(key)) distinct = false;
+    seen.add(key);
+    for (let y = 0; y < 9; y++) for (const x of [COLON[st], COLON[st] + 1]) if (f[y * 42 + x] !== ([1, 2, 6, 7].includes(y) ? 1 : 0)) colonClear = false;
+    for (let y = 0; y < 9; y++) for (const x of [COLON[st] - 1, COLON[st] + 2]) if (f[y * 42 + x]) colonClear = false;   // 數字和冒號之間至少空 1 格
+  }
+  check(distinct, `${st}/${id}: different times look different`);
+  check(colonClear, `${st}/${id}: digits keep clear of the colon`);
+}
+check(same(drawF('hybrid', { h: 1, m: 2 }, 'nope'), drawF('hybrid', { h: 1, m: 2 }, 'default')), 'unknown font falls back to default');
+
+// ---------- 中文日期與星期 (字形取自 Fusion Pixel 10px) ----------
+check(C.DATE_FORMATS.join() === 'num,en,zh,enzh', `date formats (${C.DATE_FORMATS})`);
+check(C.WEEKDAY_FORMATS && C.WEEKDAY_FORMATS.join() === 'en,zh,short', 'weekday formats: TUE / 星期二 / 週二');
+check(C.INFO_DEFAULT.weekdayFormat === 'en', 'info default weekday format stays English');
+const T = (month, day, wday = 2) => ({ h: 0, m: 0, s: 0, ms: 0, month, day, wday });
+check(C.dateText(T(11, 17), 'zh') === '11月17日' && C.dateText(T(1, 5), 'zh') === '1月5日', 'date zh: 11月17日 / 1月5日 (no leading zero)');
+check(C.dateText(T(11, 17), 'enzh') === 'NOV 17日' && C.dateText(T(9, 3), 'enzh') === 'SEP 3日', 'date enzh: NOV 17日');
+check(C.weekdayText && C.weekdayText(T(1, 1, 2), 'zh') === '星期二' && C.weekdayText(T(1, 1, 0), 'short') === '週日' && C.weekdayText(T(1, 1, 6), 'en') === 'SAT', 'weekday text');
+let fitsAll = true, distinctDays = new Set(), litOk = true;
+for (let mo = 1; mo <= 12; mo++) for (const d of [1, 9, 10, 11, 28, 30, 31]) for (const fmt of ['zh', 'enzh']) {
+  if (C.dateWidth(C.dateText(T(mo, d), fmt)) > 42) fitsAll = false;
+  const f = frame(); C.renderDate(f, T(mo, d), fmt);
+  if (!lit(f)) litOk = false;
+  distinctDays.add(fmt + Array.from(f).join(''));
+}
+check(fitsAll, 'chinese dates always fit in 42 columns');
+check(litOk && distinctDays.size === 12 * 7 * 2, `chinese dates all drawn and distinct (${distinctDays.size})`);
+{ const f = frame(); C.renderDate(f, T(11, 17), 'zh'); const cols = colsLit(f); const first = cols.indexOf(1), last = cols.lastIndexOf(1);
+  check(Math.abs(first - (41 - last)) <= 1, `chinese date centered (${first}..${last})`); }
+let wk = new Set(), wkLit = true;
+for (const fmt of ['en', 'zh', 'short']) for (let w = 0; w < 7; w++) { const f = frame(); C.renderWeekday(f, T(1, 1, w), fmt); if (!lit(f)) wkLit = false; wk.add(fmt + Array.from(f).join('')); }
+check(wkLit && wk.size === 21, `weekdays drawn and distinct in all formats (${wk.size})`);
+{ const a = frame(), b = frame(); C.renderWeekday(a, T(1, 1, 2)); C.renderWeekday(b, T(1, 1, 2), 'en'); check(same(a, b), 'weekday default format = en'); }
+check(C.FP10 && '月日星期週一二三四五六'.split('').every((ch) => C.FP10[ch] && C.FP10[ch].w === 10 && C.FP10[ch].rows.length === 9), 'CJK glyphs present, 10 wide (incl. spacing), 9 rows');
+
 console.log(`clock face: ${total - fails}/${total} passed`);
 process.exit(fails ? 1 : 0);
