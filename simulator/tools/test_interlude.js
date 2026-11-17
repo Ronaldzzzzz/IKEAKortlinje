@@ -100,7 +100,7 @@ for (const id of I.IDS.filter((x) => x !== 'crumble' && x !== 'monster')) {
 // 左右堆疊：最後填滿整個畫面才結束
 { let full = false; run('stack', 1, 30, (out) => { if (lit(out) === N) full = true; }); check(full, 'stack: fills the whole screen'); }
 
-// 怪獸串場：怪獸從時間前方走過；數字停在怪獸出現那一刻 (之後時間變了也不更新)
+// 怪獸串場：怪獸從時間前方走過；後方的時間照常更新
 { const p = I.createPlayer('monster', 3, env), out = new Uint8Array(N);
   const first = { clock: clockAt(12, 34), minute: 754 }, later = { clock: clockAt(12, 35), minute: 755 };
   p.render(out, first);
@@ -108,13 +108,13 @@ for (const id of I.IDS.filter((x) => x !== 'crumble' && x !== 'monster')) {
   let frozen = true, covered = false;
   for (let k = 0; k < 40; k++) {
     p.advance(150, later); p.render(out, later);
-    for (let i = 0; i < N; i++) if (out[i] !== first.clock[i]) covered = true;
-    // 怪獸以外的地方 = 出現那一刻的時間
+    for (let i = 0; i < N; i++) if (out[i] !== later.clock[i]) covered = true;
+    // 怪獸以外的地方 = 目前的時間
     check(Number.isInteger(p.anim.x) && p.anim.w > 0, 'monster: exposes position');
     const x0 = p.anim.x - 1, x1 = p.anim.x + p.anim.w;
-    for (let y = 0; y < 9; y++) for (let x = 0; x < 42; x++) if ((x < x0 || x > x1) && out[y * 42 + x] !== first.clock[y * 42 + x]) frozen = false;
+    for (let y = 0; y < 9; y++) for (let x = 0; x < 42; x++) if ((x < x0 || x > x1) && out[y * 42 + x] !== later.clock[y * 42 + x]) frozen = false;
   }
-  check(frozen, 'monster: digits stay frozen at the moment it appeared');
+  check(frozen, 'monster: the clock behind it keeps updating');
   check(covered, 'monster: walks in front of the digits'); }
 
 // 數字崩解：一開始就把當下的時間碎掉，最後組回時間並結束

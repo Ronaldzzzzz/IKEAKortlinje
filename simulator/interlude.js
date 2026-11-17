@@ -407,18 +407,17 @@
     return self;
   });
 
-  // 怪獸串場：目前養的怪獸從時間數字前方走過。數字停在怪獸出現那一刻，之後不更新。
+  // 怪獸串場：目前養的怪獸從時間數字前方走過，後方的時間照常更新。
   def('monster', { name: '怪獸串場', source: 'Claude 提案', needsMonster: true }, (rng, env) => {
     const frames = env.monster.frames, w = frames[0][0].length, h = frames[0].length;
     const dir = rng.chance(2) ? 1 : -1;
-    let x = dir > 0 ? -w - 1 : W + 1, t = 0, frozen = null;
+    let x = dir > 0 ? -w - 1 : W + 1, t = 0;
     const self = {
       stepMs: 150, durationMs: 20000, done: false, w,
       get x() { return x; },
       step() { x += dir; t++; if ((dir > 0 && x > W) || (dir < 0 && x < -w - 1)) self.done = true; },
       render(out, { clock }) {
-        if (!frozen) frozen = Uint8Array.from(clock);
-        copy(out, frozen);
+        copy(out, clock);
         const rows = frames[t % frames.length], y0 = H - h - (frames.length === 1 && t % 2 ? 1 : 0);
         for (let r = 0; r < H; r++) for (const cx of [x - 1, x + w]) set(out, cx, r, 0);   // 左右各留 1 格黑邊，和數字分開
         for (let r = 0; r < H; r++) for (let c = 0; c < w; c++) set(out, x + c, r, 0);       // 怪獸那幾欄整欄擋住
