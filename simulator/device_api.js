@@ -24,7 +24,6 @@
   // 作品 (塗鴉 / 自訂動畫)：每格 42×9 = 378 位元 → 48 bytes，以 base64 (64 字元) 傳輸；位元順序 idx = y*42+x，byte = idx>>3，bit = idx&7
   const WORKS_KEY = 'kortlinje_works_v1', MAX_WORKS = 32, MAX_FRAMES = 300, WORK_NAME_BYTES = 24, DELAY_MIN = 20, DELAY_MAX = 5000;
   const FRAME_B64 = /^[A-Za-z0-9+/]{64}$/;
-  const DATE_FORMATS = ['num', 'en'];
 
   const ok = (json = { ok: true }) => ({ status: 200, json });
   const fail = (status, error) => ({ status, json: { error } });
@@ -76,7 +75,7 @@
     if ('info' in b) {
       const i = b.info;
       if (!i || !isBool(i.enabled) || !inRange(i.clockSec, 5, 600) || !inRange(i.dateSec, 0, 60) || !inRange(i.weekdaySec, 0, 60) ||
-          !DATE_FORMATS.includes(i.dateFormat)) return 'info';
+          !CF.DATE_FORMATS.includes(i.dateFormat) || ('weekdayFormat' in i && !CF.WEEKDAY_FORMATS.includes(i.weekdayFormat))) return 'info';
     }
     if ('interlude' in b) {
       const c = b.interlude;

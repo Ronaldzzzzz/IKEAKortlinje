@@ -356,7 +356,8 @@
           時鐘 <input type="number" id="infoClockSec" min="5" max="600" style="width:4.2em"> 秒 →
           日期 <input type="number" id="infoDateSec" min="0" max="60" style="width:3.6em"> 秒 →
           星期 <input type="number" id="infoWeekdaySec" min="0" max="60" style="width:3.6em"> 秒；
-          日期格式 <select id="infoDateFormat"><option value="num">11/17</option><option value="en">NOV 17</option></select>
+          日期格式 <select id="infoDateFormat"><option value="num">11/17</option><option value="en">NOV 17</option><option value="zh">11月17日</option><option value="enzh">NOV 17日</option></select>
+          星期 <select id="infoWeekdayFormat"><option value="en">TUE</option><option value="zh">星期二</option><option value="short">週二</option></select>
           <span style="color:var(--text-muted)">（對齊整分鐘；輪播中按任一鍵回時鐘）</span>
         </div>
       </div>
@@ -3065,7 +3066,7 @@
           mainShowingWork = false;
           infoNow = ClockFace.infoPage(SIM_SETTINGS.info, localSec, infoDismissedCycle);
           if (infoNow.page === 'date') ClockFace.renderDate(buffer, t, SIM_SETTINGS.info.dateFormat);
-          else if (infoNow.page === 'weekday') ClockFace.renderWeekday(buffer, t);
+          else if (infoNow.page === 'weekday') ClockFace.renderWeekday(buffer, t, SIM_SETTINGS.info.weekdayFormat);
           else { ClockFace.render(buffer, currentClockStyle, t, SIM_SETTINGS.digitFont); renderMissedIcon(performance.now()); }
         }
       }
@@ -4453,16 +4454,18 @@
         el('infoEnabled').checked = SIM_SETTINGS.info.enabled;
         for (const [id, k] of fields) el(id).value = SIM_SETTINGS.info[k];
         el('infoDateFormat').value = SIM_SETTINGS.info.dateFormat || 'num';
+        el('infoWeekdayFormat').value = SIM_SETTINGS.info.weekdayFormat || 'en';
       };
       syncInfoUi();
       const save = () => {
-        const info = { enabled: el('infoEnabled').checked, dateFormat: el('infoDateFormat').value };
+        const info = { enabled: el('infoEnabled').checked, dateFormat: el('infoDateFormat').value, weekdayFormat: el('infoWeekdayFormat').value };
         for (const [id, k, lo, hi] of fields) info[k] = Math.min(hi, Math.max(lo, Math.round(+el(id).value) || 0));
         infoDismissedCycle = -1;
         applySimSettings({ info });
       };
       el('infoEnabled').onchange = save;
       el('infoDateFormat').onchange = save;
+      el('infoWeekdayFormat').onchange = save;
       for (const [id] of fields) el(id).onchange = save;
     })();
     let simBootSec = simNow();

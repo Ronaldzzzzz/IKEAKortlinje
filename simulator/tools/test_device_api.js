@@ -363,7 +363,11 @@ test('displayValidate', () => {
   const il = Object.assign({}, IL.SCHED_DEFAULT, { ids: ['rain', 'snake'] });
   assert.equal(post({ clockStyle: 'fancy' }).json.error, 'clockStyle');
   assert.equal(post({ info: Object.assign({}, info, { clockSec: 2 }) }).json.error, 'info');
-  assert.equal(post({ info: Object.assign({}, info, { dateFormat: 'zh' }) }).json.error, 'info');
+  assert.equal(post({ info: Object.assign({}, info, { dateFormat: 'jp' }) }).json.error, 'info');
+  assert.equal(post({ info: Object.assign({}, info, { weekdayFormat: 'kr' }) }).json.error, 'info');
+  assert.equal(post({ info: Object.assign({}, info, { dateFormat: 'zh', weekdayFormat: 'short' }) }).status, 200);
+  assert.equal(h.settings.info.weekdayFormat, 'short');
+  assert.equal(post({ info: { enabled: true, clockSec: 50, dateSec: 5, weekdaySec: 5, dateFormat: 'num' } }).status, 200, 'weekdayFormat optional (older pages)');
   assert.equal(post({ interlude: Object.assign({}, il, { ids: ['nope'] }) }).json.error, 'interlude');
   assert.equal(post({ interlude: Object.assign({}, il, { minMin: 10, maxMin: 5 }) }).json.error, 'interlude');
   assert.equal(post({ interlude: Object.assign({}, il, { mode: 'sometimes' }) }).json.error, 'interlude');

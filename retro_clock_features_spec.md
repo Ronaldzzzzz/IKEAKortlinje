@@ -93,6 +93,7 @@ stateDiagram-v2
 **2. 中文日期與星期**
 * 日期格式新增 `11月17日`、`NOV 17日`；星期新增 `星期二`、`週二`（原有 `11/17`、`NOV 17`、`TUE` 保留）。
 * 字形用 Fusion Pixel 10px 的數字、英文月份字母與 `月日星期週一二三四五六`，預先轉好內建在時鐘（約 45 個字）；`11月17日` 寬約 40 格，一畫面放得下。
+* ✅ 模擬器（`clock_face.js` 的 `FP10`）與韌體（`ClockFace.h`、`DisplayData.h`）完成，`tests/host` 逐像素比對 240 個中文日期 / 星期畫面。設定欄位：`info.dateFormat` 加 `zh` / `enzh`、新增 `info.weekdayFormat`（`en` / `zh` / `short`）。授權全文 `licenses/OFL-fusion-pixel-font.txt`。
 
 **3. 跑馬燈**
 * 網頁輸入，最多 5 則；字數上限依轉換後的寬度計算（約 100 字）。每則可選字高、播放方式與速度（慢 / 中 / 快），轉成點陣後上傳。

@@ -39,7 +39,11 @@ int main() {
     if (c.kind < 10) render(f, (Style)c.kind, c.t);
     else if (c.kind == 10) renderDate(f, c.t, DATE_NUM);
     else if (c.kind == 11) renderDate(f, c.t, DATE_EN);
-    else renderWeekday(f, c.t);
+    else if (c.kind == 12) renderWeekday(f, c.t);
+    else if (c.kind == 13) renderDate(f, c.t, DATE_ZH);
+    else if (c.kind == 14) renderDate(f, c.t, DATE_ENZH);
+    else if (c.kind == 15) renderWeekday(f, c.t, WEEKDAY_ZH);
+    else renderWeekday(f, c.t, WEEKDAY_SHORT);
     total++;
     if (str(f) != c.expected) { if (++cf <= 4) { char n[64]; snprintf(n, sizeof n, "clock kind %d %02d:%02d:%02d", c.kind, c.t.h, c.t.m, c.t.s); showDiff(n, c.expected, str(f)); } }
   }
@@ -56,7 +60,7 @@ int main() {
 
   int inf = 0;
   for (const InfoCase &c : INFO_CASES) {
-    const InfoConfig cfg = {c.c.enabled, c.c.clockSec, c.c.dateSec, c.c.weekdaySec, DATE_NUM};
+    const InfoConfig cfg = {c.c.enabled, c.c.clockSec, c.c.dateSec, c.c.weekdaySec, DATE_NUM, WEEKDAY_EN};
     const InfoResult r = infoPage(cfg, c.sec, c.dismissed);
     total++;
     if (r.page != c.page || r.cycle != c.cycle) { inf++; if (inf <= 3) printf("FAIL infoPage sec=%lld got %d/%lld want %d/%lld\n", c.sec, r.page, (long long)r.cycle, c.page, c.cycle); }

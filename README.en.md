@@ -52,6 +52,8 @@ This project builds on the hardware reverse engineering and clock groundwork of 
 * [`kobebeefg/ikea-clock-lab`](https://github.com/kobebeefg/ikea-clock-lab) (with the original author's permission, its code may be used in this project and released under the MIT license; copyright remains with the original author)
 * [`VIPnytt/Kortlinje`](https://github.com/VIPnytt/Kortlinje) (MIT License, copyright of the original author)
 
+The Chinese date / weekday glyphs come from [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font) (SIL Open Font License 1.1, copyright TakWolf; full license in `licenses/`).
+
 The wiring follows the VIPnytt/Kortlinje wiki. `firmware/KortlinjeHardware.h` is a reimplementation of its firmware for the ESP32, with the source and the original author's copyright noted at the top of the file.
 
 ## AI-assisted development

@@ -20,7 +20,8 @@ static const int W = 42, H = 9, N = W * H;
 
 enum Style : uint8_t { ORIGINAL, HYBRID, BIG, SEG7, DATE, STYLE_COUNT };
 enum Page : uint8_t { PAGE_CLOCK, PAGE_DATE, PAGE_WEEKDAY };
-enum DateFormat : uint8_t { DATE_NUM, DATE_EN };
+enum DateFormat : uint8_t { DATE_NUM, DATE_EN, DATE_ZH, DATE_ENZH };
+enum WeekdayFormat : uint8_t { WEEKDAY_EN, WEEKDAY_ZH, WEEKDAY_SHORT };
 
 struct Time { int h, m, s, ms, month, day, wday; };   // month 1..12、wday 0 = 週日
 
@@ -109,9 +110,44 @@ inline int missedPixels(Style style, int xs[5], int ys[5]) {
   return 2;
 }
 
+// ---------- 中文日期 / 星期小字 (Fusion Pixel 10px，UTF-8 字串逐字比對 FP10_CHARS) ----------
+// 回傳 s 開頭這個字在 FP10_CHARS 的索引，*len = 位元組數；找不到回傳 -1 (並跳過一個 UTF-8 字元)
+inline int fpGlyph(const char *s, int *len) {
+  for (int i = 0; i < (int)(sizeof DisplayData::FP10_CHARS / sizeof *DisplayData::FP10_CHARS); i++) {
+    const char *c = DisplayData::FP10_CHARS[i];
+    const int n = (int)strlen(c);
+    if (strncmp(s, c, n) == 0) { *len = n; return i; }
+  }
+  int n = 1; while ((s[n] & 0xC0) == 0x80) n++;
+  *len = n;
+  return -1;
+}
+inline int fpWidth(const char *s) {
+  int w = 0, n;
+  while (*s) { const int g = fpGlyph(s, &n); if (g >= 0) w += DisplayData::FP10_W[g]; s += n; }
+  return w > 0 ? w - 1 : 0;
+}
+inline void drawTextFP(uint8_t *f, const char *s) {
+  int x = (W - fpWidth(s)) / 2, n;                        // 寬度 <= 42，非負
+  while (*s) {
+    const int g = fpGlyph(s, &n);
+    if (g >= 0) { blit(f, DisplayData::FP10_ROWS[g], 9, DisplayData::FP10_W[g], x, 0); x += DisplayData::FP10_W[g]; }
+    s += n;
+  }
+}
+inline void appendStr(char *buf, int &n, const char *s) { while (*s) buf[n++] = *s++; buf[n] = 0; }
+inline void appendInt(char *buf, int &n, int v) { if (v >= 10) buf[n++] = '0' + v / 10; buf[n++] = '0' + v % 10; buf[n] = 0; }
+
 // ---------- 日期 / 星期與資訊輪播 ----------
-// 日期文字：DATE_NUM = "11/17"、DATE_EN = "NOV 17"；buf 至少 8 bytes
+// 日期文字：DATE_NUM = "11/17"、DATE_EN = "NOV 17"、DATE_ZH = "11月17日"、DATE_ENZH = "NOV 17日"；buf 至少 16 bytes
 inline void dateText(char *buf, const Time &t, DateFormat fmt) {
+  if (fmt == DATE_ZH || fmt == DATE_ENZH) {
+    int n = 0; buf[0] = 0;
+    if (fmt == DATE_ZH) { appendInt(buf, n, t.month); appendStr(buf, n, "月"); }
+    else { appendStr(buf, n, DisplayData::MONTHS[t.month - 1]); appendStr(buf, n, " "); }
+    appendInt(buf, n, t.day); appendStr(buf, n, "日");
+    return;
+  }
   if (fmt == DATE_EN) {
     const char *mo = DisplayData::MONTHS[t.month - 1];
     int n = 0;
@@ -125,11 +161,20 @@ inline void dateText(char *buf, const Time &t, DateFormat fmt) {
     buf[3] = '0' + t.day / 10; buf[4] = '0' + t.day % 10; buf[5] = 0;
   }
 }
-inline void renderDate(uint8_t *f, const Time &t, DateFormat fmt) { char b[8]; dateText(b, t, fmt); drawText9(f, b); }
-inline void renderWeekday(uint8_t *f, const Time &t) { drawText9(f, DisplayData::WEEKDAYS[t.wday]); }
+inline void renderDate(uint8_t *f, const Time &t, DateFormat fmt) {
+  char b[16]; dateText(b, t, fmt);
+  if (fmt == DATE_ZH || fmt == DATE_ENZH) drawTextFP(f, b); else drawText9(f, b);
+}
+// 星期：WEEKDAY_EN = "TUE"、WEEKDAY_ZH = "星期二"、WEEKDAY_SHORT = "週二"
+inline void renderWeekday(uint8_t *f, const Time &t, WeekdayFormat fmt = WEEKDAY_EN) {
+  if (fmt == WEEKDAY_EN) { drawText9(f, DisplayData::WEEKDAYS[t.wday]); return; }
+  char b[16]; int n = 0; b[0] = 0;
+  appendStr(b, n, fmt == WEEKDAY_ZH ? "星期" : "週"); appendStr(b, n, DisplayData::WEEKDAYS_ZH[t.wday]);
+  drawTextFP(f, b);
+}
 
-struct InfoConfig { bool enabled; int clockSec, dateSec, weekdaySec; DateFormat dateFormat; };
-static const InfoConfig INFO_DEFAULT = {true, 50, 5, 5, DATE_NUM};
+struct InfoConfig { bool enabled; int clockSec, dateSec, weekdaySec; DateFormat dateFormat; WeekdayFormat weekdayFormat; };
+static const InfoConfig INFO_DEFAULT = {true, 50, 5, 5, DATE_NUM, WEEKDAY_EN};
 struct InfoResult { Page page; int64_t cycle; };
 
 // localSec = 當地時間 epoch 秒 (≥ 0)，讓輪播對齊整分鐘；dismissedCycle = 按鍵跳過的輪次

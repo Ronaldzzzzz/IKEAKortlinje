@@ -21,6 +21,13 @@ for (const [h, m, s, ms, month, day, wday] of TIMES) {
     const f = new Uint8Array(N); fn(f); L.push(`  {${k}, {${h}, ${m}, ${s}, ${ms}, ${month}, ${day}, ${wday}}, "${str(f)}"},`);
   }
 }
+// 中文日期 / 星期：13 = 11月17日、14 = NOV 17日、15 = 星期二、16 = 週二
+for (let mo = 1; mo <= 12; mo++) for (const day of [1, 9, 10, 28, 31]) {
+  const t = { h: 0, m: 0, s: 0, ms: 0, month: mo, day, wday: (mo + day) % 7 };
+  for (const [k, fn] of [[13, (f) => C.renderDate(f, t, 'zh')], [14, (f) => C.renderDate(f, t, 'enzh')], [15, (f) => C.renderWeekday(f, t, 'zh')], [16, (f) => C.renderWeekday(f, t, 'short')]]) {
+    const f = new Uint8Array(N); fn(f); L.push(`  {${k}, {0, 0, 0, 0, ${mo}, ${day}, ${t.wday}}, "${str(f)}"},`);
+  }
+}
 L.push('};');
 
 const day0 = 20000 * 86400;

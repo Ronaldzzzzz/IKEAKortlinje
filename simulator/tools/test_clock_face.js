@@ -126,5 +126,30 @@ for (const st of ['original', 'hybrid', 'date']) for (const id of FONT_IDS.slice
 }
 check(same(drawF('hybrid', { h: 1, m: 2 }, 'nope'), drawF('hybrid', { h: 1, m: 2 }, 'default')), 'unknown font falls back to default');
 
+// ---------- 中文日期與星期 (字形取自 Fusion Pixel 10px) ----------
+check(C.DATE_FORMATS.join() === 'num,en,zh,enzh', `date formats (${C.DATE_FORMATS})`);
+check(C.WEEKDAY_FORMATS && C.WEEKDAY_FORMATS.join() === 'en,zh,short', 'weekday formats: TUE / 星期二 / 週二');
+check(C.INFO_DEFAULT.weekdayFormat === 'en', 'info default weekday format stays English');
+const T = (month, day, wday = 2) => ({ h: 0, m: 0, s: 0, ms: 0, month, day, wday });
+check(C.dateText(T(11, 17), 'zh') === '11月17日' && C.dateText(T(1, 5), 'zh') === '1月5日', 'date zh: 11月17日 / 1月5日 (no leading zero)');
+check(C.dateText(T(11, 17), 'enzh') === 'NOV 17日' && C.dateText(T(9, 3), 'enzh') === 'SEP 3日', 'date enzh: NOV 17日');
+check(C.weekdayText && C.weekdayText(T(1, 1, 2), 'zh') === '星期二' && C.weekdayText(T(1, 1, 0), 'short') === '週日' && C.weekdayText(T(1, 1, 6), 'en') === 'SAT', 'weekday text');
+let fitsAll = true, distinctDays = new Set(), litOk = true;
+for (let mo = 1; mo <= 12; mo++) for (const d of [1, 9, 10, 11, 28, 30, 31]) for (const fmt of ['zh', 'enzh']) {
+  if (C.dateWidth(C.dateText(T(mo, d), fmt)) > 42) fitsAll = false;
+  const f = frame(); C.renderDate(f, T(mo, d), fmt);
+  if (!lit(f)) litOk = false;
+  distinctDays.add(fmt + Array.from(f).join(''));
+}
+check(fitsAll, 'chinese dates always fit in 42 columns');
+check(litOk && distinctDays.size === 12 * 7 * 2, `chinese dates all drawn and distinct (${distinctDays.size})`);
+{ const f = frame(); C.renderDate(f, T(11, 17), 'zh'); const cols = colsLit(f); const first = cols.indexOf(1), last = cols.lastIndexOf(1);
+  check(Math.abs(first - (41 - last)) <= 1, `chinese date centered (${first}..${last})`); }
+let wk = new Set(), wkLit = true;
+for (const fmt of ['en', 'zh', 'short']) for (let w = 0; w < 7; w++) { const f = frame(); C.renderWeekday(f, T(1, 1, w), fmt); if (!lit(f)) wkLit = false; wk.add(fmt + Array.from(f).join('')); }
+check(wkLit && wk.size === 21, `weekdays drawn and distinct in all formats (${wk.size})`);
+{ const a = frame(), b = frame(); C.renderWeekday(a, T(1, 1, 2)); C.renderWeekday(b, T(1, 1, 2), 'en'); check(same(a, b), 'weekday default format = en'); }
+check(C.FP10 && '月日星期週一二三四五六'.split('').every((ch) => C.FP10[ch] && C.FP10[ch].w === 10 && C.FP10[ch].rows.length === 9), 'CJK glyphs present, 10 wide (incl. spacing), 9 rows');
+
 console.log(`clock face: ${total - fails}/${total} passed`);
 process.exit(fails ? 1 : 0);

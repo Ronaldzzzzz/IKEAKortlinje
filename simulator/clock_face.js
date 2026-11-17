@@ -166,6 +166,59 @@
   const FONT_STYLES = ['original', 'hybrid', 'date'];
   const fontGlyphs = (id) => { const d = DIGIT_FONTS.find((x) => x.id === id); return d ? d.glyphs : null; };
 
+  // ---------- 中文日期 / 星期字形 (Fusion Pixel 10px 繁體，等寬版) ----------
+  // Fusion Pixel Font, Copyright (c) 2022 TakWolf (https://github.com/TakWolf/fusion-pixel-font)，SIL Open Font License 1.1
+  // (授權全文見 licenses/OFL-fusion-pixel-font.txt)。10px 繁體漢字來自 BoutiqueBitmap9x9 (OFL-1.1)。
+  // 由瀏覽器以字型原生大小轉成點陣 (9 排)；w = 字寬含字距 (半形 5、全形 10)，最左欄為最高位。
+  const FP10 = {
+    '0': { w: 5, rows: [0, 12, 18, 22, 26, 18, 18, 12, 0] },
+    '1': { w: 5, rows: [0, 4, 12, 4, 4, 4, 4, 14, 0] },
+    '2': { w: 5, rows: [0, 12, 18, 2, 4, 8, 16, 30, 0] },
+    '3': { w: 5, rows: [0, 12, 18, 2, 4, 2, 18, 12, 0] },
+    '4': { w: 5, rows: [0, 6, 10, 10, 18, 18, 30, 2, 0] },
+    '5': { w: 5, rows: [0, 30, 16, 16, 28, 2, 2, 28, 0] },
+    '6': { w: 5, rows: [0, 12, 18, 16, 28, 18, 18, 12, 0] },
+    '7': { w: 5, rows: [0, 30, 2, 2, 4, 4, 4, 4, 0] },
+    '8': { w: 5, rows: [0, 12, 18, 18, 12, 18, 18, 12, 0] },
+    '9': { w: 5, rows: [0, 12, 18, 18, 14, 2, 18, 12, 0] },
+    'A': { w: 5, rows: [0, 12, 18, 18, 18, 30, 18, 18, 0] },
+    'B': { w: 5, rows: [0, 28, 18, 18, 28, 18, 18, 28, 0] },
+    'C': { w: 5, rows: [0, 12, 18, 16, 16, 16, 18, 12, 0] },
+    'D': { w: 5, rows: [0, 28, 18, 18, 18, 18, 18, 28, 0] },
+    'E': { w: 5, rows: [0, 30, 16, 16, 28, 16, 16, 30, 0] },
+    'F': { w: 5, rows: [0, 30, 16, 16, 28, 16, 16, 16, 0] },
+    'G': { w: 5, rows: [0, 12, 18, 16, 16, 22, 18, 14, 0] },
+    'J': { w: 5, rows: [0, 2, 2, 2, 2, 18, 18, 12, 0] },
+    'L': { w: 5, rows: [0, 16, 16, 16, 16, 16, 16, 30, 0] },
+    'M': { w: 5, rows: [0, 18, 30, 30, 18, 18, 18, 18, 0] },
+    'N': { w: 5, rows: [0, 18, 26, 26, 22, 22, 18, 18, 0] },
+    'O': { w: 5, rows: [0, 12, 18, 18, 18, 18, 18, 12, 0] },
+    'P': { w: 5, rows: [0, 28, 18, 18, 28, 16, 16, 16, 0] },
+    'R': { w: 5, rows: [0, 28, 18, 18, 28, 18, 18, 18, 0] },
+    'S': { w: 5, rows: [0, 12, 18, 16, 12, 2, 18, 12, 0] },
+    'T': { w: 5, rows: [0, 30, 4, 4, 4, 4, 4, 4, 0] },
+    'U': { w: 5, rows: [0, 18, 18, 18, 18, 18, 18, 12, 0] },
+    'V': { w: 5, rows: [0, 18, 18, 18, 20, 20, 20, 24, 0] },
+    'Y': { w: 5, rows: [0, 18, 18, 10, 10, 4, 4, 4, 0] },
+    ' ': { w: 5, rows: [0, 0, 0, 0, 0, 0, 0, 0, 0] },
+    '月': { w: 10, rows: [254, 130, 254, 130, 130, 254, 130, 258, 518] },
+    '日': { w: 10, rows: [508, 260, 260, 260, 508, 260, 260, 260, 508] },
+    '星': { w: 10, rows: [508, 260, 508, 260, 508, 544, 508, 32, 1022] },
+    '期': { w: 10, rows: [350, 1010, 350, 466, 338, 1022, 18, 338, 550] },
+    '週': { w: 10, rows: [638, 330, 638, 330, 126, 850, 350, 640, 638] },
+    '一': { w: 10, rows: [0, 0, 0, 0, 1022, 0, 0, 0, 0] },
+    '二': { w: 10, rows: [0, 508, 0, 0, 0, 0, 0, 1022, 0] },
+    '三': { w: 10, rows: [508, 0, 0, 0, 248, 0, 0, 0, 1022] },
+    '四': { w: 10, rows: [1022, 594, 594, 594, 594, 654, 770, 514, 1022] },
+    '五': { w: 10, rows: [508, 32, 32, 32, 508, 68, 68, 68, 1022] },
+    '六': { w: 10, rows: [32, 32, 1022, 0, 0, 132, 132, 258, 514] },
+  };
+  const fpWidth = (s) => { let w = 0; for (const ch of s) if (FP10[ch]) w += FP10[ch].w; return Math.max(0, w - 1); };
+  function drawTextFP(f, s) {
+    let x = Math.floor((W - fpWidth(s)) / 2);
+    for (const ch of s) { const g = FP10[ch]; if (g) { blit(f, g.rows, g.w, x, 0); x += g.w; } }
+  }
+
   const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
   const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
@@ -254,13 +307,24 @@
 
   // ---------- 日期 / 星期與資訊輪播 ----------
   const pad2 = (n) => String(n).padStart(2, '0');
-  // 日期格式：'num' = 11/17、'en' = NOV 17 (中文格式待中文字型討論後再加)
-  const DATE_FORMATS = ['num', 'en'];
-  const dateText = (t, fmt) => (fmt === 'en' ? `${MONTHS[t.month - 1]} ${t.day}` : `${pad2(t.month)}/${pad2(t.day)}`);
-  function renderDate(f, t, fmt) { drawText9(f, dateText(t, fmt)); }
-  function renderWeekday(f, t) { drawText9(f, WEEKDAYS[t.wday]); }
+  // 日期格式：'num' = 11/17、'en' = NOV 17、'zh' = 11月17日、'enzh' = NOV 17日 (含中文的用 Fusion Pixel 10px 小字)
+  const DATE_FORMATS = ['num', 'en', 'zh', 'enzh'];
+  const isFP = (fmt) => fmt === 'zh' || fmt === 'enzh' || fmt === 'short';
+  function dateText(t, fmt) {
+    if (fmt === 'en') return `${MONTHS[t.month - 1]} ${t.day}`;
+    if (fmt === 'zh') return `${t.month}月${t.day}日`;
+    if (fmt === 'enzh') return `${MONTHS[t.month - 1]} ${t.day}日`;
+    return `${pad2(t.month)}/${pad2(t.day)}`;
+  }
+  const dateWidth = (s) => (/[^\x00-\x7f]/.test(s) ? fpWidth(s) : textWidth(s));
+  function renderDate(f, t, fmt) { const s = dateText(t, fmt); if (isFP(fmt)) drawTextFP(f, s); else drawText9(f, s); }
+  // 星期格式：'en' = TUE、'zh' = 星期二、'short' = 週二
+  const WEEKDAY_FORMATS = ['en', 'zh', 'short'];
+  const WEEKDAYS_ZH = ['日', '一', '二', '三', '四', '五', '六'];
+  const weekdayText = (t, fmt) => (fmt === 'zh' ? `星期${WEEKDAYS_ZH[t.wday]}` : fmt === 'short' ? `週${WEEKDAYS_ZH[t.wday]}` : WEEKDAYS[t.wday]);
+  function renderWeekday(f, t, fmt) { const s = weekdayText(t, fmt); if (fmt === 'zh' || fmt === 'short') drawTextFP(f, s); else drawText9(f, s); }
 
-  const INFO_DEFAULT = { enabled: true, clockSec: 50, dateSec: 5, weekdaySec: 5, dateFormat: 'num' };
+  const INFO_DEFAULT = { enabled: true, clockSec: 50, dateSec: 5, weekdaySec: 5, dateFormat: 'num', weekdayFormat: 'en' };
 
   // localSec = 當地時間的 epoch 秒 (epoch + 時區偏移)，讓輪播對齊整分鐘 (預設 :50 日期、:55 星期)。
   // dismissedCycle：使用者按鍵跳過的輪次編號 (該輪剩下的資訊頁不再出現)。回傳 { page, cycle }。
@@ -282,7 +346,7 @@
   }
 
   const api = {
-    W, H, STYLES, STYLE_IDS, DIGIT_FONTS, FONT_STYLES, WEEKDAYS, MONTHS, DATE_FORMATS, INFO_DEFAULT,
+    W, H, STYLES, STYLE_IDS, DIGIT_FONTS, FONT_STYLES, WEEKDAYS, WEEKDAY_FORMATS, FP10, weekdayText, dateWidth, MONTHS, DATE_FORMATS, INFO_DEFAULT,
     FONTS: { KORTLINJE_FONT_7x9, KORTLINJE_BOLD_6x9, TINY_SECONDS_3x5, WIDE_9x9, SEG7_5x9, TINY_3x4 },
     render, renderDate, renderWeekday, dateText, infoPage, mainShowsTime, missedPixels, textWidth, glyph9, GLYPH_CHARS: Object.keys(GLYPHS_9).join(''),
   };
