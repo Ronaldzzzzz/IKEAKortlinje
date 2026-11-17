@@ -619,7 +619,67 @@
     };
   });
 
-  const IDS = Object.keys(ANIMS);
+  // ===== 怪獸在時鐘模式下的提醒 (規格書第四節第 7 點)：不列入穿插動畫清單 (hidden)，由提醒規則插播 =====
+  const BANG = ['##', '##', '##', '..', '##'];       // 2x5 粗驚嘆號 (與怪獸模式相同)
+  const PLUS = ['.#.', '###', '.#.'];                // 3x3 生病提示
+  const blitRows = (out, rows, x, y) => { for (let r = 0; r < rows.length; r++) for (let c = 0; c < rows[r].length; c++) if (rows[r][c] === '#') set(out, x + c, y + r); };
+
+  // 怪獸提醒：時間照常顯示，怪獸走進來、停在中間約 2 秒、再走出去；頭旁閃驚嘆號 (生病時與 + 交替)
+  // 群組 = 怪獸 (w) + 1 格間隔 + 圖示欄 (3)，寬 w+4；群組連同左右各 1 格整欄清空
+  // env.alert = { sick }
+  def('petCall', { name: '怪獸提醒', source: '本專案', needsMonster: true, hidden: true }, (rng, env) => {
+    const frames = env.monster.frames, w = frames[0][0].length, h = frames[0].length, sick = !!(env.alert && env.alert.sick);
+    const gw = w + 4, center = Math.floor((W - gw) / 2), PAUSE = 14;
+    const dir = rng.chance(2) ? 1 : -1;
+    let gx = dir > 0 ? -gw - 2 : W + 2, t = 0, phase = 0, wait = PAUSE;   // 第一步後群組與黑邊都還在畫面外
+    const self = {
+      stepMs: 150, durationMs: 20000, done: false, dir, gw,
+      get gx() { return gx; },
+      get iconX() { return dir > 0 ? gx + w + 1 : gx; },
+      get iconY() { return Math.min(H - 5, H - h); },
+      step() {
+        t++;
+        if (phase === 1) { if (--wait <= 0) phase = 2; return; }
+        gx += dir;
+        if (phase === 0 && gx === center) phase = 1;
+        if ((dir > 0 && gx > W) || (dir < 0 && gx < -gw - 1)) self.done = true;
+      },
+      render(out, { clock }) {
+        copy(out, clock);
+        for (let r = 0; r < H; r++) for (let cx = gx - 1; cx <= gx + gw; cx++) set(out, cx, r, 0);
+        const mx = dir > 0 ? gx : gx + 4;
+        const rows = frames[t % frames.length], y0 = H - h - (frames.length === 1 && t % 2 && phase !== 1 ? 1 : 0);
+        for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
+          const cx = dir > 0 ? mx + (w - 1 - c) : mx + c;                     // 面向前進方向
+          if (rows[r][c] === '#') set(out, cx, y0 + r);
+        }
+        const ph = Math.floor(t / 2) % 4;                                     // 每 300ms：0,1 = 驚嘆號、2 = 生病時 +、3 = 暗
+        if (ph < 2 || (ph === 2 && !sick)) blitRows(out, BANG, self.iconX, self.iconY);
+        else if (ph === 2) blitRows(out, PLUS, self.iconX, self.iconY + 1);
+      },
+    };
+    return self;
+  });
+
+  // 野生挑戰：全畫面，我方怪獸在左；野生怪獸在右側 (半身出畫面) 閃爍，與 ! 交替 (與怪獸模式相同)，播到挑戰結束
+  // env.enemy = 野生怪獸造型、env.durationMs = 挑戰剩下的時間 (預設 20 秒)
+  def('petChallenge', { name: '野生挑戰', source: '本專案', needsMonster: true, hidden: true }, (rng, env) => {
+    const me = env.monster.frames, en = env.enemy.frames;
+    const mh = me[0].length, ew = en[0][0].length, eh = en[0].length;
+    let t = 0;
+    return {
+      stepMs: 50, durationMs: env.durationMs || 20000, done: false,
+      step() { t++; },
+      render(out) {
+        blitRows(out, me[Math.floor(t / 6) % me.length], 6, H - mh);              // 我方：每 300ms 換一幀
+        if (Math.floor(t / 5) % 2 === 0) blitRows(out, en[Math.floor(t / 6) % en.length], W - 1 - Math.floor(ew / 2), H - eh);
+        else { for (let y = 0; y <= 2; y++) set(out, W - 2, y); set(out, W - 2, 4); }   // !
+      },
+    };
+  });
+
+  const IDS = Object.keys(ANIMS).filter((id) => !ANIMS[id].hidden);
+  const PET_IDS = Object.keys(ANIMS).filter((id) => ANIMS[id].hidden);
 
   // ---------- 播放器：一段穿插動畫的生命週期 ----------
   // start 後以 advance(ms, input) 推進固定步長；長度到或動畫自己結束 (done) 即結束
@@ -700,7 +760,20 @@
     return id;
   }
 
-  const api = { W, H, ANIMS, IDS, SIN, ECG_BEAT, LIFE_SEEDS, makeRng, createPlayer, createWorkPlayer, frameToB64, frameFromB64, SCHED_DEFAULT, createSchedule, scheduleTick };
+  // ---------- 怪獸提醒的時機 ----------
+  // 每秒呼叫一次。ctx = { need: 有需要照顧 (飽食 0 / 心情 0 / 便便 / 生病，蛋不算), sleeping: 怪獸睡覺中, canPlay: 現在能插播 }
+  // 需求出現 (或醒來時還在) 立即提醒，之後每 15 分鐘一次；不能播時保持「該播」，能播時立刻補。回傳 true = 現在插播
+  const PET_REMIND_SEC = 15 * 60;
+  function createPetReminder() { return { nextAt: null }; }
+  function petReminderTick(enabled, st, localSec, ctx) {
+    if (!enabled || !ctx.need || ctx.sleeping) { st.nextAt = null; return false; }
+    if (st.nextAt === null) st.nextAt = localSec;
+    if (localSec < st.nextAt || !ctx.canPlay) return false;
+    st.nextAt = localSec + PET_REMIND_SEC;
+    return true;
+  }
+
+  const api = { W, H, ANIMS, IDS, PET_IDS, PET_REMIND_SEC, createPetReminder, petReminderTick, SIN, ECG_BEAT, LIFE_SEEDS, makeRng, createPlayer, createWorkPlayer, frameToB64, frameFromB64, SCHED_DEFAULT, createSchedule, scheduleTick };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Interlude = api;
 })(typeof window !== 'undefined' ? window : globalThis);

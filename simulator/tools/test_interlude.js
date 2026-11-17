@@ -193,5 +193,88 @@ check(simulate(Object.assign({}, cfg, { ids: ['rain'] }), 7200, () => ctx).every
   const none = simulate(Object.assign({}, cfg, { ids: ['work:3'], hourly: false }), 6 * 3600, () => Object.assign({}, ctx, { works: [] }));
   check(none.length === 0, 'schedule: skips deleted works'); }
 
+// ---------- 怪獸在時鐘模式下的提醒 (規格書第四節第 7 點) ----------
+const px = (f, x, y) => (x >= 0 && x < 42 && y >= 0 && y < 9 ? f[y * 42 + x] : 0);
+const isBang = (f, x, y) => px(f, x, y) && px(f, x + 1, y) && px(f, x, y + 2) && !px(f, x, y + 3) && px(f, x, y + 4) && x + 1 < 42 && x >= 0;
+const isPlus = (f, x, y) => !px(f, x, y) && !px(f, x, y + 1) && px(f, x + 1, y + 1) && px(f, x, y + 2) && px(f, x + 2, y + 2) && !px(f, x, y + 3) && x >= 0 && x + 2 < 42;
+const ENEMY = { frames: [['.......', '..###..', '.#####.', '#o###o#', '#######', '#.#.#.#'], ['.......', '.......', '.#####.', '#o###o#', '#######', '#######']] };
+check(I.PET_IDS && I.PET_IDS.join() === 'petCall,petChallenge', 'pet: two pet animations');
+check(I.PET_IDS && I.PET_IDS.every((id) => I.ANIMS[id] && !I.IDS.includes(id)), 'pet: not selectable in the interlude list');
+check(!I.SCHED_DEFAULT.ids.includes('petCall'), 'pet: not in the default schedule list');
+
+// 怪獸提醒：時間照常顯示、怪獸走進來停在中間、頭旁閃驚嘆號、走出去後結束
+for (const dirSeed of [1, 2, 3, 4]) {
+  const p = I.createPlayer('petCall', dirSeed, { monster: MONSTER, alert: { sick: false } }), out = new Uint8Array(N);
+  let sec = 12 * 3600 + 34 * 60 + 50, centered = 0, bangSeen = false, plusSeen = false, clockKept = true, firstOut = null, steps = 0;
+  while (!p.done && steps < 400) {
+    if (steps % 10 === 0 && steps) sec++;
+    const clk = clockAt(Math.floor(sec / 3600) % 24, Math.floor(sec / 60) % 60, sec % 60), input = { clock: clk, minute: 0 };
+    p.advance(150, input); p.render(out, input); steps++;
+    if (firstOut === null) firstOut = out.slice();
+    const a = p.anim, gx = a.gx, gw = a.gw;
+    if (gx === Math.floor((42 - gw) / 2)) centered++;
+    // 群組外的欄 = 時鐘
+    for (let x = 0; x < 42; x++) if (x < gx - 1 || x > gx + gw) for (let y = 0; y < 9; y++) if (out[y * 42 + x] !== clk[y * 42 + x]) clockKept = false;
+    // 驚嘆號：bang 欄 (2 寬) 的 y..y+2 全亮、y+3 暗
+    if (isBang(out, a.iconX, a.iconY)) bangSeen = true;
+    if (isPlus(out, a.iconX, a.iconY)) plusSeen = true;
+  }
+  check(p.done, `petCall(${dirSeed}): ends`);
+  check(steps * 150 >= 8000 && steps * 150 <= 16000, `petCall(${dirSeed}): ~10s (${steps * 150}ms)`);
+  check(centered >= 13, `petCall(${dirSeed}): pauses in the middle ~2s (${centered} steps)`);
+  check(bangSeen && !plusSeen, `petCall(${dirSeed}): blinks the exclamation mark (no + when healthy)`);
+  check(clockKept, `petCall(${dirSeed}): clock shown and updating outside the monster`);
+  check(firstOut.every((v, i) => v === clockAt(12, 34, 50)[i]), `petCall(${dirSeed}): starts off-screen`);
+}
+{ const p = I.createPlayer('petCall', 5, { monster: MONSTER, alert: { sick: true } }), out = new Uint8Array(N), inp = { clock: new Uint8Array(N), minute: 0 };
+  let plus = false, bang = false;
+  while (!p.done) {
+    p.advance(150, inp); p.render(out, inp);
+    if (isPlus(out, p.anim.iconX, p.anim.iconY)) plus = true;
+    if (isBang(out, p.anim.iconX, p.anim.iconY)) bang = true;
+  }
+  check(plus && bang, 'petCall: sick alternates exclamation and +'); }
+{ const dirs = new Set(); for (let s = 1; s < 20; s++) dirs.add(I.createPlayer('petCall', s, { monster: MONSTER, alert: { sick: false } }).anim.dir);
+  check(dirs.size === 2, 'petCall: walks in from either side'); }
+
+// 野生挑戰：全畫面，我方在左、野生怪獸在右側閃爍並出現 !，播到挑戰結束
+{ const p = I.createPlayer('petChallenge', 1, { monster: MONSTER, enemy: ENEMY, durationMs: 7000 }), out = new Uint8Array(N);
+  const inp1 = { clock: clockAt(12, 34), minute: 0 }, inp2 = { clock: clockAt(8, 8), minute: 0 };
+  let enemyOn = 0, enemyOff = 0, bangOn = 0, same = true, leftLit = true, t = 0;
+  while (!p.done && t < 30000) {
+    p.advance(50, inp1); p.render(out, inp1); t += 50;
+    const o2 = new Uint8Array(N); p.anim.render(o2, inp2);
+    if (!o2.every((v, i) => v === out[i])) same = false;
+    let right = 0, left = 0;
+    for (let y = 0; y < 9; y++) { for (let x = 36; x < 42; x++) right += out[y * 42 + x]; for (let x = 0; x < 14; x++) left += out[y * 42 + x]; }
+    if (!left) leftLit = false;
+    if (right > 6) enemyOn++; else enemyOff++;
+    if (out[40] && out[42 + 40] && out[84 + 40] && !out[126 + 40] && out[168 + 40]) bangOn++;
+  }
+  check(t === 7000, `petChallenge: lasts as long as the challenge (${t}ms)`);
+  check(same, 'petChallenge: full screen (no clock)');
+  check(leftLit, 'petChallenge: our monster on the left');
+  check(enemyOn > 10 && enemyOff > 10 && bangOn > 10, `petChallenge: enemy blinks with ! (${enemyOn}/${enemyOff}/${bangOn})`); }
+check(I.createPlayer('petChallenge', 1, { monster: MONSTER, enemy: ENEMY }).anim.durationMs === 20000, 'petChallenge: default 20s');
+
+// 提醒排程：需求出現立即提醒、每 15 分鐘再一次；睡覺不提醒、醒來還有需求就提醒；不能播時等到能播再補
+{ const st = I.createPetReminder(), base = 20000 * 86400 + 10 * 3600;
+  const runR = (secs, ctxAt, enabled = true) => { const out = []; for (let t = 0; t < secs; t++) if (I.petReminderTick(enabled, st, base + t, ctxAt(t))) out.push(t); return out; };
+  const ok = { need: true, sleeping: false, canPlay: true };
+  check(I.PET_REMIND_SEC === 900, 'pet reminder: every 15 minutes');
+  check(runR(3600, () => ok).join() === '0,900,1800,2700', 'pet reminder: immediately, then every 15 min');
+  const st2 = I.createPetReminder();
+  const r2 = []; for (let t = 0; t < 2000; t++) if (I.petReminderTick(true, st2, base + t, { need: t >= 100 && t < 1000, sleeping: false, canPlay: true })) r2.push(t);
+  check(r2.join() === '100', `pet reminder: stops when cared for (${r2})`);
+  const st3 = I.createPetReminder();
+  const r3 = []; for (let t = 0; t < 1000; t++) if (I.petReminderTick(true, st3, base + t, { need: true, sleeping: false, canPlay: t >= 40 })) r3.push(t);
+  check(r3[0] === 40 && r3[1] === 940, `pet reminder: blocked → plays as soon as possible (${r3})`);
+  const st4 = I.createPetReminder();
+  const r4 = []; for (let t = 0; t < 2000; t++) if (I.petReminderTick(true, st4, base + t, { need: true, sleeping: t < 500, canPlay: true })) r4.push(t);
+  check(r4[0] === 500, `pet reminder: not while sleeping, right after waking (${r4})`);
+  const st5 = I.createPetReminder();
+  const r5 = []; for (let t = 0; t < 2000; t++) if (I.petReminderTick(false, st5, base + t, ok)) r5.push(t);
+  check(r5.length === 0, 'pet reminder: switch off'); }
+
 console.log(`interlude: ${total - fails}/${total} passed`);
 process.exit(fails ? 1 : 0);

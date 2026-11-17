@@ -302,7 +302,8 @@ const STR = {
     mainHint: '主畫面設為作品時，平時播放作品，時間改為短暫出現；按任一鍵也會顯示時間。',
     ilOn: '穿插動畫', ilMode: '間隔', ilModes: { random: '隨機', fixed: '固定' }, ilMin: '最短', ilMax: '最長', ilFixed: '每隔',
     hourly: '整點播一段', nightQuiet: '夜間調暗時段不播', list: (n) => `播放清單（已選 ${n} 種）`, all: '全選 / 全不選', play: '試播',
-    ilHint: '時鐘畫面每隔一段時間插播一段動畫（整個畫面），播完回到時鐘；播放中按任一鍵回到時鐘。', workPrefix: '作品：',
+    ilHint: '時鐘畫面每隔一段時間插播一段動畫（整個畫面），播完回到時鐘；播放中按任一鍵回到時鐘。',
+    pet: '怪獸提醒', petHint: '怪獸需要照顧時走出來提醒（之後每 15 分鐘一次），野生挑戰上門時也會出現；按任一鍵進入怪獸模式。不受上面的開關影響。', workPrefix: '作品：',
     newDraw: '＋ 塗鴉', newConv: '＋ 轉換 GIF / 圖片 / 影片', count: (n, max) => `${n} / ${max} 件`, frames: (n) => (n > 1 ? `${n} 格動畫` : '靜態圖'),
     inIl: '穿插', setMain: '設為主畫面', unsetMain: '取消主畫面', isMain: '主畫面', del: '刪除', delSure: '再按一次確認', empty: '還沒有作品',
     draw: '塗鴉', rotate: '請把手機橫過來拿，畫布才會出現', rotateSub: '如果畫面沒有跟著轉，請關閉手機的螢幕方向鎖定。', pen: '畫筆', erase: '橡皮擦', invert: '反相', clear: '清除', name: '名稱', drawName: (n) => `塗鴉 ${n}`,
@@ -310,7 +311,7 @@ const STR = {
     off: '位置', th: '亮度門檻', dither: '抖動（照片適用）', inv: '反相', speed: '播放速度', fps: '每秒擷取',
     info2: (n, ms, cut) => `${n} 格・一輪 ${(ms / 1000).toFixed(1)} 秒${cut ? `（超過 ${cut} 格，只取前段）` : ''}`, loading: '讀取中…',
     errors: { name: '請輸入名稱（最多 24 bytes，約 8 個中文字）', frames: '畫面資料不正確', delays: '每格時間不正確', full: '作品已滿（最多 32 件）',
-      file: '無法讀取這個檔案', clockStyle: '時鐘樣式不正確', info: '輪播設定不正確', interlude: '穿插動畫設定不正確', main: '主畫面設定不正確' },
+      file: '無法讀取這個檔案', clockStyle: '時鐘樣式不正確', info: '輪播設定不正確', interlude: '穿插動畫設定不正確', main: '主畫面設定不正確', petAlert: '怪獸提醒設定不正確' },
   },
   pet: {
     day: (n) => `第 ${n} 天`, hunger: '飽食', mood: '心情', power: '力量', record: '戰績',
@@ -1047,6 +1048,8 @@ function renderDisplay() {
       <div class="field"><span>${T.nightQuiet}</span>${sw('data-l="nightQuiet"', l.nightQuiet)}</div>
     </div>
     <p class="foot">${T.ilHint}</p>
+    <div class="card list"><div class="field"><span>${T.pet}</span>${sw('data-p="enabled"', !D.petAlert || D.petAlert.enabled)}</div></div>
+    <p class="foot">${T.petHint}</p>
     <h3 class="sec" data-l-count>${T.list(l.ids.length)}</h3>
     <div class="card list pick-list">${ilItems.map(([id, name]) => `
       <div class="field"><label style="display:flex;gap:10px;align-items:center;flex:1"><input type="checkbox" data-il="${esc(id)}" ${l.ids.includes(id) ? 'checked' : ''}>${esc(name)}</label>
@@ -1112,7 +1115,7 @@ $('displayBox').addEventListener('click', async (e) => {
     const minMin = +v('[data-l="minMin"]').value, maxMin = Math.max(minMin, +v('[data-l="maxMin"]').value);
     postDisplay({ interlude: { enabled: v('[data-l="enabled"]').checked, mode: v('[data-l="mode"]').value, fixedMin: +v('[data-l="fixedMin"]').value,
       minMin, maxMin, hourly: v('[data-l="hourly"]').checked, nightQuiet: v('[data-l="nightQuiet"]').checked,
-      ids: [...B.querySelectorAll('[data-il]:checked')].map((x) => x.dataset.il) } }, 'il');
+      ids: [...B.querySelectorAll('[data-il]:checked')].map((x) => x.dataset.il) }, petAlert: { enabled: v('[data-p="enabled"]').checked } }, 'il');
   } else if (b.dataset.act === 'ilAll') {
     const boxes = [...B.querySelectorAll('[data-il]')], on = !boxes.every((x) => x.checked);
     boxes.forEach((x) => { x.checked = on; });
