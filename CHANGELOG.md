@@ -2,6 +2,9 @@
 
 ## 未發佈
 
+### 規格：時鐘畫面擴充
+* 規格書第二節新增：時鐘樣式候選 C~G（目標共 5 種）、日期 / 星期自動輪播、穿插動畫（22 種候選，含整點與夜間不播）、自動貪食蛇 / 乒乓（有盡頭的無限）、塗鴉與自訂動畫上傳（可設為主畫面）。
+
 ### VIPnytt 模式對照頁
 * `simulator/vipnytt.html`：把 VIPnytt/Kortlinje（MIT）韌體的 30 個顯示模式逐行移植到瀏覽器，分成時間與資訊、互動、氛圍動畫、自動遊戲四組，標出本專案有沒有相近功能；可調時間、溫濕度、天氣、跑馬燈文字與字型、倒數秒數，並可直接在點陣上塗鴉。只供比較，不是本專案的功能。
 * 字型由 `simulator/tools/import_vipnytt_fonts.js` 從上游原始碼轉成 `simulator/vipnytt/fonts.js`（8 套）；新增 `test_vipnytt_modes.js`。
