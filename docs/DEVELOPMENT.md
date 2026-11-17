@@ -40,7 +40,8 @@ bash tests/host/run.sh                   # 電腦上跑韌體測試 (假 Arduino
 node simulator/tools/test_alarm_core.js  # 鬧鐘核心測試
 node simulator/tools/test_device_api.js  # 時鐘端 API 測試
 node simulator/tools/test_clock_face.js   # 時鐘樣式、日期 / 星期輪播
-node simulator/tools/test_interlude.js    # 穿插動畫、自動遊戲、排程
+node simulator/tools/test_interlude.js    # 穿插動畫、自動遊戲、排程、作品播放
+node simulator/tools/test_pixel_tools.js  # 網頁「畫面」分頁的 GIF 解碼、縮放裁切、黑白化 (測試檔在 tools/fixtures/)
 node simulator/tools/test_vipnytt_modes.js  # VIPnytt 模式對照頁
 node simulator/tools/check_webui_size.js # 網頁 gzip 大小 (≤ 60 KB)
 ```
@@ -50,7 +51,7 @@ node simulator/tools/check_webui_size.js # 網頁 gzip 大小 (≤ 60 KB)
 直接開檔即可；若右側手機框無法連動，改用本機伺服器：
 
 ```bash
-cd simulator && python3 -m http.server 8765   # 開 http://127.0.0.1:8765/
+python3 simulator/tools/serve.py   # 開 http://127.0.0.1:8765/（不快取；用 http.server 會被瀏覽器快取住舊版）
 ```
 
 `simulator/firmware_preview.html` 以與 ESP32 韌體完全相同的規則播放匯出的鬧鐘資料。

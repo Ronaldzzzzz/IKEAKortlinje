@@ -7,7 +7,9 @@
  *   log(text) / storage {get,set} / getSettings() / applySettings(obj) / monster() / system() / logSince(seq) / runTest(cmd)
  * ===================================================================== */
 (function (root) {
-  const AC = (typeof module !== 'undefined' && module.exports) ? require('./alarm_core.js') : root.AlarmCore;
+  const NODE = typeof module !== 'undefined' && module.exports;
+  const AC = NODE ? require('./alarm_core.js') : root.AlarmCore;
+  const IL = NODE ? require('./interlude.js') : root.Interlude;   // 穿插動畫清單 (id / 名稱)
   // 時鐘樣式代號 (與 clock_face.js 的 STYLE_IDS 相同；韌體網頁不載入 clock_face.js，因此另列一份並由測試比對)
   const CLOCK_STYLES = ['original', 'hybrid', 'big', 'seg7', 'date'];
 
@@ -17,7 +19,11 @@
   const PAIR_FAIL_WINDOW = 3600, PAIR_FAIL_LIMIT = 20, PAIR_LOCKOUT = 600;   // 1 小時內錯 20 次 → 鎖 10 分鐘
   const LAST_USED_SAVE_EVERY = 86400;                      // lastUsed 只放 RAM，一天最多存一次 (避免 NVS 磨損)
   const DEVICES_KEY = 'kortlinje_devices_v1';
-  const PROTECTED = ['/api/settings', '/api/system', '/api/log', '/api/test', '/api/devices', '/api/update'];
+  const PROTECTED = ['/api/settings', '/api/system', '/api/log', '/api/test', '/api/devices', '/api/update', '/api/display', '/api/works'];
+  // 作品 (塗鴉 / 自訂動畫)：每格 42×9 = 378 位元 → 48 bytes，以 base64 (64 字元) 傳輸；位元順序 idx = y*42+x，byte = idx>>3，bit = idx&7
+  const WORKS_KEY = 'kortlinje_works_v1', MAX_WORKS = 32, MAX_FRAMES = 300, WORK_NAME_BYTES = 24, DELAY_MIN = 20, DELAY_MAX = 5000;
+  const FRAME_B64 = /^[A-Za-z0-9+/]{64}$/;
+  const DATE_FORMATS = ['num', 'en'];
 
   const ok = (json = { ok: true }) => ({ status: 200, json });
   const fail = (status, error) => ({ status, json: { error } });
@@ -59,7 +65,44 @@
         typeof b.wifi.pass === 'string' && b.wifi.pass.length <= 64)) return 'wifi';
     return null;
   }
-  const TEST_CMD = /^(theme:(\d|1[0-2])(:clip:\d{1,2})?|simple|missed|pet:(hunger|mood|poop|sick|power|snack|battle|challenge|evolve|fill|reset|skip \d{1,5}))$/;
+  const TEST_CMD = /^(theme:(\d|1[0-2])(:clip:\d{1,2})?|simple|missed|pet:(hunger|mood|poop|sick|power|snack|battle|challenge|evolve|fill|reset|skip \d{1,5})|interlude:([a-z]+|work:\d{1,4}))$/;
+  const isBool = (v) => typeof v === 'boolean';
+  const utf8Bytes = (str) => new TextEncoder().encode(str).length;
+
+  // 畫面設定驗證：回傳錯誤欄位名或 null。workIds = 目前存在的作品 id
+  function validateDisplay(b, workIds) {
+    if ('clockStyle' in b && !CLOCK_STYLES.includes(b.clockStyle)) return 'clockStyle';
+    if ('info' in b) {
+      const i = b.info;
+      if (!i || !isBool(i.enabled) || !inRange(i.clockSec, 5, 600) || !inRange(i.dateSec, 0, 60) || !inRange(i.weekdaySec, 0, 60) ||
+          !DATE_FORMATS.includes(i.dateFormat)) return 'info';
+    }
+    if ('interlude' in b) {
+      const c = b.interlude;
+      const idOk = (id) => typeof id === 'string' && (IL.ANIMS[id] ? true : /^work:\d+$/.test(id) && workIds.includes(+id.slice(5)));
+      if (!c || !isBool(c.enabled) || !['random', 'fixed'].includes(c.mode) || !inRange(c.fixedMin, 1, 120) || !inRange(c.minMin, 1, 120) ||
+          !inRange(c.maxMin, c.minMin, 120) || !isBool(c.hourly) || !isBool(c.nightQuiet) || !Array.isArray(c.ids) || c.ids.length > 64 ||
+          !c.ids.every(idOk) || new Set(c.ids).size !== c.ids.length) return 'interlude';
+    }
+    if ('main' in b) {
+      const m = b.main;
+      const okClock = m && m.mode === 'clock' && Object.keys(m).length === 1;
+      const okWork = m && m.mode === 'work' && workIds.includes(m.work) && ['interval', 'key'].includes(m.timeShow) &&
+        inRange(m.everyMin, 1, 60) && inRange(m.showSec, 3, 60);
+      if (!okClock && !okWork) return 'main';
+    }
+    return null;
+  }
+  function validateWork(b, partial) {
+    if (!partial || 'name' in b) {
+      if (typeof b.name !== 'string' || !b.name.trim() || utf8Bytes(b.name) > WORK_NAME_BYTES) return 'name';
+    }
+    if (partial && 'interlude' in b && !isBool(b.interlude)) return 'interlude';
+    if (partial) return null;
+    if (!Array.isArray(b.frames) || !b.frames.length || b.frames.length > MAX_FRAMES || !b.frames.every((f) => typeof f === 'string' && FRAME_B64.test(f))) return 'frames';
+    if (!Array.isArray(b.delays) || b.delays.length !== b.frames.length || !b.delays.every((d) => inRange(d, DELAY_MIN, DELAY_MAX))) return 'delays';
+    return null;
+  }
 
   const randomCode = () => String(parseInt(randomHex(4), 16) % 1000000).padStart(6, '0');
 
@@ -68,6 +111,13 @@
     let devices = [];
     try { devices = JSON.parse(host.storage.get(DEVICES_KEY) || '[]'); } catch (e) { devices = []; }
     const saveDevices = () => { try { host.storage.set(DEVICES_KEY, JSON.stringify(devices)); } catch (e) { /* 忽略 */ } };
+
+    let works = [];
+    try { works = JSON.parse(host.storage.get(WORKS_KEY) || '[]'); } catch (e) { works = []; }
+    const saveWorks = () => { try { host.storage.set(WORKS_KEY, JSON.stringify(works)); } catch (e) { /* 忽略 */ } };
+    const workIds = () => works.map((w) => w.id);
+    const inInterlude = (id) => { const il = host.getSettings().interlude; return !!il && il.ids.includes(`work:${id}`); };
+    const workSummary = (w) => ({ id: w.id, name: w.name, frames: w.frames.length, interlude: inInterlude(w.id), thumb: w.frames[0] });
 
     const lastSaved = new Map(devices.map((d) => [d.id, d.lastUsed]));
     function authorize(token) {
@@ -191,6 +241,75 @@
       host.log(`網頁修改設定：${Object.keys(b).join(', ')}`);
       return ok();
     });
+    // ---- 畫面分頁：時鐘樣式、日期 / 星期輪播、穿插動畫、主畫面與作品 ----
+    const DISPLAY_KEYS = ['clockStyle', 'info', 'interlude', 'main'];
+    route('GET', '/api/display', () => {
+      const cur = host.getSettings();
+      const out = {};
+      for (const k of DISPLAY_KEYS) out[k] = cur[k];
+      return ok(Object.assign(out, {
+        styles: CLOCK_STYLES, anims: IL.IDS.map((id) => ({ id, name: IL.ANIMS[id].name })),
+        works: works.map(workSummary), limits: { works: MAX_WORKS, frames: MAX_FRAMES, nameBytes: WORK_NAME_BYTES },
+      }));
+    });
+    route('POST', '/api/display', (_, body) => {
+      const b = body || {};
+      const err = validateDisplay(b, workIds());
+      if (err) return fail(400, err);
+      const rest = {};
+      for (const k of DISPLAY_KEYS) if (k in b) rest[k] = b[k];
+      host.applySettings(rest);
+      host.log(`網頁修改畫面設定：${Object.keys(rest).join(', ')}`);
+      return ok();
+    });
+    // 作品的「加入穿插動畫」= 穿插動畫清單裡有沒有 work:<id>
+    function setWorkInterlude(id, on) {
+      const il = host.getSettings().interlude;
+      const key = `work:${id}`, has = il.ids.includes(key);
+      if (on === has) return;
+      host.applySettings({ interlude: Object.assign({}, il, { ids: on ? il.ids.concat(key) : il.ids.filter((x) => x !== key) }) });
+    }
+    route('POST', '/api/works', (_, body) => {
+      const b = body || {};
+      const err = validateWork(b, false);
+      if (err) return fail(400, err);
+      if (works.length >= MAX_WORKS) return fail(400, 'full');
+      const id = works.reduce((m, w) => Math.max(m, w.id), 0) + 1;
+      works.push({ id, name: b.name.trim(), frames: b.frames.slice(), delays: b.delays.slice() });
+      saveWorks();
+      if (host.onWorks) host.onWorks(works);
+      host.log(`網頁新增作品 #${id}「${b.name.trim()}」（${b.frames.length} 格）`);
+      return ok({ id });
+    });
+    route('GET', '/api/works/:id', (m) => {
+      const w = works.find((x) => x.id === +m[1]);
+      return w ? ok({ id: w.id, name: w.name, frames: w.frames, delays: w.delays, interlude: inInterlude(w.id) }) : fail(404, 'notfound');
+    });
+    route('PUT', '/api/works/:id', (m, body) => {
+      const w = works.find((x) => x.id === +m[1]);
+      if (!w) return fail(404, 'notfound');
+      const b = body || {};
+      const err = validateWork(b, true);
+      if (err) return fail(400, err);
+      if ('name' in b) w.name = b.name.trim();
+      if ('interlude' in b) setWorkInterlude(w.id, b.interlude);
+      saveWorks();
+      if (host.onWorks) host.onWorks(works);
+      return ok();
+    });
+    route('DELETE', '/api/works/:id', (m) => {
+      const i = works.findIndex((x) => x.id === +m[1]);
+      if (i < 0) return fail(404, 'notfound');
+      const w = works.splice(i, 1)[0];
+      saveWorks();
+      setWorkInterlude(w.id, false);
+      const main = host.getSettings().main;
+      if (main && main.mode === 'work' && main.work === w.id) host.applySettings({ main: { mode: 'clock' } });   // 主畫面作品被刪 → 回到時鐘
+      if (host.onWorks) host.onWorks(works);
+      host.log(`網頁刪除作品 #${w.id}「${w.name}」`);
+      return ok();
+    });
+
     route('GET', '/api/system', () => ok(host.system()));
     route('GET', '/api/log', (m, b, path) => {
       const q = /[?&]since=(\d+)/.exec(path);
@@ -199,6 +318,8 @@
     route('POST', '/api/test', (_, body) => {
       const cmd = body && typeof body.cmd === 'string' ? body.cmd : '';
       if (!TEST_CMD.test(cmd)) return fail(400, 'cmd');
+      const il = /^interlude:(.+)$/.exec(cmd);
+      if (il && !IL.ANIMS[il[1]] && !(il[1].startsWith('work:') && workIds().includes(+il[1].slice(5)))) return fail(400, 'cmd');
       host.log(`遠端測試：${cmd}`);
       return host.runTest(cmd) === false ? fail(409, 'busy') : ok();
     });
@@ -258,10 +379,10 @@
       return fail(404, 'notfound');
     }
 
-    return { handle, cancelPair };
+    return { handle, cancelPair, works: () => works };
   }
 
-  const api = { create, createLog, validateSettings, THEMES, CLOCK_STYLES };
+  const api = { create, createLog, validateSettings, validateDisplay, THEMES, CLOCK_STYLES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DeviceApi = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -168,5 +168,30 @@ check(simulate(cfg, 7200, () => Object.assign({}, ctx, { canPlay: false })).leng
 check(simulate(Object.assign({}, cfg, { ids: ['monster'] }), 7200, () => Object.assign({}, ctx, { hasMonster: false })).length === 0, 'schedule: monster only when there is one');
 check(simulate(Object.assign({}, cfg, { ids: ['rain'] }), 7200, () => ctx).every((p) => p.id === 'rain'), 'schedule: single selection repeats');
 
+// ---------- 作品 (塗鴉 / 自訂動畫) ----------
+{ const f = new Uint8Array(N); f[0] = 1; f[41] = 1; f[N - 1] = 1;
+  const b64 = I.frameToB64(f);
+  check(b64.length === 64 && I.frameFromB64(b64).every((v, i) => v === f[i]), 'work frame: 48-byte base64 round trip');
+  const bytes = Buffer.from(b64, 'base64');
+  check(bytes.length === 48 && bytes[0] === 1 && bytes[5] === 2 && bytes[47] === 0x02, 'work frame: bit idx = y*42+x, byte idx>>3, bit idx&7');
+  const still = I.createWorkPlayer({ id: 7, frames: [b64], delays: [1000] }), out = new Uint8Array(N), inp = { clock: clockAt(1, 1), minute: 61 };
+  still.render(out, inp);
+  check(still.id === 'work:7' && out.every((v, i) => v === f[i]), 'work player: shows the drawing');
+  still.advance(7900, inp); check(!still.done, 'work player: still image stays ~8s'); still.advance(200, inp); check(still.done, 'work player: still image ends at 8s');
+  const g = new Uint8Array(N); g[100] = 1;
+  const anim = I.createWorkPlayer({ id: 8, frames: [b64, I.frameToB64(g)], delays: [300, 700] });
+  const seen = [];
+  for (let t = 0; t < 30000 && !anim.done; t += 100) { anim.render(out, inp); seen.push(out[100] ? 'g' : 'f'); anim.advance(100, inp); }
+  check(seen.slice(0, 10).join('') === 'fffggggggg', `work player: follows per-frame delays (${seen.slice(0, 10).join('')})`);
+  check(seen.length === 80, `work player: short animation loops to ~8s (${seen.length * 100}ms)`);
+  const long = I.createWorkPlayer({ id: 9, frames: Array(300).fill(b64), delays: Array(300).fill(100) });
+  let tl = 0; while (!long.done && tl < 60000) { long.advance(100, inp); tl += 100; }
+  check(tl === 20000, `work player: long animation capped at 20s (${tl}ms)`); }
+
+{ const plays = simulate(Object.assign({}, cfg, { ids: ['rain', 'work:3'], hourly: false }), 6 * 3600, () => Object.assign({}, ctx, { works: [3] }));
+  check(plays.some((p) => p.id === 'work:3'), 'schedule: picks uploaded works');
+  const none = simulate(Object.assign({}, cfg, { ids: ['work:3'], hourly: false }), 6 * 3600, () => Object.assign({}, ctx, { works: [] }));
+  check(none.length === 0, 'schedule: skips deleted works'); }
+
 console.log(`interlude: ${total - fails}/${total} passed`);
 process.exit(fails ? 1 : 0);

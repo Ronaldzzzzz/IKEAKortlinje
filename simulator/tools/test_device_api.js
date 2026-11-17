@@ -321,4 +321,109 @@ test('unknownRoute', () => {
   assert.equal(call(api, 'GET', '/api/nope').status, 404);
 });
 
+// ---------- 畫面分頁：時鐘 / 穿插動畫 / 主畫面設定與作品 ----------
+const IL = require(path.join(__dirname, '..', 'interlude.js'));
+const CF = require(path.join(__dirname, '..', 'clock_face.js'));
+const frameB64 = (fill) => Buffer.from(new Uint8Array(48).fill(fill)).toString('base64');
+const mkDisplay = () => {
+  const { h, api } = mk();
+  Object.assign(h.settings, { info: Object.assign({}, CF.INFO_DEFAULT), interlude: Object.assign({}, IL.SCHED_DEFAULT, { ids: IL.IDS.slice() }), main: { mode: 'clock' } });
+  h.runTest = (cmd) => { h.tests.push(cmd); return true; };
+  return { h, api, tok: pair(h, api) };
+};
+
+test('displayNeedsPairing', () => {
+  const { api } = mk();
+  for (const [m, p] of [['GET', '/api/display'], ['POST', '/api/display'], ['GET', '/api/works/1'], ['POST', '/api/works'], ['PUT', '/api/works/1'], ['DELETE', '/api/works/1']])
+    assert.equal(call(api, m, p, {}).status, 401, `${m} ${p}`);
+});
+
+test('displayGet', () => {
+  const { api, tok } = mkDisplay();
+  const d = call(api, 'GET', '/api/display', null, tok).json;
+  assert.equal(d.clockStyle, 'hybrid');
+  assert.deepEqual(d.info, CF.INFO_DEFAULT);
+  assert.equal(d.interlude.ids.length, IL.IDS.length);
+  assert.deepEqual(d.main, { mode: 'clock' });
+  assert.deepEqual(d.anims.map((a) => a.id), IL.IDS);
+  assert.ok(d.anims.every((a) => a.name));
+  assert.deepEqual(d.styles, DeviceApi.CLOCK_STYLES);
+  assert.deepEqual(d.works, []);
+  assert.deepEqual(d.limits, { works: 32, frames: 300, nameBytes: 24 });
+});
+
+test('displayValidate', () => {
+  const { h, api, tok } = mkDisplay();
+  const post = (b) => call(api, 'POST', '/api/display', b, tok);
+  const info = Object.assign({}, CF.INFO_DEFAULT);
+  const il = Object.assign({}, IL.SCHED_DEFAULT, { ids: ['rain', 'snake'] });
+  assert.equal(post({ clockStyle: 'fancy' }).json.error, 'clockStyle');
+  assert.equal(post({ info: Object.assign({}, info, { clockSec: 2 }) }).json.error, 'info');
+  assert.equal(post({ info: Object.assign({}, info, { dateFormat: 'zh' }) }).json.error, 'info');
+  assert.equal(post({ interlude: Object.assign({}, il, { ids: ['nope'] }) }).json.error, 'interlude');
+  assert.equal(post({ interlude: Object.assign({}, il, { minMin: 10, maxMin: 5 }) }).json.error, 'interlude');
+  assert.equal(post({ interlude: Object.assign({}, il, { mode: 'sometimes' }) }).json.error, 'interlude');
+  assert.equal(post({ interlude: Object.assign({}, il, { ids: ['rain', 'rain'] }) }).json.error, 'interlude');
+  assert.equal(post({ interlude: Object.assign({}, il, { ids: ['work:1'] }) }).json.error, 'interlude');   // 不存在的作品
+  assert.equal(post({ main: { mode: 'work', work: 1, timeShow: 'key', everyMin: 5, showSec: 5 } }).json.error, 'main');
+  assert.equal(post({ main: { mode: 'tv' } }).json.error, 'main');
+  assert.equal(post({ clockStyle: 'seg7', info: Object.assign({}, info, { dateFormat: 'en' }), interlude: il }).status, 200);
+  assert.equal(h.settings.clockStyle, 'seg7');
+  assert.equal(h.settings.info.dateFormat, 'en');
+  assert.deepEqual(h.settings.interlude.ids, ['rain', 'snake']);
+});
+
+test('worksCrud', () => {
+  const { h, api, tok } = mkDisplay();
+  const r = call(api, 'POST', '/api/works', { name: '貓咪', frames: [frameB64(1), frameB64(2)], delays: [100, 200] }, tok);
+  assert.equal(r.status, 200);
+  const id = r.json.id;
+  let d = call(api, 'GET', '/api/display', null, tok).json;
+  assert.deepEqual(d.works, [{ id, name: '貓咪', frames: 2, interlude: false, thumb: frameB64(1) }]);
+  const w = call(api, 'GET', `/api/works/${id}`, null, tok).json;
+  assert.deepEqual(w, { id, name: '貓咪', frames: [frameB64(1), frameB64(2)], delays: [100, 200], interlude: false });
+  assert.equal(call(api, 'PUT', `/api/works/${id}`, { name: '小貓', interlude: true }, tok).status, 200);
+  d = call(api, 'GET', '/api/display', null, tok).json;
+  assert.equal(d.works[0].name, '小貓');
+  assert.ok(h.settings.interlude.ids.includes(`work:${id}`), 'interlude flag adds it to the interlude list');
+  assert.equal(call(api, 'POST', '/api/display', { interlude: Object.assign({}, h.settings.interlude, { ids: ['rain'] }) }, tok).status, 200);
+  assert.equal(call(api, 'GET', '/api/display', null, tok).json.works[0].interlude, false, 'flag follows the interlude list');
+  assert.equal(call(api, 'PUT', `/api/works/${id}`, { interlude: true }, tok).status, 200);
+  assert.equal(call(api, 'POST', '/api/display', { main: { mode: 'work', work: id, timeShow: 'interval', everyMin: 5, showSec: 10 } }, tok).status, 200);
+  assert.deepEqual(DeviceApi.create(h).works().map((x) => x.id), [id], 'works persist in storage');
+  assert.equal(call(api, 'DELETE', `/api/works/${id}`, null, tok).status, 200);
+  assert.ok(!h.settings.interlude.ids.includes(`work:${id}`), 'deleting removes it from the interlude list');
+  assert.deepEqual(h.settings.main, { mode: 'clock' }, 'deleting the main-screen work returns to the clock');
+  assert.equal(call(api, 'GET', `/api/works/${id}`, null, tok).status, 404);
+  assert.equal(call(api, 'DELETE', `/api/works/${id}`, null, tok).status, 404);
+});
+
+test('worksValidate', () => {
+  const { api, tok } = mkDisplay();
+  const post = (b) => call(api, 'POST', '/api/works', b, tok);
+  const f = frameB64(0);
+  assert.equal(post({ name: '', frames: [f], delays: [100] }).json.error, 'name');
+  assert.equal(post({ name: 'x'.repeat(25), frames: [f], delays: [100] }).json.error, 'name');
+  assert.equal(post({ name: '一二三四五六七八九', frames: [f], delays: [100] }).json.error, 'name');   // 27 bytes
+  assert.equal(post({ name: 'a', frames: [], delays: [] }).json.error, 'frames');
+  assert.equal(post({ name: 'a', frames: ['abc'], delays: [100] }).json.error, 'frames');
+  assert.equal(post({ name: 'a', frames: Array(301).fill(f), delays: Array(301).fill(100) }).json.error, 'frames');
+  assert.equal(post({ name: 'a', frames: [f, f], delays: [100] }).json.error, 'delays');
+  assert.equal(post({ name: 'a', frames: [f], delays: [10] }).json.error, 'delays');
+  assert.equal(post({ name: 'a', frames: [f], delays: [5001] }).json.error, 'delays');
+  assert.equal(post({ name: 'a', frames: Array(300).fill(f), delays: Array(300).fill(40) }).status, 200);
+  for (let i = 1; i < 32; i++) assert.equal(post({ name: 'w' + i, frames: [f], delays: [1000] }).status, 200);
+  assert.equal(post({ name: 'full', frames: [f], delays: [1000] }).json.error, 'full');
+  assert.equal(call(api, 'PUT', '/api/works/1', { name: '' }, tok).json.error, 'name');
+  assert.equal(call(api, 'PUT', '/api/works/1', { interlude: 'yes' }, tok).json.error, 'interlude');
+});
+
+test('displayTestCommands', () => {
+  const { h, api, tok } = mkDisplay();
+  const id = call(api, 'POST', '/api/works', { name: 'a', frames: [frameB64(3)], delays: [500] }, tok).json.id;
+  for (const cmd of ['interlude:rain', 'interlude:snake', `interlude:work:${id}`]) assert.equal(call(api, 'POST', '/api/test', { cmd }, tok).status, 200, cmd);
+  assert.deepEqual(h.tests, ['interlude:rain', 'interlude:snake', `interlude:work:${id}`]);
+  for (const cmd of ['interlude:nope', 'interlude:work:99', 'interlude:']) assert.equal(call(api, 'POST', '/api/test', { cmd }, tok).status, 400, cmd);
+});
+
 console.log(`${passed} passed`);
