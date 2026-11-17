@@ -61,7 +61,7 @@ for (const id of I.IDS) {
 }
 
 // 全畫面：播放時不顯示時間 —— 換一個時間畫面，結果完全相同 (數字崩解以時間數字當素材，除外)
-for (const id of I.IDS.filter((x) => x !== 'crumble')) {
+for (const id of I.IDS.filter((x) => x !== 'crumble' && x !== 'monster')) {
   const show = (clock) => { const p = I.createPlayer(id, 21, env), out = new Uint8Array(N), inp = { clock, minute: 1 }; const frames = [];
     for (let k = 0; k < 40; k++) { p.advance(250, inp); p.render(out, inp); frames.push(out.join('')); } return frames.join('|'); };
   check(show(clockAt(12, 34)) === show(clockAt(8, 8)), `${id}: full screen, never shows the clock`);
@@ -99,6 +99,23 @@ for (const id of I.IDS.filter((x) => x !== 'crumble')) {
 
 // 左右堆疊：最後填滿整個畫面才結束
 { let full = false; run('stack', 1, 30, (out) => { if (lit(out) === N) full = true; }); check(full, 'stack: fills the whole screen'); }
+
+// 怪獸串場：怪獸從時間前方走過；數字停在怪獸出現那一刻 (之後時間變了也不更新)
+{ const p = I.createPlayer('monster', 3, env), out = new Uint8Array(N);
+  const first = { clock: clockAt(12, 34), minute: 754 }, later = { clock: clockAt(12, 35), minute: 755 };
+  p.render(out, first);
+  check(out.every((v, i) => v === first.clock[i]), 'monster: starts on the clock');
+  let frozen = true, covered = false;
+  for (let k = 0; k < 40; k++) {
+    p.advance(150, later); p.render(out, later);
+    for (let i = 0; i < N; i++) if (out[i] !== first.clock[i]) covered = true;
+    // 怪獸以外的地方 = 出現那一刻的時間
+    check(Number.isInteger(p.anim.x) && p.anim.w > 0, 'monster: exposes position');
+    const x0 = p.anim.x - 1, x1 = p.anim.x + p.anim.w;
+    for (let y = 0; y < 9; y++) for (let x = 0; x < 42; x++) if ((x < x0 || x > x1) && out[y * 42 + x] !== first.clock[y * 42 + x]) frozen = false;
+  }
+  check(frozen, 'monster: digits stay frozen at the moment it appeared');
+  check(covered, 'monster: walks in front of the digits'); }
 
 // 數字崩解：一開始就把當下的時間碎掉，最後組回時間並結束
 { let first = null, final = null;

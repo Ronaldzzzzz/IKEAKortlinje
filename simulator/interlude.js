@@ -407,19 +407,24 @@
     return self;
   });
 
-  // 怪獸串場：目前養的怪獸從畫面一側走到另一側
+  // 怪獸串場：目前養的怪獸從時間數字前方走過。數字停在怪獸出現那一刻，之後不更新。
   def('monster', { name: '怪獸串場', source: 'Claude 提案', needsMonster: true }, (rng, env) => {
     const frames = env.monster.frames, w = frames[0][0].length, h = frames[0].length;
     const dir = rng.chance(2) ? 1 : -1;
-    let x = dir > 0 ? -w : W, t = 0;
+    let x = dir > 0 ? -w - 1 : W + 1, t = 0, frozen = null;
     const self = {
-      stepMs: 150, durationMs: 20000, done: false,
-      step() { x += dir; t++; if ((dir > 0 && x >= W) || (dir < 0 && x <= -w)) self.done = true; },
-      render(out) {
+      stepMs: 150, durationMs: 20000, done: false, w,
+      get x() { return x; },
+      step() { x += dir; t++; if ((dir > 0 && x > W) || (dir < 0 && x < -w - 1)) self.done = true; },
+      render(out, { clock }) {
+        if (!frozen) frozen = Uint8Array.from(clock);
+        copy(out, frozen);
         const rows = frames[t % frames.length], y0 = H - h - (frames.length === 1 && t % 2 ? 1 : 0);
+        for (let r = 0; r < H; r++) for (const cx of [x - 1, x + w]) set(out, cx, r, 0);   // 左右各留 1 格黑邊，和數字分開
+        for (let r = 0; r < H; r++) for (let c = 0; c < w; c++) set(out, x + c, r, 0);       // 怪獸那幾欄整欄擋住
         for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
           const cx = dir > 0 ? x + (w - 1 - c) : x + c;                     // 面向前進方向
-          if (inside(cx, y0 + r)) out[at(cx, y0 + r)] = rows[r][c] === '#' ? 1 : 0;
+          if (rows[r][c] === '#') set(out, cx, y0 + r);
         }
       },
     };
