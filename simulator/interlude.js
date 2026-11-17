@@ -6,7 +6,7 @@
  *
  * 動畫介面：ANIMS[id].make(rng, env) -> { stepMs, durationMs, done, step(input), render(out, input) }
  *   input = { clock: Uint8Array(42*9) 目前的時鐘畫面, minute: 當地 h*60+m }
- *   render 寫入全黑的 out；「並存」動畫自己把 clock 畫進去。
+ *   render 寫入全黑的 out。所有動畫都是全畫面，播放時不顯示時間 (只有數字崩解以時間數字當素材)。
  *   env.monster：目前怪獸的造型 { frames: [['#..', ...], ...] }（'#' 亮，其他暗），沒有則為 null。
  *
  * 下雨、落葉、生命遊戲、頻譜、波形、同心圓、閃粉、雜訊、煙火參考 VIPnytt/Kortlinje 的同名模式
@@ -35,16 +35,14 @@
 
   const isqrt = (v) => { let r = Math.floor(Math.sqrt(v)); while (r * r > v) r--; while ((r + 1) * (r + 1) <= v) r++; return r; };
   const copy = (out, src) => { for (let i = 0; i < N; i++) out[i] = src[i]; };
-  // 「並存」：時間照常顯示，動畫只畫在沒亮的像素上
-  const overlay = (out, clock, layer) => { for (let i = 0; i < N; i++) out[i] = clock[i] | layer[i]; };
 
   const ANIMS = {};
   const def = (id, meta, make) => { ANIMS[id] = Object.assign({ id, make }, meta); };
 
   // ===== VIPnytt 來源 =====
 
-  def('rain', { name: '下雨', source: 'VIPnytt', mode: 'overlay' }, (rng) => {
-    const drops = Array.from({ length: 10 }, () => ({ x: rng.rand(W), y: H + 9, len: 2, delay: 1, ticks: 0 }));
+  def('rain', { name: '下雨', source: 'VIPnytt' }, (rng) => {
+    const drops = Array.from({ length: 12 }, () => ({ x: rng.rand(W), y: H + 9, len: 2, delay: 1, ticks: 0 }));
     return {
       stepMs: 16, durationMs: 15000,
       step() {
@@ -58,22 +56,16 @@
           } else d.y++;
         }
       },
-      render(out, { clock }) {
-        const layer = new Uint8Array(N);
-        for (const d of drops) for (let k = 0; k < d.len; k++) set(layer, d.x, d.y - k);
-        overlay(out, clock, layer);
-      },
+      render(out) { for (const d of drops) for (let k = 0; k < d.len; k++) set(out, d.x, d.y - k); },
     };
   });
 
-  def('leaf', { name: '落葉', source: 'VIPnytt', mode: 'overlay' }, (rng) => {
-    const leaves = Array.from({ length: 14 }, () => ({ x: rng.rand(W), y: -rng.rand(H) }));
-    let clockNow = new Uint8Array(N);
-    const blocked = (x, y, self) => y >= H || get(clockNow, x, y) || leaves.some((o) => o !== self && o.x === x && o.y === y);
+  def('leaf', { name: '落葉', source: 'VIPnytt' }, (rng) => {
+    const leaves = Array.from({ length: 18 }, () => ({ x: rng.rand(W), y: -rng.rand(H) }));
+    const blocked = (x, y, self) => y >= H || leaves.some((o) => o !== self && o.x === x && o.y === y);
     return {
       stepMs: 64, durationMs: 15000,
-      step({ clock }) {
-        clockNow = clock;
+      step() {
         for (const l of leaves) {
           if (!rng.chance(3)) continue;
           if (l.y >= H - 1 || (l.y >= 0 && blocked(l.x, l.y + 1, l) && blocked(l.x - 1, l.y + 1, l) && blocked(l.x + 1, l.y + 1, l))) {
@@ -88,20 +80,16 @@
           if (!blocked(nx, ny, l)) { l.x = nx; l.y = ny; }
         }
       },
-      render(out, { clock }) {
-        const layer = new Uint8Array(N);
-        for (const l of leaves) set(layer, l.x, l.y);
-        overlay(out, clock, layer);
-      },
+      render(out) { for (const l of leaves) set(out, l.x, l.y); },
     };
   });
 
-  def('life', { name: '生命遊戲', source: 'VIPnytt', mode: 'full' }, (rng) => {
+  def('life', { name: '生命遊戲', source: 'VIPnytt' }, (rng) => {
     let grid = null, births = 0;
     return {
       stepMs: 200, durationMs: 15000,
-      step({ clock }) {
-        if (!grid) { grid = Uint8Array.from(clock); births = 255; return; }   // 從時間數字開始演化
+      step() {
+        if (!grid) { grid = new Uint8Array(N); for (let i = 0; i < N / 4; i++) grid[rng.rand(N)] = 1; births = 255; return; }   // 隨機播種
         for (let i = births; i < Math.floor(N / 16); i++) grid[at(rng.range(1, W - 1), rng.range(1, H - 1))] = 1;   // 停滯時補播種
         const next = new Uint8Array(N);
         births = 0;
@@ -114,11 +102,11 @@
         }
         grid = next;
       },
-      render(out, { clock }) { copy(out, grid || clock); },
+      render(out) { if (grid) copy(out, grid); },
     };
   });
 
-  def('equalizer', { name: '頻譜', source: 'VIPnytt', mode: 'full' }, (rng) => {
+  def('equalizer', { name: '頻譜', source: 'VIPnytt' }, (rng) => {
     const bars = Array.from({ length: 10 }, () => ({ h: 0, target: rng.rand(H + 1) }));
     return {
       stepMs: 16, durationMs: 12000,
@@ -134,7 +122,7 @@
     };
   });
 
-  def('waveform', { name: '波形', source: 'VIPnytt', mode: 'full' }, (rng) => {
+  def('waveform', { name: '波形', source: 'VIPnytt' }, (rng) => {
     const cols = new Array(W).fill(4);
     let wave = rng.rand(256), amp = rng.rand(256), freq = rng.rand(256);
     const column = () => {
@@ -157,7 +145,7 @@
     };
   });
 
-  def('circle', { name: '同心圓', source: 'VIPnytt', mode: 'full' }, () => {
+  def('circle', { name: '同心圓', source: 'VIPnytt' }, () => {
     let phase = 0;
     return {
       stepMs: 90, durationMs: 12000,
@@ -172,7 +160,7 @@
     };
   });
 
-  def('lines', { name: '條紋', source: 'VIPnytt', mode: 'full' }, () => {
+  def('lines', { name: '條紋', source: 'VIPnytt' }, () => {
     let phase = 0;
     return {
       stepMs: 100, durationMs: 12000,
@@ -181,23 +169,19 @@
     };
   });
 
-  def('glitter', { name: '閃粉', source: 'VIPnytt', mode: 'overlay' }, (rng) => {
-    const sparks = [];                                                   // 每顆亮 2~6 步後熄滅，同時約 20 顆
+  def('glitter', { name: '閃粉', source: 'VIPnytt' }, (rng) => {
+    const sparks = [];                                                   // 每顆亮 2~6 步後熄滅，同時約 30 顆
     return {
       stepMs: 30, durationMs: 12000,
       step() {
         for (let i = sparks.length - 1; i >= 0; i--) if (--sparks[i].life <= 0) sparks.splice(i, 1);
-        while (sparks.length < 20) sparks.push({ i: rng.rand(N), life: rng.range(2, 7) });
+        while (sparks.length < 30) sparks.push({ i: rng.rand(N), life: rng.range(2, 7) });
       },
-      render(out, { clock }) {
-        const layer = new Uint8Array(N);
-        for (const sp of sparks) layer[sp.i] = 1;
-        overlay(out, clock, layer);
-      },
+      render(out) { for (const sp of sparks) out[sp.i] = 1; },
     };
   });
 
-  def('noise', { name: '雜訊', source: 'VIPnytt', mode: 'full' }, (rng) => {
+  def('noise', { name: '雜訊', source: 'VIPnytt' }, (rng) => {
     const dots = Array.from({ length: Math.floor(N / 9) }, () => rng.rand(N));
     let it = 0;
     return {
@@ -207,7 +191,7 @@
     };
   });
 
-  def('firework', { name: '煙火', source: 'VIPnytt', mode: 'full' }, (rng) => {
+  def('firework', { name: '煙火', source: 'VIPnytt' }, (rng) => {
     const shells = [];
     let wait = 0;
     // 圓環上的點：以半格計算距離，橫向拉寬 2 倍 (畫面 42×9 很扁)
@@ -242,7 +226,7 @@
 
   // 心電圖：一拍的波形 (相對基線的高度，負 = 往上)，後面接長短不一的平線
   const ECG_BEAT = [0, -1, -1, 0, 0, 0, 1, -6, 3, 0, 0, 0, 0, -1, -2, -2, -1, 0];
-  def('ecg', { name: '心電圖', source: '作者', mode: 'full' }, (rng) => {
+  def('ecg', { name: '心電圖', source: '作者' }, (rng) => {
     const BASE = 5, cols = new Array(W).fill(BASE);
     let pos = 0, rest = rng.range(8, 16);
     return {
@@ -263,7 +247,7 @@
   });
 
   // 水面波紋：整數波動方程 (波速² = 1/4，穩定)，水滴落下成一圈圈波峰向外擴散、互相干涉
-  def('ripple', { name: '水面波紋', source: '作者', mode: 'full' }, (rng) => {
+  def('ripple', { name: '水面波紋', source: '作者' }, (rng) => {
     let cur = new Int32Array(N), prev = new Int32Array(N), wait = 0;
     return {
       stepMs: 40, durationMs: 15000,
@@ -290,7 +274,7 @@
   const get32 = (a, x, y) => (inside(x, y) ? a[at(x, y)] : 0);
 
   // 時光飛逝：橫向的雨，光線由右往左飛過，越近 (越長) 越快，整段逐漸加速
-  def('timeflow', { name: '時光飛逝', source: '作者', mode: 'full' }, (rng) => {
+  def('timeflow', { name: '時光飛逝', source: '作者' }, (rng) => {
     const spawn = (s, anywhere) => {
       s.speed = rng.range(8, 40);                                       // 每步移動 speed/16 格
       s.len = 1 + (s.speed >> 3);
@@ -314,7 +298,7 @@
   });
 
   // 左右堆疊：2×9 方塊由右往左推進，逐塊疊到填滿畫面
-  def('stack', { name: '左右堆疊', source: '作者', mode: 'full' }, () => {
+  def('stack', { name: '左右堆疊', source: '作者' }, () => {
     const BW = 2, MAX = W / BW;
     let count = 0, x = W, hold = 0;
     const self = {
@@ -333,19 +317,18 @@
 
   // ===== Claude 提案 =====
 
-  // 積雪：雪花落下，堆在數字頂端與底部
-  def('snow', { name: '積雪', source: 'Claude 提案', mode: 'overlay' }, (rng) => {
+  // 積雪：雪花飄落，在地面越積越高 (積雪是凹凸的小山丘)
+  def('snow', { name: '積雪', source: 'Claude 提案' }, (rng) => {
     const piled = new Uint8Array(N), flakes = [];
-    let wait = 0, clockNow = new Uint8Array(N);
-    const solid = (x, y) => y >= H || get(clockNow, x, y) || get(piled, x, y);
+    let wait = 0;
+    const solid = (x, y) => y >= H || get(piled, x, y);
     return {
       stepMs: 110, durationMs: 18000,
-      step({ clock }) {
-        clockNow = clock;
+      step() {
         if (--wait <= 0) { flakes.push({ x: rng.rand(W), y: 0 }); wait = rng.range(1, 4); }
         for (let i = flakes.length - 1; i >= 0; i--) {
           const f = flakes[i];
-          if (solid(f.x, f.y)) { flakes.splice(i, 1); continue; }    // 剛生成就落在亮點上：直接消失
+          if (solid(f.x, f.y)) { flakes.splice(i, 1); continue; }    // 落在已積滿的位置：直接消失
           if (solid(f.x, f.y + 1)) { piled[at(f.x, f.y)] = 1; flakes.splice(i, 1); continue; }
           const drift = rng.rand(5);
           const nx = drift === 0 ? f.x - 1 : drift === 1 ? f.x + 1 : f.x;
@@ -353,25 +336,22 @@
           f.y++;
         }
       },
-      render(out, { clock }) {
-        const layer = Uint8Array.from(piled);
-        for (const f of flakes) set(layer, f.x, f.y);
-        overlay(out, clock, layer);
+      render(out) {
+        copy(out, piled);
+        for (const f of flakes) set(out, f.x, f.y);
       },
     };
   });
 
-  // 數字崩解：等到下一次換分鐘，舊數字碎成沙落下，新數字再由上方落回原位
-  def('crumble', { name: '數字崩解', source: 'Claude 提案', mode: 'overlay' }, (rng) => {
-    let stage = 0, startMinute = null, last = null, grains = [], t = 0;
+  // 數字崩解：以時間數字當素材的轉場 —— 數字碎成沙落下、畫面清空後，再由上方落回組成時間
+  def('crumble', { name: '數字崩解', source: 'Claude 提案' }, (rng) => {
+    let stage = 0, grains = [], t = 0;
     const self = {
-      stepMs: 30, durationMs: 70000, done: false,
-      step({ clock, minute }) {
+      stepMs: 60, durationMs: 15000, done: false,
+      step({ clock }) {
         if (stage === 0) {
-          if (startMinute === null) startMinute = minute;
-          if (minute === startMinute) { last = Uint8Array.from(clock); return; }
-          grains = [];                                                     // 舊數字的每個亮點變成沙粒
-          for (let i = 0; i < N; i++) if (last[i]) grains.push({ x: i % W, y: Math.floor(i / W), delay: rng.rand(20) });
+          grains = [];                                                     // 數字的每個亮點變成沙粒
+          for (let i = 0; i < N; i++) if (clock[i]) grains.push({ x: i % W, y: Math.floor(i / W), delay: rng.rand(20) });
           stage = 1; t = 0;
           return;
         }
@@ -383,7 +363,7 @@
             if (g.y < H) { g.y++; if (rng.chance(4)) g.x += rng.chance(2) ? 1 : -1; alive++; }
           }
           if (!alive) {
-            grains = [];                                                   // 新數字：每個亮點從上方掉回原位
+            grains = [];                                                   // 畫面清空後：每個亮點從上方掉回原位
             for (let i = 0; i < N; i++) if (clock[i]) { const y = Math.floor(i / W); grains.push({ x: i % W, y: y - H - rng.rand(10), ty: y }); }
             stage = 2;
           }
@@ -401,48 +381,46 @@
     return self;
   });
 
-  // 怪獸串場：目前養的怪獸從畫面一側走到另一側 (擋住後方的時間)
-  def('monster', { name: '怪獸串場', source: 'Claude 提案', mode: 'overlay', needsMonster: true }, (rng, env) => {
+  // 怪獸串場：目前養的怪獸從畫面一側走到另一側
+  def('monster', { name: '怪獸串場', source: 'Claude 提案', needsMonster: true }, (rng, env) => {
     const frames = env.monster.frames, w = frames[0][0].length, h = frames[0].length;
     const dir = rng.chance(2) ? 1 : -1;
     let x = dir > 0 ? -w : W, t = 0;
     const self = {
       stepMs: 150, durationMs: 20000, done: false,
       step() { x += dir; t++; if ((dir > 0 && x >= W) || (dir < 0 && x <= -w)) self.done = true; },
-      render(out, { clock }) {
-        copy(out, clock);
+      render(out) {
         const rows = frames[t % frames.length], y0 = H - h - (frames.length === 1 && t % 2 ? 1 : 0);
         for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
           const cx = dir > 0 ? x + (w - 1 - c) : x + c;                     // 面向前進方向
           if (inside(cx, y0 + r)) out[at(cx, y0 + r)] = rows[r][c] === '#' ? 1 : 0;
         }
-        for (let r = 0; r < h; r++) for (const cx of [x - 1, x + w]) set(out, cx, y0 + r, 0);   // 左右各留 1 格黑邊
       },
     };
     return self;
   });
 
-  // 流星：偶爾一道斜向流星劃過 (頭亮、拖 3 格尾巴)
-  def('meteor', { name: '流星', source: 'Claude 提案', mode: 'overlay' }, (rng) => {
-    const meteors = [];
-    let wait = 5;
+  // 流星：星空中不時有斜向流星劃過 (拖 3 格尾巴)
+  def('meteor', { name: '流星', source: 'Claude 提案' }, (rng) => {
+    const meteors = [], stars = Array.from({ length: 8 }, () => ({ x: rng.rand(W), y: rng.rand(H), tw: rng.rand(40) }));
+    let wait = 5, tick = 0;
     return {
       stepMs: 30, durationMs: 12000,
       step() {
-        if (--wait <= 0) { meteors.push({ x: rng.range(10, W + 8), y: -1, t: 0 }); wait = rng.range(20, 80); }
+        tick++;
+        if (--wait <= 0) { meteors.push({ x: rng.range(10, W + 8), y: -1, t: 0 }); wait = rng.range(15, 50); }
         for (const m of meteors) { m.x--; m.t++; if (m.t % 2 === 0) m.y++; }
         for (let i = meteors.length - 1; i >= 0; i--) if (meteors[i].x < -6 || meteors[i].y > H + 2) meteors.splice(i, 1);
       },
-      render(out, { clock }) {
-        const layer = new Uint8Array(N);
-        for (const m of meteors) for (let k = 0; k < 4; k++) set(layer, m.x + k, m.y - ((m.t % 2 + k) >> 1));
-        overlay(out, clock, layer);
+      render(out) {
+        for (const s of stars) if ((s.tw + tick) % 40) set(out, s.x, s.y);    // 背景星星偶爾閃一下
+        for (const m of meteors) for (let k = 0; k < 4; k++) set(out, m.x + k, m.y - ((m.t % 2 + k) >> 1));
       },
     };
   });
 
   // 極光：兩組正弦疊加的光帶緩慢流動、粗細變化
-  def('aurora', { name: '極光', source: 'Claude 提案', mode: 'full' }, (rng) => {
+  def('aurora', { name: '極光', source: 'Claude 提案' }, (rng) => {
     let t = rng.rand(256);
     return {
       stepMs: 60, durationMs: 15000,
@@ -461,8 +439,8 @@
   });
 
   // 螢火蟲：幾個亮點緩慢飄移、一亮一暗 (LED 只有亮 / 暗，以亮滅節奏表現)
-  def('firefly', { name: '螢火蟲', source: 'Claude 提案', mode: 'overlay' }, (rng) => {
-    const flies = Array.from({ length: 6 }, () => ({ x: rng.rand(W) * 16, y: rng.rand(H) * 16, vx: 0, vy: 0, on: rng.range(10, 30), off: 0 }));
+  def('firefly', { name: '螢火蟲', source: 'Claude 提案' }, (rng) => {
+    const flies = Array.from({ length: 10 }, () => ({ x: rng.rand(W) * 16, y: rng.rand(H) * 16, vx: 0, vy: 0, on: rng.range(10, 30), off: 0 }));
     return {
       stepMs: 40, durationMs: 15000,
       step() {
@@ -474,11 +452,7 @@
           else if (--f.off <= 0) f.on = rng.range(10, 25);
         }
       },
-      render(out, { clock }) {
-        const layer = new Uint8Array(N);
-        for (const f of flies) if (f.on > 0) set(layer, f.x >> 4, f.y >> 4);
-        overlay(out, clock, layer);
-      },
+      render(out) { for (const f of flies) if (f.on > 0) set(out, f.x >> 4, f.y >> 4); },
     };
   });
 
@@ -486,7 +460,7 @@
 
   // 貪食蛇：BFS 找果實，走之前確認還追得到尾巴；死掉、太久吃不到 (疑似繞圈)、長到上限 → 重新開局
   const SNAKE_MAX_LEN = 40, SNAKE_HUNGRY_STEPS = 400;
-  def('snake', { name: '自動貪食蛇', source: '本專案', mode: 'full', game: true }, (rng) => {
+  def('snake', { name: '自動貪食蛇', source: '本專案', game: true }, (rng) => {
     let snake, food, hungry, dying, restarts = 0, eaten = 0, t = 0;
     const occupied = (x, y, upto) => { for (let i = 0; i < upto; i++) if (snake[i][0] === x && snake[i][1] === y) return true; return false; };
     const placeFood = () => { do food = [rng.rand(W), rng.rand(H)]; while (occupied(food[0], food[1], snake.length)); };
@@ -549,7 +523,7 @@
   });
 
   // 乒乓：雙方 AI 預測落點，回合越長越容易失誤 (不會無限對打)；不顯示比分
-  def('pong', { name: '自動乒乓', source: '本專案', mode: 'full', game: true }, (rng) => {
+  def('pong', { name: '自動乒乓', source: '本專案', game: true }, (rng) => {
     const PH = 3;
     let bx, by, dx, dy, rally, pause, points = 0;                         // by 以半格為單位 (0..16)
     const pads = [{ x: 0, top: 3, target: 3 }, { x: W - 1, top: 3, target: 3 }];

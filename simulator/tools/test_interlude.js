@@ -29,7 +29,7 @@ function run(id, seed, seconds, onFrame) {
 }
 
 check(I.IDS.length === 22, `22 animations (got ${I.IDS.length})`);
-check(I.IDS.every((id) => ['full', 'overlay'].includes(I.ANIMS[id].mode) && I.ANIMS[id].name), 'every animation has a name and a screen mode');
+check(I.IDS.every((id) => I.ANIMS[id].name && I.ANIMS[id].source), 'every animation has a name and a source');
 check(I.SIN[0] === 0 && I.SIN[64] === 127 && I.SIN[192] === -127, 'sine table');
 
 // 亂數：固定種子可重現
@@ -59,26 +59,22 @@ for (const id of I.IDS) {
   if (!['crumble', 'snake', 'pong', 'monster', 'stack'].includes(id)) check(d >= 10000 && d <= 20000, `${id}: duration 10-20s (${d})`);
 }
 
-// 「並存」動畫：時間數字一直完整顯示 (怪獸與數字崩解除外，它們會改動數字)
-for (const id of I.IDS.filter((x) => I.ANIMS[x].mode === 'overlay' && !['monster', 'crumble'].includes(x))) {
-  let kept = true;
-  run(id, 99, 20, (out, input) => { for (let i = 0; i < N; i++) if (input.clock[i] && !out[i]) kept = false; });
-  check(kept, `${id}: clock stays visible`);
+// 全畫面：播放時不顯示時間 —— 換一個時間畫面，結果完全相同 (數字崩解以時間數字當素材，除外)
+for (const id of I.IDS.filter((x) => x !== 'crumble')) {
+  const show = (clock) => { const p = I.createPlayer(id, 21, env), out = new Uint8Array(N), inp = { clock, minute: 1 }; const frames = [];
+    for (let k = 0; k < 40; k++) { p.advance(250, inp); p.render(out, inp); frames.push(out.join('')); } return frames.join('|'); };
+  check(show(clockAt(12, 34)) === show(clockAt(8, 8)), `${id}: full screen, never shows the clock`);
 }
 
 // 左右堆疊：最後填滿整個畫面才結束
 { let full = false; run('stack', 1, 30, (out) => { if (lit(out) === N) full = true; }); check(full, 'stack: fills the whole screen'); }
 
-// 生命遊戲：從時間數字開始演化
-{ const p = I.createPlayer('life', 1, env), out = new Uint8Array(N), input = { clock: clockAt(12, 34), minute: 754 };
-  p.advance(200, input); p.render(out, input); check(out.every((v, i) => v === input.clock[i]), 'life: first generation is the clock'); }
-
-// 數字崩解：等到換分鐘才開始，最後組回新的時間並結束
-{ let sawOld = false, final = null;
-  const res = run('crumble', 5, 80, (out, input) => { if (input.minute === 754 && out.every((v, i) => v === input.clock[i])) sawOld = true; final = { out: Uint8Array.from(out), clock: input.clock }; });
-  check(sawOld, 'crumble: shows the normal clock until the minute changes');
-  check(res.p.done && res.p.elapsed > 10000 && res.p.elapsed < 30000, `crumble: ends a few seconds after 12:35 (${res.p.elapsed}ms)`);
-  check(final.out.every((v, i) => v === final.clock[i]), 'crumble: ends on the new time'); }
+// 數字崩解：一開始就把當下的時間碎掉，最後組回時間並結束
+{ let first = null, final = null;
+  const res = run('crumble', 5, 30, (out, input) => { if (!first) first = { out: Uint8Array.from(out), clock: input.clock }; final = { out: Uint8Array.from(out), clock: input.clock }; });
+  check(first.out.every((v, i) => v === first.clock[i]), 'crumble: starts from the current time');
+  check(res.p.done && res.p.elapsed < 10000, `crumble: ends within 10s (${res.p.elapsed}ms)`);
+  check(final.out.every((v, i) => v === final.clock[i]), 'crumble: ends on the time'); }
 
 // 怪獸串場：從一側走到另一側後結束；沒有怪獸時不列入排程
 { const res = run('monster', 3, 30); check(res.p.done && res.p.elapsed < 15000, `monster: walks across and ends (${res.p.elapsed}ms)`); }

@@ -372,7 +372,7 @@
         <span id="ilStatus" style="color: var(--text-muted);"></span>
       </div>
       <div id="ilList" style="margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px;"></div>
-      <p style="margin-top:8px; font-size:0.78rem; color:var(--text-muted);">標籤：<b>全</b> = 整個畫面換成動畫；<b>並</b> = 時間持續顯示。播放中按任一鍵回到時鐘；鬧鐘或切換模式會立即中斷。</p>
+      <p style="margin-top:8px; font-size:0.78rem; color:var(--text-muted);">播放時整個畫面換成動畫，不顯示時間。播放中按任一鍵回到時鐘；鬧鐘或切換模式會立即中斷。</p>
     </div>
 
     <!-- 13 大復古主題直選測試 -->
@@ -3019,7 +3019,7 @@
         const localSec = nowSec - d.getTimezoneOffset() * 60;
         interludeTick(localSec, t);
         if (interludePlayer) {
-          // 穿插動畫：以目前樣式的時鐘畫面為底 (並存動畫會用到)
+          // 穿插動畫：整個畫面換成動畫 (時鐘畫面只給數字崩解當素材)
           ilClock.fill(0);
           ClockFace.render(ilClock, currentClockStyle, t);
           const input = { clock: ilClock, minute: t.h * 60 + t.m };
@@ -4309,7 +4309,7 @@
         cb.onchange = save;
         const b = document.createElement('button');
         b.className = 'opt-btn'; b.dataset.id = id; b.style.flex = '1';
-        b.textContent = `${a.name} ${a.mode === 'full' ? '全' : '並'}`;
+        b.textContent = a.name;
         b.title = `來源：${a.source}`;
         b.onclick = () => startInterlude(id, '手動');
         row.append(cb, b);
