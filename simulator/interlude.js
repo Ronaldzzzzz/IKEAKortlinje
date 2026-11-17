@@ -733,6 +733,92 @@
     };
   }
 
+  // ---------- 跑馬燈 (規格書第二節「數字字型、中文日期與跑馬燈」第 3 點) ----------
+  // 網頁把整則文字排成一條 w×h 的點陣條 (位元 idx = y*w+x 存在 byte idx>>3 的第 idx&7 位，base64)，breaks = 每頁起始欄
+  function packStrip(bits, w, h) {
+    const b = new Uint8Array(Math.ceil((w * h) / 8));
+    for (let i = 0; i < w * h; i++) if (bits[i]) b[i >> 3] |= 1 << (i & 7);
+    let str = '';
+    for (let i = 0; i < b.length; i++) str += String.fromCharCode(b[i]);
+    return btoa(str);
+  }
+  function unpackStrip(b64, w, h) {
+    const raw = atob(b64), f = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) f[i] = (raw.charCodeAt(i >> 3) >> (i & 7)) & 1;
+    return f;
+  }
+  const TICKER_SPEED = { slow: { hold: 3000, pan: 200, col: 80 }, mid: { hold: 2000, pan: 140, col: 50 }, fast: { hold: 1200, pan: 90, col: 30 } };
+  const TICKER_PUSH_MS = 40, TICKER_MAX_MS = 60000;
+  // t = { id, w, h, b64, breaks, mode: 'page' | 'scroll', speed: 'slow' | 'mid' | 'fast' }
+  function createTickerPlayer(t) {
+    const w = t.w, h = t.h, bits = unpackStrip(t.b64, w, h), sp = TICKER_SPEED[t.speed] || TICKER_SPEED.mid;
+    const colLit = (x) => { for (let y = 0; y < h; y++) if (bits[y * w + x]) return true; return false; };
+    const yPad = h < H ? Math.floor((H - h) / 2) : 0, travel = Math.max(0, h - H);
+    // 每頁：欄 [breaks[i], breaks[i+1]) 去掉前後空白欄，在畫面置中
+    const pages = t.breaks.map((b0, i) => {
+      let a = b0, z = (i + 1 < t.breaks.length ? t.breaks[i + 1] : w) - 1;
+      while (a <= z && !colLit(a)) a++;
+      while (z >= a && !colLit(z)) z--;
+      return { a, n: z - a + 1 };
+    });
+    // 時間軸：hold (停住，off = 檢視的起始排)、push (整頁往上推到下一頁)、pan (高字往下移)
+    const segs = [];
+    if (t.mode !== 'scroll') {
+      pages.forEach((pg, i) => {
+        if (travel) { segs.push({ k: 'hold', i, off: 0, d: sp.hold }, { k: 'pan', i, d: travel * sp.pan }, { k: 'hold', i, off: travel, d: sp.hold }); }
+        else { segs.push({ k: 'hold', i, off: 0, d: sp.hold }); if (i + 1 < pages.length) segs.push({ k: 'push', i, d: H * TICKER_PUSH_MS }); }
+      });
+    }
+    const total = t.mode === 'scroll' ? (W + w) * sp.col : segs.reduce((a, g) => a + g.d, 0);
+    const duration = Math.min(total, TICKER_MAX_MS);
+    let elapsed = 0;
+    // 畫第 i 頁：dy = 往下位移 (推入時為正)、off = 從點陣條第幾排開始看
+    const drawPage = (out, i, dy, off) => {
+      const pg = pages[i], x0 = Math.floor((W - pg.n) / 2);
+      for (let y = 0; y < H; y++) {
+        const sy = y - dy - yPad + off;
+        if (sy < 0 || sy >= h) continue;
+        for (let c = 0; c < pg.n; c++) if (bits[sy * w + pg.a + c]) set(out, x0 + c, y);
+      }
+    };
+    return {
+      id: `ticker:${t.id}`,
+      get done() { return elapsed >= duration; },
+      get elapsed() { return elapsed; },
+      advance(ms) { elapsed = Math.min(duration, elapsed + ms); },
+      render(out) {
+        out.fill(0);
+        if (t.mode === 'scroll') {
+          const x0 = W - Math.floor(elapsed / sp.col);
+          for (let y = 0; y < H; y++) { const sy = y - yPad; if (sy < 0 || sy >= h) continue; for (let x = 0; x < w; x++) if (bits[sy * w + x]) set(out, x0 + x, y); }
+          return;
+        }
+        let tt = elapsed, g = segs[segs.length - 1];
+        for (const s2 of segs) { if (tt < s2.d) { g = s2; break; } tt -= s2.d; }
+        if (g === segs[segs.length - 1] && tt >= g.d) tt = g.d;
+        if (g.k === 'hold') drawPage(out, g.i, 0, g.off);
+        else if (g.k === 'pan') drawPage(out, g.i, 0, Math.floor(tt / sp.pan));
+        else { const k = Math.floor(tt / TICKER_PUSH_MS); drawPage(out, g.i, -k, 0); drawPage(out, g.i + 1, H - k, 0); }
+      },
+    };
+  }
+  // 固定時刻：每秒呼叫。list = [{ id, at: 'HH:MM' | null }]；st = createTickerClock()；ctx = { canPlay, night, nightQuiet }
+  // 到該分鐘播一次 (每天)；不能播就等，但只補到該小時結束；夜間不播時略過。一次只回傳一則
+  function createTickerClock() { return { last: {} }; }
+  function tickerTimeTick(list, st, localSec, ctx) {
+    const day = Math.floor(localSec / 86400), mod = Math.floor(localSec / 60) % 1440;
+    for (const it of list) {
+      if (!it.at || st.last[it.id] === day) continue;
+      const atMin = +it.at.slice(0, 2) * 60 + +it.at.slice(3, 5);
+      if (mod < atMin || Math.floor(mod / 60) !== Math.floor(atMin / 60)) continue;
+      if (ctx.night && ctx.nightQuiet) { st.last[it.id] = day; continue; }
+      if (!ctx.canPlay) return null;
+      st.last[it.id] = day;
+      return `ticker:${it.id}`;
+    }
+    return null;
+  }
+
   // ---------- 排程 ----------
   const SCHED_DEFAULT = { enabled: true, mode: 'random', fixedMin: 10, minMin: 5, maxMin: 15, ids: IDS.slice(), hourly: true, nightQuiet: true };
 
@@ -748,7 +834,8 @@
     if (!c.enabled) { st.nextAt = null; st.lastHour = hour; return null; }
     if (st.nextAt === null) st.nextAt = localSec + intervalSec(c, rng);
     const pool = c.ids.filter((id) => (ANIMS[id] ? !ANIMS[id].needsMonster || ctx.hasMonster
-      : /^work:\d+$/.test(id) && !!ctx.works && ctx.works.includes(+id.slice(5))));
+      : /^work:\d+$/.test(id) ? !!ctx.works && ctx.works.includes(+id.slice(5))
+      : /^ticker:\d+$/.test(id) && !!ctx.tickers && ctx.tickers.includes(+id.slice(7))));
     const hourly = c.hourly && hour !== st.lastHour;
     st.lastHour = hour;
     if (!hourly && localSec < st.nextAt) return null;
@@ -773,7 +860,7 @@
     return true;
   }
 
-  const api = { W, H, ANIMS, IDS, PET_IDS, PET_REMIND_SEC, createPetReminder, petReminderTick, SIN, ECG_BEAT, LIFE_SEEDS, makeRng, createPlayer, createWorkPlayer, frameToB64, frameFromB64, SCHED_DEFAULT, createSchedule, scheduleTick };
+  const api = { W, H, ANIMS, IDS, PET_IDS, packStrip, unpackStrip, createTickerPlayer, createTickerClock, tickerTimeTick, TICKER_SPEED, PET_REMIND_SEC, createPetReminder, petReminderTick, SIN, ECG_BEAT, LIFE_SEEDS, makeRng, createPlayer, createWorkPlayer, frameToB64, frameFromB64, SCHED_DEFAULT, createSchedule, scheduleTick };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Interlude = api;
 })(typeof window !== 'undefined' ? window : globalThis);

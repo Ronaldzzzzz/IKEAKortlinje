@@ -276,5 +276,67 @@ check(I.createPlayer('petChallenge', 1, { monster: MONSTER, enemy: ENEMY }).anim
   const r5 = []; for (let t = 0; t < 2000; t++) if (I.petReminderTick(false, st5, base + t, ok)) r5.push(t);
   check(r5.length === 0, 'pet reminder: switch off'); }
 
+// ---------- 跑馬燈 ----------
+// 測試用點陣條：寬 w、高 h，欄 x 亮的條件由 fn 決定
+const strip = (w, h, fn) => { const b = new Uint8Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) b[y * w + x] = fn(x, y) ? 1 : 0; return b; };
+{ const b = strip(37, 11, (x, y) => (x * 3 + y) % 5 === 0);
+  const back = I.unpackStrip(I.packStrip(b, 37, 11), 37, 11);
+  check(back.every((v, i) => v === b[i]), 'ticker: strip pack / unpack round trip'); }
+const mkTicker = (o) => Object.assign({ id: 3, mode: 'page', speed: 'mid' }, o);
+// 兩頁：欄 0..19 第一頁 (全亮列 4)、欄 30..49 第二頁 (全亮列 0..8 的直條)
+const S1 = strip(50, 9, (x, y) => (x < 20 && y === 4) || (x >= 30 && x % 4 === 0));
+{ const p = I.createTickerPlayer(mkTicker({ w: 50, h: 9, b64: I.packStrip(S1, 50, 9), breaks: [0, 30] })), out = new Uint8Array(N);
+  check(p.id === 'ticker:3', 'ticker: id');
+  p.render(out);
+  // 第一頁：20 格寬的橫線置中 (x 11..30)，在第 4 列
+  let line = true; for (let x = 0; x < 42; x++) if (px(out, x, 4) !== (x >= 11 && x <= 30 ? 1 : 0)) line = false;
+  check(line && lit(out) === 20, 'ticker page: first page centered and still');
+  p.advance(1990); p.render(out); check(px(out, 11, 4) === 1, 'ticker page: holds ~2s (mid)');
+  p.advance(30 + 40 * 3); p.render(out); check(px(out, 11, 1) === 1 && px(out, 11, 4) === 0, 'ticker page: pushes up one row per 40ms');
+  p.advance(40 * 6); p.render(out);
+  const cols = []; for (let x = 0; x < 42; x++) if (px(out, x, 0) && px(out, x, 8)) cols.push(x);
+  check(cols.length === 5 && cols[0] === 12, `ticker page: second page (trimmed to 17 cols) fully in after 9 rows (${cols})`);
+  check(!p.done, 'ticker page: still playing on last page');
+  p.advance(2000); check(p.done, 'ticker page: ends after the last page hold');
+  check(p.elapsed === 2000 + 360 + 2000, `ticker page: total time (${p.elapsed})`); }
+// 字高 7 (8px 字)：垂直置中
+{ const p = I.createTickerPlayer(mkTicker({ w: 10, h: 7, b64: I.packStrip(strip(10, 7, (x, y) => y === 0), 10, 7), breaks: [0] })), out = new Uint8Array(N);
+  p.render(out); check(px(out, 16, 1) === 1 && lit(out) === 10, 'ticker page: short glyphs centered vertically'); }
+// 字高 16：先停在上方、往下移 7 排、停在下方
+{ const p = I.createTickerPlayer(mkTicker({ w: 20, h: 16, b64: I.packStrip(strip(20, 16, (x, y) => y === 0 || y === 15), 20, 16), breaks: [0], speed: 'fast' })), out = new Uint8Array(N);
+  p.render(out); check(px(out, 11, 0) === 1 && px(out, 11, 8) === 0, 'ticker tall: starts at the top');
+  p.advance(1200 + 90 * 3); p.render(out); check(lit(out) === 0, 'ticker tall: pans down (fast 90ms per row)');
+  p.advance(90 * 4); p.render(out); check(px(out, 11, 8) === 1 && px(out, 11, 0) === 0, 'ticker tall: reaches the bottom');
+  p.advance(1199); check(!p.done, 'ticker tall: holds at the bottom'); p.advance(1); check(p.done, 'ticker tall: then ends'); }
+// 左右捲動：從右邊進、左邊出
+{ const p = I.createTickerPlayer(mkTicker({ w: 5, h: 9, b64: I.packStrip(strip(5, 9, (x) => x === 0), 5, 9), breaks: [0], mode: 'scroll', speed: 'slow' })), out = new Uint8Array(N);
+  p.render(out); check(lit(out) === 0, 'ticker scroll: starts off-screen right');
+  p.advance(80); p.render(out); check(px(out, 41, 0) === 1, 'ticker scroll: enters from the right (80ms per column, slow)');
+  p.advance(80 * 41); p.render(out); check(px(out, 0, 0) === 1, 'ticker scroll: reaches the left edge');
+  p.advance(80 * 5); check(p.done && p.elapsed === 80 * 47, `ticker scroll: ends when fully out (${p.elapsed})`); }
+{ const p = I.createTickerPlayer(mkTicker({ w: 1200, h: 9, b64: I.packStrip(strip(1200, 9, () => 0), 1200, 9), breaks: [0], mode: 'scroll', speed: 'slow' }));
+  p.advance(120000); check(p.done && p.elapsed === 60000, 'ticker: capped at 60s'); }
+// 排程：清單裡的 ticker:<id>
+{ const plays = simulate(Object.assign({}, cfg, { ids: ['ticker:2'], hourly: false }), 6 * 3600, () => Object.assign({}, ctx, { tickers: [2] }));
+  check(plays.length > 0 && plays.every((p) => p.id === 'ticker:2'), 'schedule: plays tickers in the list');
+  check(simulate(Object.assign({}, cfg, { ids: ['ticker:2'], hourly: false }), 6 * 3600, () => Object.assign({}, ctx, { tickers: [] })).length === 0, 'schedule: skips deleted tickers'); }
+// 固定時刻：到該分鐘播一次；不能播就補，但只補到該小時結束；夜間不播時略過
+{ const day = 20000 * 86400, at = (h, m) => day + h * 3600 + m * 60;
+  const run = (from, to, ctxAt, list) => { const st = I.createTickerClock(), out = []; for (let t = from; t < to; t++) { const id = I.tickerTimeTick(list, st, t, ctxAt(t)); if (id) out.push([t, id]); } return out; };
+  const list = [{ id: 1, at: '07:30' }, { id: 2, at: null }, { id: 4, at: '07:30' }];
+  const free = () => ({ canPlay: true, night: false, nightQuiet: true });
+  const r1 = run(at(7, 0), at(9, 0), free, list);
+  check(r1.length === 2 && r1[0][0] === at(7, 30) && r1[0][1] === 'ticker:1' && r1[1][1] === 'ticker:4', `ticker time: plays at 07:30, one at a time (${r1.map((x) => x[1])})`);
+  check(r1[1][0] > r1[0][0], 'ticker time: second one waits for its turn');
+  const r2 = run(at(7, 0), at(32, 0), free, [{ id: 1, at: '07:30' }]);
+  check(r2.length === 2 && r2[1][0] === at(31, 30), `ticker time: once per day (${r2.map((x) => x[0] - day)})`);
+  const r3 = run(at(7, 0), at(9, 0), (t) => ({ canPlay: t >= at(7, 41), night: false, nightQuiet: true }), [{ id: 1, at: '07:30' }]);
+  check(r3.length === 1 && r3[0][0] === at(7, 41), 'ticker time: catches up when it can play');
+  const r4 = run(at(7, 0), at(9, 0), (t) => ({ canPlay: t >= at(8, 5), night: false, nightQuiet: true }), [{ id: 1, at: '07:30' }]);
+  check(r4.length === 0, 'ticker time: no catch-up after the hour ends');
+  const r5 = run(at(23, 0), at(24, 0), () => ({ canPlay: true, night: true, nightQuiet: true }), [{ id: 1, at: '23:30' }]);
+  const r6 = run(at(23, 0), at(24, 0), () => ({ canPlay: true, night: true, nightQuiet: false }), [{ id: 1, at: '23:30' }]);
+  check(r5.length === 0 && r6.length === 1, 'ticker time: night quiet skips it'); }
+
 console.log(`interlude: ${total - fails}/${total} passed`);
 process.exit(fails ? 1 : 0);

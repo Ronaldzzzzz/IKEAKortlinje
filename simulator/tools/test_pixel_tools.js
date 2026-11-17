@@ -8,7 +8,7 @@ const I = require('../interlude.js');
 const html = fs.readFileSync(path.join(__dirname, '..', 'webui', 'index.html'), 'utf8');
 const m = /\/\/ <pixel-tools>([\s\S]*?)\/\/ <\/pixel-tools>/.exec(html);
 if (!m) { console.log('✗ pixel-tools block not found in webui/index.html'); process.exit(1); }
-const PT = new Function(`${m[1]}; return { decodeGif, fitRect, lumToBits, packFrame, W: PX_W, H: PX_H };`)();
+const PT = new Function(`${m[1]}; return { decodeGif, fitRect, lumToBits, packFrame, W: PX_W, H: PX_H, packStrip: typeof packStrip === 'function' ? packStrip : null, tickerLayout: typeof tickerLayout === 'function' ? tickerLayout : null };`)();
 
 let fails = 0, total = 0;
 const check = (ok, what) => { total++; if (!ok) { fails++; console.log('✗ ' + what); } };
@@ -57,6 +57,30 @@ check(PT.lumToBits(new Float32Array(N).fill(255), { threshold: 128, dither: true
 // ---- 編碼：與時鐘端 (interlude.js) 相同 ----
 const f = new Uint8Array(N); f[0] = 1; f[50] = 1; f[N - 1] = 1;
 check(PT.packFrame(f) === I.frameToB64(f), 'pack: same 48-byte base64 as the clock');
+
+// ---- 跑馬燈：排成點陣條、分頁、編碼 ----
+check(!!PT.packStrip && !!PT.tickerLayout, 'ticker: packStrip / tickerLayout exist');
+if (PT.packStrip && PT.tickerLayout) {
+  const bits = Uint8Array.from({ length: 13 * 5 }, (_, i) => (i * 7) % 3 === 0);
+  check(PT.packStrip(bits, 13, 5) === I.packStrip(bits, 13, 5), 'ticker: same encoding as the clock');
+  // 測試字：寬 w，第 0 欄整欄亮 (方便辨識位置)
+  const G = (ch, w, h = 9) => { const b = new Uint8Array(w * h); if (ch !== ' ') for (let y = 0; y < h; y++) b[y * w] = 1; return { ch, w, bits: b }; };
+  const cjk = (s) => [...s].map((ch) => G(ch, 10));
+  const lat = (s) => [...s].map((ch) => G(ch, 5));
+  let L = PT.tickerLayout(cjk('一二三四五'), 9);
+  check(L.w === 50 && L.h === 9 && L.breaks.join() === '0,40', `ticker layout: 4 CJK per page (${L.breaks})`);
+  check(L.bits[0] === 1 && L.bits[10] === 1 && L.bits[40] === 1 && L.bits[1] === 0, 'ticker layout: glyphs placed side by side');
+  L = PT.tickerLayout(lat('Hello world'), 9);
+  check(L.breaks.join() === '0,30', `ticker layout: wraps at the space, not inside a word (${L.breaks})`);
+  L = PT.tickerLayout(lat('  ab'), 9);
+  check(L.breaks.join() === '10', `ticker layout: leading spaces skipped (${L.breaks})`);
+  L = PT.tickerLayout(lat('abcdefghijkl'), 9);
+  check(L.breaks.join() === '0,40', `ticker layout: word longer than a page is split (${L.breaks})`);
+  L = PT.tickerLayout([...cjk('記得'), ...lat(' OK'), ...cjk('帶傘')], 9);
+  check(L.breaks.join() === '0,35', `ticker layout: mixed CJK and latin (${L.breaks})`);
+  L = PT.tickerLayout([G('高', 16, 16)], 16);
+  check(L.h === 16 && L.w === 16 && L.bits[15 * 16] === 1, 'ticker layout: tall glyphs keep their height');
+}
 
 console.log(`pixel tools: ${total - fails}/${total} passed`);
 process.exit(fails ? 1 : 0);

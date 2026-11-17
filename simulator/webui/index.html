@@ -60,7 +60,7 @@
   .sheet header { padding-left: 0; padding-right: 0; align-items: center; }
   .sheet header h1 { font-size: 17px; }
   label.f { display: block; margin: 14px 0 6px; font-size: 13px; color: var(--muted); }
-  input[type=time], input[type=text], select { width: 100%; font: inherit; padding: 10px 12px; border-radius: 10px;
+  input[type=time], input[type=text], select, textarea { width: 100%; font: inherit; padding: 10px 12px; border-radius: 10px;
     border: 1px solid var(--line); background: var(--card); color: var(--text); }
   input[type=time] { font-size: 28px; text-align: center; }
   .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
@@ -216,6 +216,20 @@
   <div class="err" id="cvErr"></div>
 </div>
 
+<div class="sheet hidden" id="tkSheet">
+  <header>
+    <button class="btn" id="tkCancel"></button>
+    <h1 id="tkTitle"></h1>
+    <button class="btn primary" id="tkSave"></button>
+  </header>
+  <label class="f"><span id="tkTextLabel"></span><span class="counter" id="tkCount"></span></label>
+  <textarea id="tkText" rows="3" autocomplete="off"></textarea>
+  <canvas class="matrix" id="tkCanvas" width="841" height="181" style="margin-top:10px"></canvas>
+  <div class="sub" id="tkInfo" style="margin:6px 4px 0"></div>
+  <div class="card list" style="margin-top:10px" id="tkOpts"></div>
+  <div class="err" id="tkErr"></div>
+</div>
+
 <div class="sheet hidden" id="editor">
   <header>
     <button class="btn" id="edCancel"></button>
@@ -293,7 +307,14 @@ const STR = {
     errors: { size: '檔案大小不符（需小於 1920 KB）', type: '請選擇 .bin 韌體檔', ringing: '鬧鐘響鈴中，請稍後再更新', busy: '已有更新正在進行' },
   },
   disp: {
-    panes: { clock: '時鐘', interlude: '穿插動畫', works: '作品' },
+    panes: { clock: '時鐘', interlude: '穿插動畫', works: '作品', tickers: '跑馬燈' },
+    tkNew: '＋ 新增跑馬燈', tkTitle: '跑馬燈', tkText: '文字', tkSize: '字高', tkSizes: { 8: '8px（小）', 10: '10px（建議，剛好 9 排）', 12: '12px（上下移動）', 16: '16px（上下移動，最清楚）' },
+    tkMode: '播放方式', tkModes: { page: '上下分頁', scroll: '左右捲動' }, tkSpeed: '速度', tkSpeeds: { slow: '慢', mid: '中', fast: '快' },
+    tkAtOn: '每天固定時刻播放', tkAt: '時刻', tkEdit: '編輯', tkScrollTall: '字高超過 9 排只能用上下分頁',
+    tkInfo: (pages, w) => `${pages} 頁・寬 ${w} 格`, tkLoading: '載入字型中…', tkOffline: '無法從網路載入點陣字型，改用這台裝置的字型（效果較差）',
+    tkTooLong: (max) => `太長了（轉換後超過 ${max} 格），請縮短文字`, tkEmpty: '還沒有跑馬燈', tkCount: (n, max) => `${n} / ${max} 則`,
+    tkHint: '文字在這台手機 / 電腦上轉成點陣後上傳，什麼字都能顯示。打開「穿插」會和穿插動畫一起隨機播放。',
+    tkDaily: (t) => `每天 ${t}`,
     style: '時鐘樣式', font: '數字字型', fontHint: '數字字型套用在原廠、折衷版與時間＋日期；大字與七段顯示器維持原本的字型。', info: '日期 / 星期輪播', infoOn: '輪播', clockSec: '時鐘', dateSec: '日期', weekdaySec: '星期', dateFormat: '日期格式',
     dateFormats: { num: '11/17', en: 'NOV 17', zh: '11月17日', enzh: 'NOV 17日' }, weekdayFormat: '星期格式', weekdayFormats: { en: 'TUE', zh: '星期二', short: '週二' }, sec: (n) => (n ? `${n} 秒` : '不顯示'),
     infoHint: '對齊整分鐘輪播（預設每分鐘 :50 日期、:55 星期）；輪播中按任一鍵回到時鐘。',
@@ -311,7 +332,8 @@ const STR = {
     off: '位置', th: '亮度門檻', dither: '抖動（照片適用）', inv: '反相', speed: '播放速度', fps: '每秒擷取',
     info2: (n, ms, cut) => `${n} 格・一輪 ${(ms / 1000).toFixed(1)} 秒${cut ? `（超過 ${cut} 格，只取前段）` : ''}`, loading: '讀取中…',
     errors: { name: '請輸入名稱（最多 24 bytes，約 8 個中文字）', frames: '畫面資料不正確', delays: '每格時間不正確', full: '作品已滿（最多 32 件）',
-      file: '無法讀取這個檔案', clockStyle: '時鐘樣式不正確', info: '輪播設定不正確', interlude: '穿插動畫設定不正確', main: '主畫面設定不正確', petAlert: '怪獸提醒設定不正確', digitFont: '數字字型不正確' },
+      file: '無法讀取這個檔案', clockStyle: '時鐘樣式不正確', info: '輪播設定不正確', interlude: '穿插動畫設定不正確', main: '主畫面設定不正確', petAlert: '怪獸提醒設定不正確', digitFont: '數字字型不正確',
+      text: '文字不正確（最多 300 bytes，約 100 個中文字）', bitmap: '點陣資料不正確', breaks: '分頁資料不正確', at: '時刻不正確', px: '字高不正確', mode: '播放方式不正確', speed: '速度不正確' },
   },
   pet: {
     day: (n) => `第 ${n} 天`, hunger: '飽食', mood: '心情', power: '力量', record: '戰績',
@@ -493,6 +515,38 @@ function unpackFrame(str) {
   const raw = atob(str), f = new Uint8Array(PX_W * PX_H);
   for (let i = 0; i < f.length; i++) f[i] = (raw.charCodeAt(i >> 3) >> (i & 7)) & 1;
   return f;
+}
+// 跑馬燈：字 (已裁成同樣高 h；w = 字寬含字距) 排成一條點陣條，並算出分頁起始欄 (一頁 42 格，盡量斷在空白、不切開英文單字)
+function tickerLayout(glyphs, h) {
+  const xs = [];
+  let w = 0;
+  for (const g of glyphs) { xs.push(w); w += g.w; }
+  const bits = new Uint8Array(w * h);
+  glyphs.forEach((g, i) => { for (let y = 0; y < h; y++) for (let c = 0; c < g.w; c++) if (g.bits[y * g.w + c]) bits[y * w + xs[i] + c] = 1; });
+  const isWord = (i) => i >= 0 && i < glyphs.length && /^[\x21-\x7e]$/.test(glyphs[i].ch);
+  const breaks = [];
+  let i = 0;
+  while (i < glyphs.length) {
+    while (i < glyphs.length && glyphs[i].ch === ' ') i++;
+    if (i >= glyphs.length) break;
+    const x0 = xs[i];
+    breaks.push(x0);
+    let j = i;
+    while (j < glyphs.length && xs[j] + glyphs[j].w - x0 <= PX_W + 1) j++;   // 最後一欄是字距，可以超出
+    if (j < glyphs.length && isWord(j) && isWord(j - 1)) {                     // 斷在英文單字中間 → 退回單字開頭
+      let k = j; while (k > i && isWord(k - 1)) k--;
+      if (k > i) j = k;
+    }
+    i = j;
+  }
+  return { w, h, bits, breaks: breaks.length ? breaks : [0] };
+}
+function packStrip(bits, w, h) {
+  const b = new Uint8Array(Math.ceil((w * h) / 8));
+  for (let i = 0; i < w * h; i++) if (bits[i]) b[i >> 3] |= 1 << (i & 7);
+  let str = '';
+  for (let i = 0; i < b.length; i++) str += String.fromCharCode(b[i]);
+  return btoa(str);
 }
 // </pixel-tools>
 
@@ -1073,7 +1127,20 @@ function renderDisplay() {
           <button class="btn" data-wmain="${w.id}">${isMain ? T.unsetMain : T.setMain}</button>
           <button class="btn danger" data-wdel="${w.id}">${delArmed === w.id ? T.delSure : T.del}</button></div>
       </div>`; }).join('')}</div>
-    <div class="ok actions" data-msg="works"></div>`)}`;
+    <div class="ok actions" data-msg="works"></div>`)}
+    ${pane('tickers', `
+    <div class="btns" style="padding-top:8px"><button class="btn primary" data-act="newTicker" ${D.tickers.length >= D.limits.tickers ? 'disabled' : ''}>${T.tkNew}</button></div>
+    <p class="foot">${T.tkCount(D.tickers.length, D.limits.tickers)}　${T.tkHint}</p>
+    ${D.tickers.length ? '' : `<div class="placeholder">${T.tkEmpty}</div>`}
+    ${D.tickers.map((t) => `
+      <div class="card work"><div class="row"><div><b>${esc(t.text)}</b>
+        <div class="sub">${t.px}px・${T.tkModes[t.mode]}・${T.tkSpeeds[t.speed]}${t.at ? '・' + T.tkDaily(t.at) : ''}</div></div>
+        <label class="row" style="margin:0;gap:8px"><span class="sub">${T.inIl}</span>${sw(`data-til="${t.id}"`, t.interlude)}</label></div>
+        <div class="btns"><button class="btn" data-try="ticker:${t.id}">${T.play}</button>
+          <button class="btn" data-tedit="${t.id}">${T.tkEdit}</button>
+          <button class="btn danger" data-tdel="${t.id}">${delArmed === 'tk' + t.id ? T.delSure : T.del}</button></div>
+      </div>`).join('')}
+    <div class="ok actions" data-msg="tickers"></div>`)}`;
 }
 const dflash = (k, text) => { const el = $('displayBox').querySelector(`[data-msg="${k}"]`); if (el) { el.textContent = text; setTimeout(() => { el.textContent = ''; }, 2500); } };
 const dispErr = (r) => STR.disp.errors[r.json && r.json.error] || errText(r.json && r.json.error);
@@ -1091,6 +1158,9 @@ $('displayBox').addEventListener('change', (e) => {
     for (const el of B.querySelectorAll('[data-l-fixed]')) el.classList.toggle('hidden', e.target.value !== 'fixed');
   }
   if (e.target.matches('[data-il]')) B.querySelector('[data-l-count]').textContent = STR.disp.list(B.querySelectorAll('[data-il]:checked').length);
+  if (e.target.matches('[data-til]')) {
+    api('PUT', `/api/tickers/${e.target.dataset.til}`, { interlude: e.target.checked }).then((r) => { if (r.status !== 200) dflash('tickers', dispErr(r)); loadDisplay(); });
+  }
   if (e.target.matches('[data-wil]')) {
     api('PUT', `/api/works/${e.target.dataset.wil}`, { interlude: e.target.checked }).then((r) => { if (r.status !== 200) dflash('works', dispErr(r)); loadDisplay(); });
   }
@@ -1138,7 +1208,16 @@ $('displayBox').addEventListener('click', async (e) => {
     const r = await api('DELETE', `/api/works/${id}`);
     if (r.status !== 200) dflash('works', dispErr(r));
     loadDisplay();
-  } else if (b.dataset.act === 'newDraw') openDraw();
+  } else if (b.dataset.tdel) {
+    const id = +b.dataset.tdel;
+    if (delArmed !== 'tk' + id) { delArmed = 'tk' + id; b.textContent = STR.disp.delSure; return; }
+    delArmed = null;
+    const r = await api('DELETE', `/api/tickers/${id}`);
+    if (r.status !== 200) dflash('tickers', dispErr(r));
+    loadDisplay();
+  } else if (b.dataset.tedit) openTicker(+b.dataset.tedit);
+  else if (b.dataset.act === 'newTicker') openTicker(null);
+  else if (b.dataset.act === 'newDraw') openDraw();
   else if (b.dataset.act === 'newConv') openConv();
 });
 async function saveWork(name, frames, delays, errEl) {
@@ -1148,6 +1227,119 @@ async function saveWork(name, frames, delays, errEl) {
   await loadDisplay();
   return true;
 }
+
+// ---- 跑馬燈：用 CDN 的開源點陣字型在這台裝置上轉成點陣 (Fusion Pixel 8/10/12px 繁體、GNU Unifont 16px，皆為 OFL-1.1) ----
+const TK_CDN = 'https://cdn.jsdelivr.net/npm/@fontsource/';
+const TK_FONTS = {
+  8: 'fusion-pixel-8px-monospaced-tc@5.3.0/files/fusion-pixel-8px-monospaced-tc-latin-400-normal.woff2',
+  10: 'fusion-pixel-10px-monospaced-tc@5.3.0/files/fusion-pixel-10px-monospaced-tc-latin-400-normal.woff2',
+  12: 'fusion-pixel-12px-monospaced-tc@5.3.0/files/fusion-pixel-12px-monospaced-tc-latin-400-normal.woff2',
+  16: 'unifont@5.3.0/files/unifont-latin-400-normal.woff2',
+};
+const tkFontP = {};
+function tkFont(px) {                      // 回傳 Promise<字型名稱 | null (載入失敗)>
+  if (!tkFontP[px]) tkFontP[px] = new FontFace(`TK${px}`, `url(${TK_CDN}${TK_FONTS[px]})`).load()
+    .then((f) => { document.fonts.add(f); return `TK${px}`; }).catch(() => { delete tkFontP[px]; return null; });
+  return tkFontP[px];
+}
+// 每個字畫在原生大小，門檻轉成點陣，再裁成全部字共同的上下範圍
+function tkRaster(text, px, family) {
+  const S = px * 2, c = document.createElement('canvas'); c.width = S; c.height = S;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.font = `${px}px ${family || 'sans-serif'}`; g.textBaseline = 'top';
+  const raw = [...text].map((ch) => {
+    g.clearRect(0, 0, S, S); g.fillStyle = '#fff'; g.fillText(ch, 0, 0);
+    const w = ch === ' ' ? Math.ceil(px / 2) : Math.max(1, Math.min(S, Math.round(g.measureText(ch).width)));
+    const d = g.getImageData(0, 0, S, S).data, bits = new Uint8Array(w * S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < w; x++) bits[y * w + x] = d[(y * S + x) * 4 + 3] > 127 ? 1 : 0;
+    return { ch, w, bits };
+  });
+  let top = S, bot = -1;
+  for (const r of raw) for (let y = 0; y < S; y++) for (let x = 0; x < r.w; x++) if (r.bits[y * r.w + x]) { top = Math.min(top, y); bot = Math.max(bot, y); }
+  if (bot < 0) { top = 0; bot = 0; }
+  const h = Math.min(16, bot - top + 1);
+  return { h, glyphs: raw.map((r) => ({ ch: r.ch, w: r.w, bits: r.bits.slice(top * r.w, (top + h) * r.w) })) };
+}
+// 第 i 頁在 42×9 的樣子 (off = 從第幾排開始看)，與時鐘播放器相同：去掉前後空白欄、置中
+function tkPageFrame(L, i, off) {
+  const out = new Uint8Array(PX_W * PX_H), colLit = (x) => { for (let y = 0; y < L.h; y++) if (L.bits[y * L.w + x]) return true; return false; };
+  let a = L.breaks[i], z = (i + 1 < L.breaks.length ? L.breaks[i + 1] : L.w) - 1;
+  while (a <= z && !colLit(a)) a++;
+  while (z >= a && !colLit(z)) z--;
+  const n = z - a + 1, x0 = Math.floor((PX_W - n) / 2), yPad = L.h < PX_H ? Math.floor((PX_H - L.h) / 2) : 0;
+  for (let y = 0; y < PX_H; y++) { const sy = y - yPad + off; if (sy < 0 || sy >= L.h) continue; for (let c = 0; c < n; c++) if (L.bits[sy * L.w + a + c]) out[y * PX_W + x0 + c] = 1; }
+  return out;
+}
+let tk = null, tkTimer = null;   // { id, L, px, mode, speed, at, offline }
+function tkOptsHtml() {
+  const T = STR.disp, tall = tk.L && tk.L.h > PX_H;
+  return `
+    <div class="field"><span>${T.tkSize}</span><select data-tk="px">${opts(Object.entries(T.tkSizes), String(tk.px))}</select></div>
+    <div class="field"><span>${T.tkMode}</span><select data-tk="mode">${opts(Object.entries(T.tkModes).filter(([k]) => !(tall && k === 'scroll')), tk.mode)}</select></div>
+    <div class="field"><span>${T.tkSpeed}</span><select data-tk="speed">${opts(Object.entries(T.tkSpeeds), tk.speed)}</select></div>
+    <div class="field"><span>${T.tkAtOn}</span>${sw('data-tk="atOn"', !!tk.at)}</div>
+    <div class="field ${tk.at ? '' : 'hidden'}" data-tk-at><span>${T.tkAt}</span><input type="time" data-tk="at" value="${tk.at || '07:30'}"></div>
+    ${tall ? `<p class="foot">${T.tkScrollTall}</p>` : ''}`;
+}
+async function tkRebuild() {
+  const T = STR.disp, text = $('tkText').value.trim();
+  $('tkCount').textContent = `${new TextEncoder().encode(text).length} / ${D.limits.tickerBytes}`;
+  clearInterval(tkTimer);
+  if (!text) { tk.L = null; paintMatrix($('tkCanvas'), new Uint8Array(PX_W * PX_H)); $('tkInfo').textContent = ''; $('tkSave').disabled = true; return; }
+  $('tkInfo').textContent = T.tkLoading;
+  const fam = await tkFont(tk.px);
+  tk.offline = !fam;
+  const R = tkRaster(text, tk.px, fam);
+  tk.L = tickerLayout(R.glyphs, R.h);
+  if (tk.L.h > PX_H && tk.mode === 'scroll') tk.mode = 'page';
+  $('tkOpts').innerHTML = tkOptsHtml();
+  const tooLong = tk.L.w > D.limits.tickerWidth;
+  $('tkInfo').textContent = (tooLong ? T.tkTooLong(D.limits.tickerWidth) : T.tkInfo(tk.L.breaks.length, tk.L.w)) + (tk.offline ? '　' + T.tkOffline : '');
+  $('tkSave').disabled = tooLong;
+  // 預覽：逐頁顯示 (高字先上後下)
+  const frames = [];
+  tk.L.breaks.forEach((_, i) => { frames.push(tkPageFrame(tk.L, i, 0)); if (tk.L.h > PX_H) frames.push(tkPageFrame(tk.L, i, tk.L.h - PX_H)); });
+  let k = 0;
+  paintMatrix($('tkCanvas'), frames[0]);
+  tkTimer = setInterval(() => { k = (k + 1) % frames.length; paintMatrix($('tkCanvas'), frames[k]); }, 1200);
+}
+async function openTicker(id) {
+  const T = STR.disp;
+  tk = { id, L: null, px: 10, mode: 'page', speed: 'mid', at: null };
+  let text = '';
+  if (id) {
+    const r = await api('GET', `/api/tickers/${id}`);
+    if (r.status !== 200) { dflash('tickers', dispErr(r)); return; }
+    Object.assign(tk, { px: r.json.px, mode: r.json.mode, speed: r.json.speed, at: r.json.at });
+    text = r.json.text;
+  }
+  $('tkTitle').textContent = T.tkTitle; $('tkCancel').textContent = STR.cancel; $('tkSave').textContent = STR.save;
+  $('tkTextLabel').textContent = T.tkText; $('tkText').value = text; $('tkErr').textContent = '';
+  $('tkOpts').innerHTML = tkOptsHtml();
+  $('tkSheet').classList.remove('hidden');
+  tkRebuild();
+}
+let tkDeb = null;
+$('tkText').addEventListener('input', () => { clearTimeout(tkDeb); tkDeb = setTimeout(tkRebuild, 250); });
+$('tkOpts').addEventListener('change', (e) => {
+  const k = e.target.dataset.tk;
+  if (k === 'px') { tk.px = +e.target.value; tkRebuild(); }
+  else if (k === 'mode' || k === 'speed') tk[k] = e.target.value;
+  else if (k === 'atOn') { tk.at = e.target.checked ? ($('tkOpts').querySelector('[data-tk="at"]').value || '07:30') : null; $('tkOpts').querySelector('[data-tk-at]').classList.toggle('hidden', !tk.at); }
+  else if (k === 'at') tk.at = e.target.value || null;
+});
+$('tkCancel').onclick = () => { clearInterval(tkTimer); $('tkSheet').classList.add('hidden'); };
+$('tkSave').onclick = async () => {
+  if (!tk.L) return;
+  const body = { text: $('tkText').value.trim(), px: tk.px, mode: tk.mode, speed: tk.speed, at: tk.at,
+    w: tk.L.w, h: tk.L.h, b64: packStrip(tk.L.bits, tk.L.w, tk.L.h), breaks: tk.L.breaks };
+  const r = tk.id ? await api('PUT', `/api/tickers/${tk.id}`, body) : await api('POST', '/api/tickers', body);
+  if (r.status !== 200) { $('tkErr').textContent = dispErr(r); return; }
+  clearInterval(tkTimer);
+  $('tkSheet').classList.add('hidden');
+  dispPane = 'tickers';
+  loadDisplay();
+};
 
 // ---- 塗鴉 ----
 let drBits = new Uint8Array(PX_W * PX_H), drPen = 1, drDown = false;

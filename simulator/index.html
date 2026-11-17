@@ -4323,9 +4323,16 @@
       return from <= to ? m >= from && m < to : m >= from || m < to;
     }
     const findWork = (id) => DEVICE.works().find((w) => w.id === id);
-    const interludeName = (id) => (Interlude.ANIMS[id] ? Interlude.ANIMS[id].name : `作品「${(findWork(+id.slice(5)) || {}).name || '?'}」`);
+    const findTicker = (id) => DEVICE.tickers().find((t) => t.id === id);
+    const interludeName = (id) => (Interlude.ANIMS[id] ? Interlude.ANIMS[id].name
+      : id.startsWith('ticker:') ? `跑馬燈「${(findTicker(+id.slice(7)) || {}).text || '?'}」` : `作品「${(findWork(+id.slice(5)) || {}).name || '?'}」`);
     function startInterlude(id, why) {
-      if (id.startsWith('work:')) {
+      if (id.startsWith('ticker:')) {
+        const tk = findTicker(+id.slice(7));
+        if (!tk) return;
+        if (currentMode !== 'CLOCK') switchMode('CLOCK');
+        interludePlayer = Interlude.createTickerPlayer(tk);
+      } else if (id.startsWith('work:')) {
         const w = findWork(+id.slice(5));
         if (!w) return;
         if (currentMode !== 'CLOCK') switchMode('CLOCK');
@@ -4375,14 +4382,20 @@
       const need = monStage() > 0 && monHasNeed();
       if (Interlude.petReminderTick(on, petRem, localSec, { need, sleeping: monSleeping(), canPlay: !interludePlayer && !pairing })) startInterlude('petCall', '怪獸需要照顧');
     }
+    const tickerClock = Interlude.createTickerClock();
     function interludeTick(localSec) {
       petClockTick(localSec);
       if (localSec === ilLastSec) return;
       ilLastSec = localSec;
       // 主畫面是作品時不穿插 (主次對調)
       const busy = !!interludePlayer || (pairCode && pairCode.untilMs > performance.now()) || SIM_SETTINGS.main.mode === 'work';
+      // 跑馬燈固定時刻 (優先於一般排程；主畫面是作品時照樣播)
+      const pairing = pairCode && pairCode.untilMs > performance.now();
+      const tid = Interlude.tickerTimeTick(DEVICE.tickers(), tickerClock, localSec,
+        { canPlay: !interludePlayer && !pairing, night: isNightDim(localSec), nightQuiet: SIM_SETTINGS.interlude.nightQuiet });
+      if (tid) { startInterlude(tid, '固定時刻'); updateInterludeUi(localSec); return; }
       const id = Interlude.scheduleTick(SIM_SETTINGS.interlude, ilSched, localSec,
-        { canPlay: !busy, night: isNightDim(localSec), hasMonster: !!MON, works: DEVICE.works().map((w) => w.id) }, ilRng);
+        { canPlay: !busy, night: isNightDim(localSec), hasMonster: !!MON, works: DEVICE.works().map((w) => w.id), tickers: DEVICE.tickers().map((t) => t.id) }, ilRng);
       if (id) startInterlude(id, Math.floor(localSec / 60) % 60 === 0 && localSec % 60 < 2 ? '整點' : '排程');
       updateInterludeUi(localSec);
     }
@@ -4403,7 +4416,7 @@
       const el = (id) => document.getElementById(id);
       const c = SIM_SETTINGS.interlude;
       if ((c.ids || []).includes('aurora') && !c.ids.includes('electric')) c.ids.push('electric');   // 舊設定：極光已改為電流
-      c.ids = (c.ids || []).filter((id) => Interlude.ANIMS[id] || id.startsWith('work:'));
+      c.ids = (c.ids || []).filter((id) => Interlude.ANIMS[id] || id.startsWith('work:') || id.startsWith('ticker:'));
       const list = el('ilList');
       for (const id of Interlude.IDS) {
         const a = Interlude.ANIMS[id];

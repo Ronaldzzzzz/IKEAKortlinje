@@ -20,10 +20,14 @@
   const PAIR_FAIL_WINDOW = 3600, PAIR_FAIL_LIMIT = 20, PAIR_LOCKOUT = 600;   // 1 小時內錯 20 次 → 鎖 10 分鐘
   const LAST_USED_SAVE_EVERY = 86400;                      // lastUsed 只放 RAM，一天最多存一次 (避免 NVS 磨損)
   const DEVICES_KEY = 'kortlinje_devices_v1';
-  const PROTECTED = ['/api/settings', '/api/system', '/api/log', '/api/test', '/api/devices', '/api/update', '/api/display', '/api/works'];
+  const PROTECTED = ['/api/settings', '/api/system', '/api/log', '/api/test', '/api/devices', '/api/update', '/api/display', '/api/works', '/api/tickers'];
   // 作品 (塗鴉 / 自訂動畫)：每格 42×9 = 378 位元 → 48 bytes，以 base64 (64 字元) 傳輸；位元順序 idx = y*42+x，byte = idx>>3，bit = idx&7
   const WORKS_KEY = 'kortlinje_works_v1', MAX_WORKS = 32, MAX_FRAMES = 300, WORK_NAME_BYTES = 24, DELAY_MIN = 20, DELAY_MAX = 5000;
   const FRAME_B64 = /^[A-Za-z0-9+/]{64}$/;
+  // 跑馬燈：網頁轉好的點陣條 (w×h，位元 idx = y*w+x)；最多 5 則
+  const TICKERS_KEY = 'kortlinje_tickers_v1', MAX_TICKERS = 5, TICKER_TEXT_BYTES = 300, TICKER_MAX_W = 1200, TICKER_MAX_H = 16;
+  const TICKER_PX = [8, 10, 12, 16], TICKER_MODES = ['page', 'scroll'], TICKER_SPEEDS = ['slow', 'mid', 'fast'];
+  const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
   const ok = (json = { ok: true }) => ({ status: 200, json });
   const fail = (status, error) => ({ status, json: { error } });
@@ -47,7 +51,6 @@
     };
   }
 
-  const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
   const inRange = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
   // 設定驗證：回傳錯誤欄位名或 null
   function validateSettings(b) {
@@ -65,12 +68,12 @@
         typeof b.wifi.pass === 'string' && b.wifi.pass.length <= 64)) return 'wifi';
     return null;
   }
-  const TEST_CMD = /^(theme:(\d|1[0-2])(:clip:\d{1,2})?|simple|missed|pet:(hunger|mood|poop|sick|power|snack|battle|challenge|evolve|fill|reset|skip \d{1,5})|interlude:([a-z]+|work:\d{1,4}))$/;
+  const TEST_CMD = /^(theme:(\d|1[0-2])(:clip:\d{1,2})?|simple|missed|pet:(hunger|mood|poop|sick|power|snack|battle|challenge|evolve|fill|reset|skip \d{1,5})|interlude:([a-z]+|work:\d{1,4}|ticker:\d{1,4}))$/;
   const isBool = (v) => typeof v === 'boolean';
   const utf8Bytes = (str) => new TextEncoder().encode(str).length;
 
   // 畫面設定驗證：回傳錯誤欄位名或 null。workIds = 目前存在的作品 id
-  function validateDisplay(b, workIds) {
+  function validateDisplay(b, workIds, tickerIds = []) {
     if ('clockStyle' in b && !CLOCK_STYLES.includes(b.clockStyle)) return 'clockStyle';
     if ('info' in b) {
       const i = b.info;
@@ -79,7 +82,7 @@
     }
     if ('interlude' in b) {
       const c = b.interlude;
-      const idOk = (id) => typeof id === 'string' && (IL.IDS.includes(id) ? true : /^work:\d+$/.test(id) && workIds.includes(+id.slice(5)));
+      const idOk = (id) => typeof id === 'string' && (IL.IDS.includes(id) ? true : /^work:\d+$/.test(id) ? workIds.includes(+id.slice(5)) : /^ticker:\d+$/.test(id) && tickerIds.includes(+id.slice(7)));
       if (!c || !isBool(c.enabled) || !['random', 'fixed'].includes(c.mode) || !inRange(c.fixedMin, 1, 120) || !inRange(c.minMin, 1, 120) ||
           !inRange(c.maxMin, c.minMin, 120) || !isBool(c.hourly) || !isBool(c.nightQuiet) || !Array.isArray(c.ids) || c.ids.length > 64 ||
           !c.ids.every(idOk) || new Set(c.ids).size !== c.ids.length) return 'interlude';
@@ -93,6 +96,25 @@
         inRange(m.everyMin, 1, 60) && inRange(m.showSec, 3, 60);
       if (!okClock && !okWork) return 'main';
     }
+    return null;
+  }
+  // 跑馬燈驗證：partial (PUT) 時只改 at / interlude 可以單獨送；文字或點陣有改就要整組重送
+  const TICKER_BITMAP_KEYS = ['text', 'px', 'mode', 'speed', 'w', 'h', 'b64', 'breaks'];
+  function validateTicker(b, partial) {
+    const full = !partial || TICKER_BITMAP_KEYS.some((k) => k in b);
+    if ('at' in b && b.at !== null && !(typeof b.at === 'string' && HHMM.test(b.at))) return 'at';
+    if (partial && 'interlude' in b && !isBool(b.interlude)) return 'interlude';
+    if (!full) return null;
+    if (partial && !TICKER_BITMAP_KEYS.every((k) => k in b)) return 'bitmap';
+    if (typeof b.text !== 'string' || !b.text.trim() || utf8Bytes(b.text) > TICKER_TEXT_BYTES) return 'text';
+    if (!TICKER_PX.includes(b.px)) return 'px';
+    if (!TICKER_SPEEDS.includes(b.speed)) return 'speed';
+    if (!TICKER_MODES.includes(b.mode)) return 'mode';
+    if (!inRange(b.w, 1, TICKER_MAX_W) || !inRange(b.h, 1, TICKER_MAX_H) || typeof b.b64 !== 'string' ||
+        b.b64.length !== 4 * Math.ceil(Math.ceil((b.w * b.h) / 8) / 3) || !/^[A-Za-z0-9+/]*={0,2}$/.test(b.b64)) return 'bitmap';
+    if (b.mode === 'scroll' && b.h > 9) return 'mode';
+    const br = b.breaks;
+    if (!Array.isArray(br) || !br.length || br.length > 200 || br[0] !== 0 || !br.every((x, i) => Number.isInteger(x) && x < b.w && (i === 0 || x > br[i - 1]))) return 'breaks';
     return null;
   }
   function validateWork(b, partial) {
@@ -118,6 +140,12 @@
     try { works = JSON.parse(host.storage.get(WORKS_KEY) || '[]'); } catch (e) { works = []; }
     const saveWorks = () => { try { host.storage.set(WORKS_KEY, JSON.stringify(works)); } catch (e) { /* 忽略 */ } };
     const workIds = () => works.map((w) => w.id);
+    let tickers = [];
+    try { tickers = JSON.parse(host.storage.get(TICKERS_KEY) || '[]'); } catch (e) { tickers = []; }
+    const saveTickers = () => { try { host.storage.set(TICKERS_KEY, JSON.stringify(tickers)); } catch (e) { /* 忽略 */ } };
+    const tickerIds = () => tickers.map((t) => t.id);
+    const tickerInIl = (id) => { const il = host.getSettings().interlude; return !!il && il.ids.includes(`ticker:${id}`); };
+    const tickerSummary = (t) => ({ id: t.id, text: t.text, px: t.px, mode: t.mode, speed: t.speed, at: t.at, interlude: tickerInIl(t.id) });
     const inInterlude = (id) => { const il = host.getSettings().interlude; return !!il && il.ids.includes(`work:${id}`); };
     const workSummary = (w) => ({ id: w.id, name: w.name, frames: w.frames.length, interlude: inInterlude(w.id), thumb: w.frames[0] });
 
@@ -251,12 +279,13 @@
       for (const k of DISPLAY_KEYS) out[k] = cur[k];
       return ok(Object.assign(out, {
         styles: CLOCK_STYLES, fonts: CF.DIGIT_FONTS.map((x) => ({ id: x.id, name: x.name })), fontStyles: CF.FONT_STYLES, anims: IL.IDS.map((id) => ({ id, name: IL.ANIMS[id].name })),
-        works: works.map(workSummary), limits: { works: MAX_WORKS, frames: MAX_FRAMES, nameBytes: WORK_NAME_BYTES },
+        works: works.map(workSummary), tickers: tickers.map(tickerSummary),
+        limits: { works: MAX_WORKS, frames: MAX_FRAMES, nameBytes: WORK_NAME_BYTES, tickers: MAX_TICKERS, tickerBytes: TICKER_TEXT_BYTES, tickerWidth: TICKER_MAX_W },
       }));
     });
     route('POST', '/api/display', (_, body) => {
       const b = body || {};
-      const err = validateDisplay(b, workIds());
+      const err = validateDisplay(b, workIds(), tickerIds());
       if (err) return fail(400, err);
       const rest = {};
       for (const k of DISPLAY_KEYS) if (k in b) rest[k] = b[k];
@@ -312,6 +341,51 @@
       return ok();
     });
 
+    // ---- 跑馬燈 ----
+    function setTickerInterlude(id, on) {
+      const il = host.getSettings().interlude;
+      const key = `ticker:${id}`, has = il.ids.includes(key);
+      if (on === has) return;
+      host.applySettings({ interlude: Object.assign({}, il, { ids: on ? il.ids.concat(key) : il.ids.filter((x) => x !== key) }) });
+    }
+    const tickerFields = (b) => ({ text: b.text.trim(), px: b.px, mode: b.mode, speed: b.speed, w: b.w, h: b.h, b64: b.b64, breaks: b.breaks.slice() });
+    route('POST', '/api/tickers', (_, body) => {
+      const b = body || {};
+      const err = validateTicker(b, false);
+      if (err) return fail(400, err);
+      if (tickers.length >= MAX_TICKERS) return fail(400, 'full');
+      const id = tickers.reduce((m, t) => Math.max(m, t.id), 0) + 1;
+      tickers.push(Object.assign({ id, at: b.at || null }, tickerFields(b)));
+      saveTickers();
+      host.log(`網頁新增跑馬燈 #${id}「${b.text.trim()}」`);
+      return ok({ id });
+    });
+    route('GET', '/api/tickers/:id', (m) => {
+      const t = tickers.find((x) => x.id === +m[1]);
+      return t ? ok(Object.assign({}, t, { interlude: tickerInIl(t.id) })) : fail(404, 'notfound');
+    });
+    route('PUT', '/api/tickers/:id', (m, body) => {
+      const t = tickers.find((x) => x.id === +m[1]);
+      if (!t) return fail(404, 'notfound');
+      const b = body || {};
+      const err = validateTicker(b, true);
+      if (err) return fail(400, err);
+      if (TICKER_BITMAP_KEYS.some((k) => k in b)) Object.assign(t, tickerFields(b));
+      if ('at' in b) t.at = b.at;
+      if ('interlude' in b) setTickerInterlude(t.id, b.interlude);
+      saveTickers();
+      return ok();
+    });
+    route('DELETE', '/api/tickers/:id', (m) => {
+      const i = tickers.findIndex((x) => x.id === +m[1]);
+      if (i < 0) return fail(404, 'notfound');
+      const t = tickers.splice(i, 1)[0];
+      saveTickers();
+      setTickerInterlude(t.id, false);
+      host.log(`網頁刪除跑馬燈 #${t.id}「${t.text}」`);
+      return ok();
+    });
+
     route('GET', '/api/system', () => ok(host.system()));
     route('GET', '/api/log', (m, b, path) => {
       const q = /[?&]since=(\d+)/.exec(path);
@@ -321,7 +395,7 @@
       const cmd = body && typeof body.cmd === 'string' ? body.cmd : '';
       if (!TEST_CMD.test(cmd)) return fail(400, 'cmd');
       const il = /^interlude:(.+)$/.exec(cmd);
-      if (il && !IL.ANIMS[il[1]] && !(il[1].startsWith('work:') && workIds().includes(+il[1].slice(5)))) return fail(400, 'cmd');
+      if (il && !IL.ANIMS[il[1]] && !(il[1].startsWith('work:') && workIds().includes(+il[1].slice(5))) && !(il[1].startsWith('ticker:') && tickerIds().includes(+il[1].slice(7)))) return fail(400, 'cmd');
       host.log(`遠端測試：${cmd}`);
       return host.runTest(cmd) === false ? fail(409, 'busy') : ok();
     });
@@ -381,7 +455,7 @@
       return fail(404, 'notfound');
     }
 
-    return { handle, cancelPair, works: () => works };
+    return { handle, cancelPair, works: () => works, tickers: () => tickers };
   }
 
   const api = { create, createLog, validateSettings, validateDisplay, THEMES, CLOCK_STYLES };
