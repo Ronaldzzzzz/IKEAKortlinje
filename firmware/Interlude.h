@@ -31,6 +31,8 @@ enum Id : uint8_t {
   MONSTER, METEOR, ELECTRIC, FIREFLY, SNAKE, PONG, ID_COUNT
 };
 static const int WORK_BASE = 1000;   // 排程清單裡的作品代碼 = WORK_BASE + 作品 id
+// 怪獸在時鐘模式下的提醒 (規格書第四節第 7 點)：不在穿插清單裡，由提醒規則插播
+enum PetAnim { PET_CALL = 100, PET_CHALLENGE = 101 };
 
 inline int idFromName(const char *s) {
   for (int i = 0; i < ID_COUNT; i++) if (strcmp(s, DisplayData::ANIM_IDS[i]) == 0) return i;
@@ -696,9 +698,87 @@ struct Pong : Anim {
   }
 };
 
+// ===================================================================== 怪獸提醒 (規格書第四節第 7 點)
+
+// sick = 生病 (驚嘆號與 + 交替)；enemy / durationMs 給野生挑戰 (durationMs = 挑戰剩下的時間，0 = 20 秒)
+struct PetEnv { bool sick; const Sprite *enemy; uint32_t durationMs; };
+
+inline void blitStr(uint8_t *out, const char *const *rows, int n, int x, int y) {
+  for (int r = 0; r < n; r++) for (int c = 0; rows[r][c]; c++) if (rows[r][c] == '#') set(out, x + c, y + r);
+}
+static const char *const PET_BANG[5] = {"##", "##", "##", "..", "##"};   // 2x5 粗驚嘆號
+static const char *const PET_PLUS[3] = {".#.", "###", ".#."};            // 3x3 生病提示
+inline void blitSprite(uint8_t *out, const Sprite &sp, int frame, int x, int y) {
+  const uint16_t *rows = sp.rows + frame * sp.h;
+  for (int r = 0; r < sp.h; r++) for (int c = 0; c < sp.w; c++) if (rows[r] & (1u << (sp.w - 1 - c))) set(out, x + c, y + r);
+}
+
+// 怪獸提醒：時間照常顯示，怪獸走進來、停在中間約 2 秒、再走出去；頭旁閃驚嘆號 (生病時與 + 交替)
+struct PetCall : Anim {
+  Sprite sp;
+  bool sick;
+  int w, h, gw, center, dir, gx, t = 0, phase = 0, wait = 14;
+  PetCall(Rng &rng, const Sprite &s, bool sk) : sp(s), sick(sk) {
+    stepMs = 150; durationMs = 20000;
+    w = sp.w; h = sp.h; gw = w + 4; center = floorDiv(W - gw, 2);
+    dir = rng.chance(2) ? 1 : -1;
+    gx = dir > 0 ? -gw - 2 : W + 2;
+  }
+  int iconX() const { return dir > 0 ? gx + w + 1 : gx; }
+  int iconY() const { return imin(H - 5, H - h); }
+  void step(const Input &) override {
+    t++;
+    if (phase == 1) { if (--wait <= 0) phase = 2; return; }
+    gx += dir;
+    if (phase == 0 && gx == center) phase = 1;
+    if ((dir > 0 && gx > W) || (dir < 0 && gx < -gw - 1)) done = true;
+  }
+  void render(uint8_t *out, const Input &in) override {
+    memcpy(out, in.clock, N);
+    for (int r = 0; r < H; r++) for (int cx = gx - 1; cx <= gx + gw; cx++) set(out, cx, r, 0);
+    const int mx = dir > 0 ? gx : gx + 4;
+    const uint16_t *rows = sp.rows + (t % sp.frames) * h;
+    const int y0 = H - h - ((sp.frames == 1 && t % 2 && phase != 1) ? 1 : 0);
+    for (int r = 0; r < h; r++) for (int c = 0; c < w; c++) {
+      const int cx = dir > 0 ? mx + (w - 1 - c) : mx + c;
+      if (rows[r] & (1u << (w - 1 - c))) set(out, cx, y0 + r);
+    }
+    const int ph = (t / 2) % 4;
+    if (ph < 2 || (ph == 2 && !sick)) blitStr(out, PET_BANG, 5, iconX(), iconY());
+    else if (ph == 2) blitStr(out, PET_PLUS, 3, iconX(), iconY() + 1);
+  }
+};
+
+// 野生挑戰：全畫面，我方怪獸在左；野生怪獸在右側 (半身出畫面) 閃爍，與 ! 交替
+struct PetChallenge : Anim {
+  Sprite me, en;
+  int t = 0;
+  PetChallenge(const Sprite &m, const Sprite &e, uint32_t dur) : me(m), en(e) {
+    stepMs = 50; durationMs = (uint16_t)(dur ? dur : 20000);
+  }
+  void step(const Input &) override { t++; }
+  void render(uint8_t *out, const Input &) override {
+    blitSprite(out, me, (t / 6) % me.frames, 6, H - me.h);
+    if ((t / 5) % 2 == 0) blitSprite(out, en, (t / 6) % en.frames, W - 1 - en.w / 2, H - en.h);
+    else { for (int y = 0; y <= 2; y++) set(out, W - 2, y); set(out, W - 2, 4); }
+  }
+};
+
+// 提醒時機：每秒呼叫一次。需求出現 (或醒來時還在) 立即提醒，之後每 15 分鐘一次；不能播時保持「該播」，能播時立刻補
+static const int PET_REMIND_SEC = 15 * 60;
+struct PetReminder { bool has = false; int64_t nextAt = 0; };
+struct PetCtx { bool need, sleeping, canPlay; };
+inline bool petReminderTick(bool enabled, PetReminder &st, int64_t localSec, const PetCtx &ctx) {
+  if (!enabled || !ctx.need || ctx.sleeping) { st.has = false; return false; }
+  if (!st.has) { st.has = true; st.nextAt = localSec; }
+  if (localSec < st.nextAt || !ctx.canPlay) return false;
+  st.nextAt = localSec + PET_REMIND_SEC;
+  return true;
+}
+
 // ===================================================================== 建立 / 播放器
 
-inline Anim *make(int id, Rng &rng, const Sprite *monster) {
+inline Anim *make(int id, Rng &rng, const Sprite *monster, const PetEnv *pet = nullptr) {
   switch (id) {
     case RAIN: return new Rain(rng);
     case LEAF: return new Leaf(rng);
@@ -721,6 +801,8 @@ inline Anim *make(int id, Rng &rng, const Sprite *monster) {
     case FIREFLY: return new Firefly(rng);
     case SNAKE: return new Snake(rng);
     case PONG: return new Pong(rng);
+    case PET_CALL: return monster ? new PetCall(rng, *monster, pet && pet->sick) : nullptr;
+    case PET_CHALLENGE: return monster && pet && pet->enemy ? new PetChallenge(*monster, *pet->enemy, pet->durationMs) : nullptr;
   }
   return nullptr;
 }
@@ -729,10 +811,10 @@ inline Anim *make(int id, Rng &rng, const Sprite *monster) {
 class Player {
 public:
   ~Player() { stop(); }
-  bool start(int id, uint32_t seed, const Sprite *monster) {
+  bool start(int id, uint32_t seed, const Sprite *monster, const PetEnv *pet = nullptr) {
     stop();
     rng_ = Rng(seed);
-    anim_ = make(id, rng_, monster);
+    anim_ = make(id, rng_, monster, pet);
     acc_ = elapsed_ = 0; finished_ = false; id_ = id;
     return anim_ != nullptr;
   }

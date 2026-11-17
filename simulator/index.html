@@ -477,6 +477,8 @@
         <button class="opt-btn" onclick="monDebug('snack')">🍰 餵零食</button>
         <button class="opt-btn" onclick="monDebug('battle')">⚔️ 立即對戰</button>
         <button class="opt-btn" onclick="monDebug('challenge')">❗ 野生挑戰上門</button>
+        <button class="opt-btn" onclick="petClockTest('call')">🔔 時鐘上的怪獸提醒</button>
+        <button class="opt-btn" onclick="petClockTest('challenge')">❗ 時鐘上的野生挑戰</button>
       </div>
       <div style="font-size:0.8rem; color:#cbd5e1; margin:8px 0 4px; font-weight:600;">🧪 測試用</div>
       <div class="btn-group">
@@ -1746,6 +1748,14 @@
     function monSetSpeed(v) {
       monSpeed = v;
       document.querySelectorAll('[data-monspeed]').forEach(b => b.classList.toggle('active', +b.dataset.monspeed === v));
+    }
+    // 測試：留在時鐘模式觸發提醒 / 挑戰 (規格書第四節第 7 點)
+    function petClockTest(kind) {
+      if (monStage() < 1) { simLog('蛋還沒孵化，不會提醒'); return; }
+      if (currentMode !== 'CLOCK') switchMode('CLOCK');
+      if (kind === 'call') { if (!monHasNeed()) MON.hunger = 0; petRem.nextAt = null; }
+      else monView.challenge = { enemy: Math.random() < 0.5 ? 'slime' : 'bat', until: performance.now() + 20000 };
+      if (monSleeping()) simLog('怪獸睡覺中，不會提醒（先跳到 06:58）');
     }
     function monDebug(cmd) {
       if (cmd === 'hunger') MON.hunger = Math.max(0, MON.hunger - 1);
