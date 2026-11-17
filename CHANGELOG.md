@@ -2,6 +2,9 @@
 
 ## 未發佈
 
+### 改裝指南
+* 材料清單整合成一張表，加入「建議多買」的備品（XIAO、BSS138 各多 1 片、電阻與線材多備）、USB-C 傳輸線、充電頭、熱縮套管與拆 `U3` 用的耗材。
+
 ### 時鐘畫面與穿插動畫韌體
 * 新增 `firmware/ClockFace.h`（5 種時鐘樣式、日期 / 星期、資訊輪播、主畫面對調）與 `firmware/Interlude.h`（21 種穿插動畫、自動貪食蛇 / 乒乓、作品播放、排程），逐行移植自模擬器。
 * 新增 `simulator/tools/export_display.js` → `firmware/DisplayData.h`（時鐘字型、日期 / 星期字母、正弦表等資料表）。
