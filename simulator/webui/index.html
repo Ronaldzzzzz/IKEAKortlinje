@@ -128,6 +128,19 @@
   .pick-list .field span { flex: 1; }
   .pick-list .field .btn { flex: none; padding: 6px 10px; font-size: 13px; }
   .tool.on { background: var(--accent); color: #fff; }
+  /* 塗鴉：手機直拿時畫布太小，只顯示「請橫過來」；橫拿 (或電腦) 才顯示畫布 */
+  .rotate-hint { display: none; text-align: center; padding: 40px 12px; }
+  .rotate-hint .ico { font-size: 56px; animation: tilt 2s ease-in-out infinite; }
+  .rotate-hint p { margin: 10px 0 0; }
+  @keyframes tilt { 0%, 30% { transform: rotate(0deg); } 60%, 100% { transform: rotate(-90deg); } }
+  @media (orientation: portrait) and (max-width: 600px) {
+    #drawSheet .needs-landscape { display: none; }
+    #drawSheet .rotate-hint { display: block; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {      /* 手機橫拿：畫面矮，縮小上下留白讓畫布與工具一起放得下 */
+    #drawSheet header { padding-top: 6px; padding-bottom: 4px; }
+    #drawSheet .btns { padding: 6px 0; }
+  }
   /* 桌面 / 平板：內容置中限寬，塗鴉與轉換畫面跟著放大，作品排成多欄 */
   @media (min-width: 760px) {
     header, main { max-width: 960px; margin: 0 auto; }
@@ -176,9 +189,12 @@
     <h1 id="drTitle"></h1>
     <button class="btn primary" id="drSave"></button>
   </header>
-  <canvas class="matrix" id="drCanvas" width="841" height="181"></canvas>
-  <div class="btns"><button class="btn tool on" id="drPen"></button><button class="btn tool" id="drErase"></button>
-    <button class="btn" id="drInvert"></button><button class="btn" id="drClear"></button></div>
+  <div class="rotate-hint" id="drRotate"><div class="ico">📱↻</div><p id="drRotateText"></p><p class="sub" id="drRotateSub"></p></div>
+  <div class="needs-landscape">
+    <canvas class="matrix" id="drCanvas" width="841" height="181"></canvas>
+    <div class="btns"><button class="btn tool on" id="drPen"></button><button class="btn tool" id="drErase"></button>
+      <button class="btn" id="drInvert"></button><button class="btn" id="drClear"></button></div>
+  </div>
   <label class="f" id="drNameLabel"></label>
   <input type="text" id="drName" autocomplete="off">
   <div class="err" id="drErr"></div>
@@ -289,7 +305,7 @@ const STR = {
     ilHint: '時鐘畫面每隔一段時間插播一段動畫（整個畫面），播完回到時鐘；播放中按任一鍵回到時鐘。', workPrefix: '作品：',
     newDraw: '＋ 塗鴉', newConv: '＋ 轉換 GIF / 圖片 / 影片', count: (n, max) => `${n} / ${max} 件`, frames: (n) => (n > 1 ? `${n} 格動畫` : '靜態圖'),
     inIl: '穿插', setMain: '設為主畫面', unsetMain: '取消主畫面', isMain: '主畫面', del: '刪除', delSure: '再按一次確認', empty: '還沒有作品',
-    draw: '塗鴉', pen: '畫筆', erase: '橡皮擦', invert: '反相', clear: '清除', name: '名稱', drawName: (n) => `塗鴉 ${n}`,
+    draw: '塗鴉', rotate: '請把手機橫過來拿，畫布才會出現', rotateSub: '如果畫面沒有跟著轉，請關閉手機的螢幕方向鎖定。', pen: '畫筆', erase: '橡皮擦', invert: '反相', clear: '清除', name: '名稱', drawName: (n) => `塗鴉 ${n}`,
     conv: '轉換成點陣', pick: '選擇 GIF、圖片或影片', fit: '縮放', fits: { cover: '填滿（裁切）', contain: '完整顯示', stretch: '拉伸' },
     off: '位置', th: '亮度門檻', dither: '抖動（照片適用）', inv: '反相', speed: '播放速度', fps: '每秒擷取',
     info2: (n, ms, cut) => `${n} 格・一輪 ${(ms / 1000).toFixed(1)} 秒${cut ? `（超過 ${cut} 格，只取前段）` : ''}`, loading: '讀取中…',
@@ -1133,6 +1149,7 @@ function openDraw() {
   drBits.fill(0); drPen = 1;
   $('drTitle').textContent = T.draw; $('drCancel').textContent = STR.cancel; $('drSave').textContent = STR.save;
   $('drPen').textContent = T.pen; $('drErase').textContent = T.erase; $('drInvert').textContent = T.invert; $('drClear').textContent = T.clear;
+  $('drRotateText').textContent = T.rotate; $('drRotateSub').textContent = T.rotateSub;
   $('drNameLabel').textContent = T.name; $('drName').value = T.drawName(D.works.length + 1); $('drErr').textContent = '';
   $('drPen').classList.add('on'); $('drErase').classList.remove('on');
   paintMatrix($('drCanvas'), drBits);
