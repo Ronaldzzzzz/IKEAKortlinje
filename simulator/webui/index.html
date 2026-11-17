@@ -294,7 +294,7 @@ const STR = {
   },
   disp: {
     panes: { clock: '時鐘', interlude: '穿插動畫', works: '作品' },
-    style: '時鐘樣式', info: '日期 / 星期輪播', infoOn: '輪播', clockSec: '時鐘', dateSec: '日期', weekdaySec: '星期', dateFormat: '日期格式',
+    style: '時鐘樣式', font: '數字字型', fontHint: '數字字型套用在原廠、折衷版與時間＋日期；大字與七段顯示器維持原本的字型。', info: '日期 / 星期輪播', infoOn: '輪播', clockSec: '時鐘', dateSec: '日期', weekdaySec: '星期', dateFormat: '日期格式',
     dateFormats: { num: '11/17', en: 'NOV 17' }, sec: (n) => (n ? `${n} 秒` : '不顯示'),
     infoHint: '對齊整分鐘輪播（預設每分鐘 :50 日期、:55 星期）；輪播中按任一鍵回到時鐘。',
     main: '主畫面', mainClock: '時鐘', timeShow: '時間出現', timeShows: { interval: '每隔一段時間', key: '只在按鍵時' },
@@ -311,7 +311,7 @@ const STR = {
     off: '位置', th: '亮度門檻', dither: '抖動（照片適用）', inv: '反相', speed: '播放速度', fps: '每秒擷取',
     info2: (n, ms, cut) => `${n} 格・一輪 ${(ms / 1000).toFixed(1)} 秒${cut ? `（超過 ${cut} 格，只取前段）` : ''}`, loading: '讀取中…',
     errors: { name: '請輸入名稱（最多 24 bytes，約 8 個中文字）', frames: '畫面資料不正確', delays: '每格時間不正確', full: '作品已滿（最多 32 件）',
-      file: '無法讀取這個檔案', clockStyle: '時鐘樣式不正確', info: '輪播設定不正確', interlude: '穿插動畫設定不正確', main: '主畫面設定不正確', petAlert: '怪獸提醒設定不正確' },
+      file: '無法讀取這個檔案', clockStyle: '時鐘樣式不正確', info: '輪播設定不正確', interlude: '穿插動畫設定不正確', main: '主畫面設定不正確', petAlert: '怪獸提醒設定不正確', digitFont: '數字字型不正確' },
   },
   pet: {
     day: (n) => `第 ${n} 天`, hunger: '飽食', mood: '心情', power: '力量', record: '戰績',
@@ -1016,7 +1016,9 @@ function renderDisplay() {
     <div class="seg">${Object.entries(T.panes).map(([k, t]) => `<button data-dpane="${k}" class="${k === dispPane ? 'on' : ''}">${t}</button>`).join('')}</div>
     ${pane('clock', `
     <h3 class="sec">${T.style}</h3>
-    <div class="card list"><div class="field"><span>${T.style}</span><select data-d="clockStyle">${opts(D.styles.map((x) => [x, STR.set.styles[x] || x]), D.clockStyle)}</select></div></div>
+    <div class="card list"><div class="field"><span>${T.style}</span><select data-d="clockStyle">${opts(D.styles.map((x) => [x, STR.set.styles[x] || x]), D.clockStyle)}</select></div>
+      ${D.fonts ? `<div class="field"><span>${T.font}</span><select data-d="digitFont">${opts(D.fonts.map((x) => [x.id, x.name]), D.digitFont || 'default')}</select></div>` : ''}</div>
+    <p class="foot">${T.fontHint}</p>
     <h3 class="sec">${T.info}</h3>
     <div class="card list">
       <div class="field"><span>${T.infoOn}</span>${sw('data-i="enabled"', i.enabled)}</div>
@@ -1108,9 +1110,10 @@ $('displayBox').addEventListener('click', async (e) => {
     const mainVal = v('[data-m="main"]').value;
     const main = mainVal === 'clock' ? { mode: 'clock' }
       : { mode: 'work', work: +mainVal, timeShow: v('[data-m="timeShow"]').value, everyMin: +v('[data-m="everyMin"]').value, showSec: +v('[data-m="showSec"]').value };
-    postDisplay({ clockStyle: v('[data-d="clockStyle"]').value, main,
+    const fontSel = v('[data-d="digitFont"]');
+    postDisplay(Object.assign({ clockStyle: v('[data-d="clockStyle"]').value, main,
       info: { enabled: v('[data-i="enabled"]').checked, clockSec: +v('[data-i="clockSec"]').value, dateSec: +v('[data-i="dateSec"]').value,
-        weekdaySec: +v('[data-i="weekdaySec"]').value, dateFormat: v('[data-i="dateFormat"]').value } }, 'clock');
+        weekdaySec: +v('[data-i="weekdaySec"]').value, dateFormat: v('[data-i="dateFormat"]').value } }, fontSel ? { digitFont: fontSel.value } : {}), 'clock');
   } else if (b.dataset.act === 'saveIl') {
     const minMin = +v('[data-l="minMin"]').value, maxMin = Math.max(minMin, +v('[data-l="maxMin"]').value);
     postDisplay({ interlude: { enabled: v('[data-l="enabled"]').checked, mode: v('[data-l="mode"]').value, fixedMin: +v('[data-l="fixedMin"]').value,

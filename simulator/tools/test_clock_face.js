@@ -97,5 +97,34 @@ const mainK = Object.assign({}, mainI, { timeShow: 'key' });
 check(!C.mainShowsTime(mainK, day0 + 0, 0) && C.mainShowsTime(mainK, day0 + 50, day0 + 55) && !C.mainShowsTime(mainK, day0 + 55, day0 + 55), 'main: key -> time only until keyUntil');
 check(C.mainShowsTime(mainI, day0 + 100, day0 + 105), 'main: key press also shows the time in interval mode');
 
+// ---------- 數字字型 (字型與版面分開選) ----------
+const FONT_IDS = C.DIGIT_FONTS ? C.DIGIT_FONTS.map((d) => d.id) : [];
+check(FONT_IDS[0] === 'default' && FONT_IDS.length >= 5 && FONT_IDS.length <= 7, `digit fonts: default + 4-6 candidates (${FONT_IDS})`);
+check(C.FONT_STYLES && C.FONT_STYLES.join() === 'original,hybrid,date', 'digit fonts: apply to original / hybrid / date layouts');
+for (const d of (C.DIGIT_FONTS || []).slice(1)) {
+  check(d.name && d.glyphs.length === 10, `${d.id}: name and 10 digits`);
+  check(d.glyphs.every((g) => g.rows.length === 9 && g.w >= 3 && g.w <= 6 && g.rows.every((r) => r >> g.w === 0)), `${d.id}: 9 rows, width <= 6`);
+  check(d.glyphs.every((g, i) => d.glyphs.every((h, j) => i === j || g.rows.join() !== h.rows.join())), `${d.id}: digits all distinct`);
+}
+const drawF = (style, t, font) => { const f = frame(); C.render(f, style, Object.assign({ s: 7, ms: 0, month: 11, day: 17, wday: 2 }, t), font); return f; };
+for (const st of C.STYLE_IDS) check(same(drawF(st, { h: 12, m: 34 }, 'default'), draw(st, { h: 12, m: 34, s: 7 })), `${st}: default font = original look`);
+for (const st of ['big', 'seg7']) for (const id of FONT_IDS) check(same(drawF(st, { h: 12, m: 34 }, id), draw(st, { h: 12, m: 34, s: 7 })), `${st}: ${id} font does not change this layout`);
+const COLON = { original: 20, hybrid: 15, date: 14 };
+for (const st of ['original', 'hybrid', 'date']) for (const id of FONT_IDS.slice(1)) {
+  check(!same(drawF(st, { h: 12, m: 34 }, id), drawF(st, { h: 12, m: 34 }, 'default')), `${st}/${id}: looks different from default`);
+  let distinct = true, colonClear = true;
+  const seen = new Set();
+  for (const [h, m] of [[0, 0], [11, 11], [12, 34], [23, 59], [19, 28], [6, 47], [20, 35]]) {
+    const f = drawF(st, { h, m }, id), key = Array.from(f).join('');
+    if (seen.has(key)) distinct = false;
+    seen.add(key);
+    for (let y = 0; y < 9; y++) for (const x of [COLON[st], COLON[st] + 1]) if (f[y * 42 + x] !== ([1, 2, 6, 7].includes(y) ? 1 : 0)) colonClear = false;
+    for (let y = 0; y < 9; y++) for (const x of [COLON[st] - 1, COLON[st] + 2]) if (f[y * 42 + x]) colonClear = false;   // 數字和冒號之間至少空 1 格
+  }
+  check(distinct, `${st}/${id}: different times look different`);
+  check(colonClear, `${st}/${id}: digits keep clear of the colon`);
+}
+check(same(drawF('hybrid', { h: 1, m: 2 }, 'nope'), drawF('hybrid', { h: 1, m: 2 }, 'default')), 'unknown font falls back to default');
+
 console.log(`clock face: ${total - fails}/${total} passed`);
 process.exit(fails ? 1 : 0);

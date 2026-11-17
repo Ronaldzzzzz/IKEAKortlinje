@@ -10,6 +10,7 @@
   const NODE = typeof module !== 'undefined' && module.exports;
   const AC = NODE ? require('./alarm_core.js') : root.AlarmCore;
   const IL = NODE ? require('./interlude.js') : root.Interlude;   // 穿插動畫清單 (id / 名稱)
+  const CF = NODE ? require('./clock_face.js') : root.ClockFace;   // 數字字型清單
   // 時鐘樣式代號 (與 clock_face.js 的 STYLE_IDS 相同；韌體網頁不載入 clock_face.js，因此另列一份並由測試比對)
   const CLOCK_STYLES = ['original', 'hybrid', 'big', 'seg7', 'date'];
 
@@ -84,6 +85,7 @@
           !inRange(c.maxMin, c.minMin, 120) || !isBool(c.hourly) || !isBool(c.nightQuiet) || !Array.isArray(c.ids) || c.ids.length > 64 ||
           !c.ids.every(idOk) || new Set(c.ids).size !== c.ids.length) return 'interlude';
     }
+    if ('digitFont' in b && !CF.DIGIT_FONTS.some((x) => x.id === b.digitFont)) return 'digitFont';
     if ('petAlert' in b && !(b.petAlert && isBool(b.petAlert.enabled))) return 'petAlert';   // 怪獸提醒開關
     if ('main' in b) {
       const m = b.main;
@@ -243,13 +245,13 @@
       return ok();
     });
     // ---- 畫面分頁：時鐘樣式、日期 / 星期輪播、穿插動畫、主畫面與作品 ----
-    const DISPLAY_KEYS = ['clockStyle', 'info', 'interlude', 'main', 'petAlert'];
+    const DISPLAY_KEYS = ['clockStyle', 'digitFont', 'info', 'interlude', 'main', 'petAlert'];
     route('GET', '/api/display', () => {
       const cur = host.getSettings();
       const out = {};
       for (const k of DISPLAY_KEYS) out[k] = cur[k];
       return ok(Object.assign(out, {
-        styles: CLOCK_STYLES, anims: IL.IDS.map((id) => ({ id, name: IL.ANIMS[id].name })),
+        styles: CLOCK_STYLES, fonts: CF.DIGIT_FONTS.map((x) => ({ id: x.id, name: x.name })), fontStyles: CF.FONT_STYLES, anims: IL.IDS.map((id) => ({ id, name: IL.ANIMS[id].name })),
         works: works.map(workSummary), limits: { works: MAX_WORKS, frames: MAX_FRAMES, nameBytes: WORK_NAME_BYTES },
       }));
     });
