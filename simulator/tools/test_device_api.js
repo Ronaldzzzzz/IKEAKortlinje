@@ -353,7 +353,8 @@ test('displayGet', () => {
   assert.ok(d.anims.every((a) => a.name));
   assert.deepEqual(d.styles, DeviceApi.CLOCK_STYLES);
   assert.deepEqual(d.works, []);
-  assert.deepEqual(d.limits, { works: 32, frames: 300, nameBytes: 24 });
+  assert.deepEqual(d.limits, { works: 32, frames: 300, nameBytes: 24, tickers: 5, tickerBytes: 300, tickerWidth: 1200 });
+  assert.deepEqual(d.tickers, []);
 });
 
 test('displayValidate', () => {
@@ -442,6 +443,64 @@ test('displayTestCommands', () => {
   for (const cmd of ['interlude:rain', 'interlude:snake', `interlude:work:${id}`]) assert.equal(call(api, 'POST', '/api/test', { cmd }, tok).status, 200, cmd);
   assert.deepEqual(h.tests, ['interlude:rain', 'interlude:snake', `interlude:work:${id}`]);
   for (const cmd of ['interlude:nope', 'interlude:work:99', 'interlude:']) assert.equal(call(api, 'POST', '/api/test', { cmd }, tok).status, 400, cmd);
+});
+
+// ---------- 跑馬燈 ----------
+const tickerBody = (o) => {
+  const w = 30, h = 9, bits = new Uint8Array(w * h); bits[5] = 1;
+  return Object.assign({ text: '記得帶傘', px: 10, mode: 'page', speed: 'mid', at: null, w, h, b64: IL.packStrip(bits, w, h), breaks: [0] }, o);
+};
+test('tickersCrud', () => {
+  const { h, api, tok } = mkDisplay();
+  assert.equal(call(api, 'POST', '/api/tickers', tickerBody(), {}).status, 401, 'needs pairing');
+  const r = call(api, 'POST', '/api/tickers', tickerBody({ at: '07:30' }), tok);
+  assert.equal(r.status, 200);
+  const id = r.json.id;
+  let d = call(api, 'GET', '/api/display', null, tok).json;
+  assert.deepEqual(d.tickers, [{ id, text: '記得帶傘', px: 10, mode: 'page', speed: 'mid', at: '07:30', interlude: false }]);
+  assert.equal(d.limits.tickers, 5);
+  const full = call(api, 'GET', `/api/tickers/${id}`, null, tok).json;
+  assert.equal(full.b64, tickerBody().b64);
+  assert.deepEqual(full.breaks, [0]);
+  // 部分修改：固定時刻、加入穿插
+  assert.equal(call(api, 'PUT', `/api/tickers/${id}`, { at: null, interlude: true }, tok).status, 200);
+  d = call(api, 'GET', '/api/display', null, tok).json;
+  assert.equal(d.tickers[0].at, null);
+  assert.ok(h.settings.interlude.ids.includes(`ticker:${id}`), 'interlude flag adds ticker to the list');
+  assert.equal(call(api, 'POST', '/api/display', { interlude: Object.assign({}, h.settings.interlude, { ids: [`ticker:${id}`] }) }, tok).status, 200, 'ticker ids valid in the list');
+  // 整則重新轉換 (文字改了)
+  assert.equal(call(api, 'PUT', `/api/tickers/${id}`, tickerBody({ text: '生日快樂', mode: 'scroll' }), tok).status, 200);
+  assert.equal(call(api, 'GET', `/api/tickers/${id}`, null, tok).json.text, '生日快樂');
+  assert.deepEqual(DeviceApi.create(h).tickers().map((x) => x.id), [id], 'tickers persist');
+  for (let i = 0; i < 4; i++) assert.equal(call(api, 'POST', '/api/tickers', tickerBody(), tok).status, 200);
+  assert.equal(call(api, 'POST', '/api/tickers', tickerBody(), tok).json.error, 'full');
+  assert.equal(call(api, 'POST', '/api/test', { cmd: `interlude:ticker:${id}` }, tok).status, 200);
+  assert.equal(call(api, 'DELETE', `/api/tickers/${id}`, null, tok).status, 200);
+  assert.ok(!h.settings.interlude.ids.includes(`ticker:${id}`), 'deleting removes it from the interlude list');
+  assert.equal(call(api, 'GET', `/api/tickers/${id}`, null, tok).status, 404);
+  assert.equal(call(api, 'POST', '/api/test', { cmd: `interlude:ticker:${id}` }, tok).status, 400);
+});
+test('tickersValidate', () => {
+  const { api, tok } = mkDisplay();
+  const post = (o) => call(api, 'POST', '/api/tickers', tickerBody(o), tok).json.error;
+  assert.equal(post({ text: '  ' }), 'text');
+  assert.equal(post({ text: '字'.repeat(101) }), 'text');           // 303 bytes
+  assert.equal(post({ px: 11 }), 'px');
+  assert.equal(post({ mode: 'spin' }), 'mode');
+  assert.equal(post({ speed: 'warp' }), 'speed');
+  assert.equal(post({ at: '24:00' }), 'at');
+  assert.equal(post({ at: '7:30' }), 'at');
+  assert.equal(post({ w: 1201 }), 'bitmap');
+  assert.equal(post({ h: 17 }), 'bitmap');
+  assert.equal(post({ b64: 'AAAA' }), 'bitmap');
+  assert.equal(post({ breaks: [1] }), 'breaks');
+  assert.equal(post({ breaks: [0, 5, 5] }), 'breaks');
+  assert.equal(post({ breaks: [0, 30] }), 'breaks');
+  const tall = tickerBody({ h: 16 }); tall.b64 = IL.packStrip(new Uint8Array(30 * 16), 30, 16);
+  assert.equal(call(api, 'POST', '/api/tickers', Object.assign(tall, { mode: 'scroll', px: 16 }), tok).json.error, 'mode', 'scroll only for glyphs up to 9 rows');
+  assert.equal(call(api, 'POST', '/api/tickers', Object.assign(tall, { mode: 'page' }), tok).status, 200);
+  assert.equal(call(api, 'PUT', '/api/tickers/1', { at: 'x' }, tok).json.error, 'at');
+  assert.equal(call(api, 'PUT', '/api/tickers/1', { text: 'abc' }, tok).json.error, 'bitmap', 'new text needs a new bitmap');
 });
 
 console.log(`${passed} passed`);
