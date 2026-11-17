@@ -1,0 +1,179 @@
+// 韌體 ClockFace.h / Interlude.h 與模擬器 clock_face.js / interlude.js 逐像素比對 (期望資料由 gen_display_cases.js 產生)
+#include "ClockFace.h"
+#include "Interlude.h"
+#include <cstdio>
+#include <string>
+#include <vector>
+#include <sstream>
+#include <algorithm>
+
+struct ClockCase { int kind; ClockFace::Time t; const char *expected; };   // kind: 0..4 樣式、10 日期數字、11 日期英文、12 星期
+struct InfoCase { struct { bool enabled; int clockSec, dateSec, weekdaySec; } c; long long sec, dismissed; int page; long long cycle; };
+struct MainCase { ClockFace::MainConfig m; long long sec, keyUntil; bool expected; };
+struct AnimRun { int id; const char *name; uint32_t seed; int n, off; uint32_t elapsed; };
+struct AnimFull { int run, step; const char *expected; };
+struct GameCase { int id; uint32_t seed; int steps, a, b; uint32_t hash; };
+struct WorkCase { int work, n; uint16_t delays[3]; uint32_t elapsed; bool done; uint32_t hash; };
+struct SchedCase { const char *name; struct { bool enabled, fixed; int fixedMin, minMin, maxMin; bool hourly, nightQuiet; } c; const char *ids;
+                   struct { bool canPlay, night, hasMonster; } ctx; const char *works; int secs; const char *plays; };
+#include "display_cases.inc"
+
+using namespace ClockFace;
+static const int NPX = 42 * 9;
+static int fails = 0, total = 0;
+static std::string str(const uint8_t *f) { std::string s; for (int i = 0; i < NPX; i++) s += f[i] ? '#' : '.'; return s; }
+static uint32_t hashOf(const uint8_t *f) { uint32_t h = 0x811c9dc5u; for (int i = 0; i < NPX; i++) h = (h ^ f[i]) * 0x01000193u; return h; }
+static void showDiff(const char *name, const std::string &exp, const std::string &got) {
+  printf("FAIL %s\n  expected | got\n", name);
+  for (int y = 0; y < 9; y++) printf("  %.42s | %.42s\n", exp.c_str() + y * 42, got.c_str() + y * 42);
+}
+static std::vector<int> ints(const char *s) { std::vector<int> v; std::stringstream ss(s); std::string x; while (std::getline(ss, x, ',')) if (!x.empty()) v.push_back(std::stoi(x)); return v; }
+
+int main() {
+  // ---- 時鐘樣式 / 日期 / 星期 ----
+  int cf = 0;
+  for (const ClockCase &c : CLOCK_CASES) {
+    uint8_t f[NPX] = {};
+    if (c.kind < 10) render(f, (Style)c.kind, c.t);
+    else if (c.kind == 10) renderDate(f, c.t, DATE_NUM);
+    else if (c.kind == 11) renderDate(f, c.t, DATE_EN);
+    else renderWeekday(f, c.t);
+    total++;
+    if (str(f) != c.expected) { if (++cf <= 4) { char n[64]; snprintf(n, sizeof n, "clock kind %d %02d:%02d:%02d", c.kind, c.t.h, c.t.m, c.t.s); showDiff(n, c.expected, str(f)); } }
+  }
+  fails += cf;
+  printf("clock face: %d/%d frames match simulator\n", (int)(sizeof CLOCK_CASES / sizeof *CLOCK_CASES) - cf, (int)(sizeof CLOCK_CASES / sizeof *CLOCK_CASES));
+  for (int i = 0; i < STYLE_COUNT; i++) { total++; if (styleFromId(DisplayData::STYLE_IDS[i]) != i) { fails++; printf("FAIL styleFromId %d\n", i); } }
+  // 錯過提示的像素一律落在沒亮的位置 (與模擬器的檢查相同)
+  for (int st = 0; st < STYLE_COUNT; st++) for (int h = 0; h < 24; h++) for (int m = 0; m < 60; m += 3) {
+    uint8_t f[NPX] = {}; render(f, (Style)st, {h, m, m, 700, 11, 17, 2});
+    int xs[5], ys[5]; const int n = missedPixels((Style)st, xs, ys);
+    total++;
+    for (int k = 0; k < n; k++) if (f[ys[k] * 42 + xs[k]]) { fails++; printf("FAIL missed pixel overlaps style %d %02d:%02d\n", st, h, m); break; }
+  }
+
+  int inf = 0;
+  for (const InfoCase &c : INFO_CASES) {
+    const InfoConfig cfg = {c.c.enabled, c.c.clockSec, c.c.dateSec, c.c.weekdaySec, DATE_NUM};
+    const InfoResult r = infoPage(cfg, c.sec, c.dismissed);
+    total++;
+    if (r.page != c.page || r.cycle != c.cycle) { inf++; if (inf <= 3) printf("FAIL infoPage sec=%lld got %d/%lld want %d/%lld\n", c.sec, r.page, (long long)r.cycle, c.page, c.cycle); }
+  }
+  int mf = 0;
+  for (const MainCase &c : MAIN_CASES) { total++; if (mainShowsTime(c.m, c.sec, c.keyUntil) != c.expected) mf++; }
+  fails += inf + mf;
+  printf("info rotation: %d/%d, main screen: %d/%d\n", (int)(sizeof INFO_CASES / sizeof *INFO_CASES) - inf, (int)(sizeof INFO_CASES / sizeof *INFO_CASES),
+         (int)(sizeof MAIN_CASES / sizeof *MAIN_CASES) - mf, (int)(sizeof MAIN_CASES / sizeof *MAIN_CASES));
+
+  // ---- 穿插動畫：同種子、同時間推進，逐步比對每一格 ----
+  for (int i = 0; i < Interlude::ID_COUNT; i++) { total++; if (Interlude::idFromName(DisplayData::ANIM_IDS[i]) != i) { fails++; printf("FAIL idFromName %d\n", i); } }
+  int animOk = 0;
+  const int nRuns = sizeof ANIM_RUNS / sizeof *ANIM_RUNS;
+  for (int ri = 0; ri < nRuns; ri++) {
+    const AnimRun &r = ANIM_RUNS[ri];
+    Interlude::Player p;
+    p.start(r.id, r.seed, &MONSTER_SPRITE);
+    uint8_t out[NPX], clock[NPX];
+    uint32_t sec = START_SEC;
+    int bad = -1, steps = 0;
+    for (int i = 0; i < 400 && !p.done(); i++, steps++) {
+      if (i % 10 == 0 && i) sec++;
+      memset(clock, 0, NPX);
+      render(clock, ORIGINAL, {(int)(sec / 3600 % 24), (int)(sec / 60 % 60), (int)(sec % 60), 0, 11, 17, 2});
+      const Interlude::Input in = {clock, (int)(sec / 60 % 1440)};
+      p.advance(100, in);
+      p.render(out, in);
+      if (i >= r.n || hashOf(out) != ANIM_HASHES[r.off + i]) { if (bad < 0) bad = i; }
+    }
+    total++;
+    const bool ok = bad < 0 && steps == r.n && p.elapsed() == r.elapsed;
+    if (ok) animOk++;
+    else {
+      fails++;
+      printf("FAIL anim %s seed %u: first diff at step %d, steps %d/%d, elapsed %u/%u\n", r.name, r.seed, bad, steps, r.n, p.elapsed(), r.elapsed);
+      // 重跑到第一個不同的完整畫面並顯示
+      for (const AnimFull &a : ANIM_FULL) if (a.run == ri && a.step >= (bad < 0 ? 0 : bad)) {
+        Interlude::Player q; q.start(r.id, r.seed, &MONSTER_SPRITE);
+        uint32_t s2 = START_SEC;
+        for (int i = 0; i <= a.step; i++) {
+          if (i % 10 == 0 && i) s2++;
+          memset(clock, 0, NPX);
+          render(clock, ORIGINAL, {(int)(s2 / 3600 % 24), (int)(s2 / 60 % 60), (int)(s2 % 60), 0, 11, 17, 2});
+          const Interlude::Input in = {clock, (int)(s2 / 60 % 1440)};
+          q.advance(100, in); q.render(out, in);
+        }
+        char n[64]; snprintf(n, sizeof n, "%s step %d", r.name, a.step); showDiff(n, a.expected, str(out));
+        break;
+      }
+    }
+  }
+  printf("interlude: %d/%d animation runs match simulator step by step\n", animOk, nRuns);
+
+  for (const GameCase &g : GAME_CASES) {
+    Interlude::Rng rng(g.seed);
+    Interlude::Anim *a = Interlude::make(g.id, rng, nullptr);
+    uint8_t z[NPX] = {}, f[NPX] = {};
+    const Interlude::Input in = {z, 0};
+    for (int k = 0; k < g.steps; k++) a->step(in);
+    a->render(f, in);
+    int x = 0, y = 0;
+    if (g.id == Interlude::SNAKE) { x = ((Interlude::Snake *)a)->restarts; y = ((Interlude::Snake *)a)->eaten; }
+    else x = ((Interlude::Pong *)a)->points;
+    total++;
+    if (x != g.a || y != g.b || hashOf(f) != g.hash) { fails++; printf("FAIL game %s seed %u: %d/%d vs %d/%d\n", DisplayData::ANIM_IDS[g.id], g.seed, x, y, g.a, g.b); }
+    else printf("game %s seed %u after %d steps: %s %d%s\n", DisplayData::ANIM_IDS[g.id], g.seed, g.steps, g.id == Interlude::SNAKE ? "restarts" : "points", x,
+                g.id == Interlude::SNAKE ? (" eaten " + std::to_string(y)).c_str() : "");
+    delete a;
+  }
+
+  // ---- 怪獸造型轉換：與測試用造型 (兩幀) 相同；兩幀相同的造型 (例如蛋) 視為單幀 ----
+  {
+    struct FakeForm { uint8_t w; uint8_t h[2]; uint16_t body[2][9]; } two = {MONSTER_SPRITE.w, {MONSTER_SPRITE.h, MONSTER_SPRITE.h}, {}}, egg = {6, {7, 7}, {}};
+    for (int k = 0; k < 2; k++) for (int r = 0; r < MONSTER_SPRITE.h; r++) two.body[k][r] = MONSTER_ROWS[k * MONSTER_SPRITE.h + r];
+    for (int r = 0; r < 7; r++) egg.body[0][r] = egg.body[1][r] = 0x0C + r;
+    uint16_t b1[18], b2[18];
+    const Interlude::Sprite s1 = Interlude::spriteFromForm(two, b1), s2 = Interlude::spriteFromForm(egg, b2);
+    bool ok = s1.frames == 2 && s1.w == MONSTER_SPRITE.w && s1.h == MONSTER_SPRITE.h && s2.frames == 1 && s2.h == 7;
+    for (int i = 0; i < 2 * MONSTER_SPRITE.h; i++) if (s1.rows[i] != MONSTER_ROWS[i]) ok = false;
+    total++;
+    if (!ok) { fails++; printf("FAIL spriteFromForm\n"); } else printf("monster sprite conversion ok\n");
+  }
+
+  // ---- 作品播放 ----
+  int wfail = 0, wtot = 0, lastWork = -1;
+  Interlude::WorkPlayer wp;
+  for (const WorkCase &w : WORK_CASES) {
+    if (w.work != lastWork) { wp.start(WORK_FRAMES, w.delays, w.n); lastWork = w.work; }
+    uint8_t f[NPX];
+    wp.render(f);
+    wtot++; total++;
+    if (wp.elapsed() != w.elapsed || wp.done() != w.done || hashOf(f) != w.hash) { wfail++; if (wfail <= 3) printf("FAIL work %d at %u\n", w.work, w.elapsed); }
+    wp.advance(350);
+  }
+  fails += wfail;
+  printf("works: %d/%d samples match\n", wtot - wfail, wtot);
+
+  // ---- 排程 ----
+  for (const SchedCase &s : SCHED_CASES) {
+    Interlude::SchedConfig c;
+    c.enabled = s.c.enabled; c.fixed = s.c.fixed; c.fixedMin = s.c.fixedMin; c.minMin = s.c.minMin; c.maxMin = s.c.maxMin;
+    c.hourly = s.c.hourly; c.nightQuiet = s.c.nightQuiet;
+    std::vector<int> ids = ints(s.ids), works = ints(s.works);
+    c.nIds = ids.size(); for (int i = 0; i < c.nIds; i++) c.ids[i] = ids[i];
+    std::vector<uint16_t> w(works.begin(), works.end());
+    const Interlude::SchedContext ctx = {s.ctx.canPlay, s.ctx.night, s.ctx.hasMonster, w.data(), (int)w.size()};
+    Interlude::Schedule st;
+    Interlude::Rng rng(3);
+    std::string plays;
+    for (int t = 0; t < s.secs; t++) {
+      const int id = Interlude::scheduleTick(c, st, SCHED_BASE + t, ctx, rng);
+      if (id >= 0) { if (!plays.empty()) plays += ' '; plays += std::to_string(t) + ":" + std::to_string(id); }
+    }
+    total++;
+    if (plays != s.plays) { fails++; printf("FAIL schedule %s\n  want %.120s\n  got  %.120s\n", s.name, s.plays, plays.c_str()); }
+    else printf("schedule %s: %d plays match\n", s.name, plays.empty() ? 0 : (int)std::count(plays.begin(), plays.end(), ' ') + 1);
+  }
+
+  printf("%s display: %d/%d checks\n", fails ? "FAILED" : "ALL DISPLAY OK", total - fails, total);
+  return fails ? 1 : 0;
+}

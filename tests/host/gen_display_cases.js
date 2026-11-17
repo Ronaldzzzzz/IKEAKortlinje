@@ -1,0 +1,138 @@
+// 由模擬器 (clock_face.js / interlude.js，唯一原始碼) 產生期望結果，給 test_display.cpp 逐像素比對韌體
+// ClockFace.h / Interlude.h。輸出 build/display_cases.inc
+const fs = require('fs');
+const path = require('path');
+const SIM = path.join(__dirname, '..', '..', 'simulator');
+const C = require(path.join(SIM, 'clock_face.js'));
+const I = require(path.join(SIM, 'interlude.js'));
+
+const N = 42 * 9;
+const str = (f) => Array.from(f, (v) => (v ? '#' : '.')).join('');
+const hash = (f) => { let h = 0x811c9dc5; for (let i = 0; i < N; i++) h = Math.imul(h ^ f[i], 0x01000193) >>> 0; return h; };
+const L = [];
+
+// ---------- 時鐘樣式 / 日期 / 星期 ----------
+const TIMES = [[0, 0, 0, 0, 1, 1, 4], [12, 34, 56, 0, 11, 17, 2], [23, 59, 59, 999, 12, 31, 3], [1, 11, 11, 499, 2, 9, 0], [10, 7, 30, 500, 9, 30, 6], [20, 48, 5, 250, 7, 4, 5]];
+L.push('static const ClockCase CLOCK_CASES[] = {');
+for (const [h, m, s, ms, month, day, wday] of TIMES) {
+  const t = { h, m, s, ms, month, day, wday };
+  C.STYLE_IDS.forEach((st, si) => { const f = new Uint8Array(N); C.render(f, st, t); L.push(`  {${si}, {${h}, ${m}, ${s}, ${ms}, ${month}, ${day}, ${wday}}, "${str(f)}"},`); });
+  for (const [k, fn] of [[10, (f) => C.renderDate(f, t, 'num')], [11, (f) => C.renderDate(f, t, 'en')], [12, (f) => C.renderWeekday(f, t)]]) {
+    const f = new Uint8Array(N); fn(f); L.push(`  {${k}, {${h}, ${m}, ${s}, ${ms}, ${month}, ${day}, ${wday}}, "${str(f)}"},`);
+  }
+}
+L.push('};');
+
+const day0 = 20000 * 86400;
+const infoCfgs = [C.INFO_DEFAULT, { enabled: true, clockSec: 20, dateSec: 0, weekdaySec: 7, dateFormat: 'num' }, { enabled: false, clockSec: 50, dateSec: 5, weekdaySec: 5, dateFormat: 'num' },
+  { enabled: true, clockSec: 50, dateSec: 0, weekdaySec: 0, dateFormat: 'en' }];
+L.push('static const InfoCase INFO_CASES[] = {');
+const PAGE = { clock: 0, date: 1, weekday: 2 };
+infoCfgs.forEach((c) => {
+  for (const sec of [0, 19, 20, 26, 27, 49, 50, 54, 55, 59, 60, 3601, 86399]) for (const dis of [-1, Math.floor((day0 + sec) / (c.clockSec + c.dateSec + c.weekdaySec))]) {
+    const r = C.infoPage(c, day0 + sec, dis);
+    L.push(`  {{${c.enabled}, ${c.clockSec}, ${c.dateSec}, ${c.weekdaySec}}, ${day0 + sec}LL, ${dis}LL, ${PAGE[r.page]}, ${r.cycle}LL},`);
+  }
+});
+L.push('};');
+L.push('static const MainCase MAIN_CASES[] = {');
+const mains = [{ mode: 'clock' }, { mode: 'work', work: 1, timeShow: 'interval', everyMin: 5, showSec: 10 }, { mode: 'work', work: 1, timeShow: 'key', everyMin: 5, showSec: 10 }, { mode: 'work', work: 2, timeShow: 'interval', everyMin: 1, showSec: 3 }];
+mains.forEach((m) => { for (const sec of [0, 2, 3, 9, 10, 59, 60, 299, 300, 305, 310]) for (const ku of [0, day0 + 5]) {
+  L.push(`  {{${m.mode === 'work'}, ${m.work || 0}, ${m.timeShow === 'interval'}, ${m.everyMin || 0}, ${m.showSec || 0}}, ${day0 + sec}LL, ${ku}LL, ${C.mainShowsTime(m, day0 + sec, ku)}},`);
+} });
+L.push('};');
+
+// ---------- 穿插動畫 ----------
+const MONSTER = { frames: [['.###.', '#o#o#', '#####', '.#.#.'], ['.###.', '#o#o#', '#####', '#...#']] };
+const mask = (row) => [...row].reduce((a, ch) => (a << 1) | (ch === '#' ? 1 : 0), 0);
+L.push(`static const uint16_t MONSTER_ROWS[] = {${MONSTER.frames.flat().map(mask).join(', ')}};`);
+L.push(`static const Interlude::Sprite MONSTER_SPRITE = {${MONSTER.frames[0][0].length}, ${MONSTER.frames[0].length}, ${MONSTER.frames.length}, MONSTER_ROWS};`);
+
+// 與 C++ 相同的時間推進：每次 advance 100ms，每 10 次過 1 秒，從 12:34:50 開始 (崩解會遇到換分鐘)
+const clockAt = (sec) => { const f = new Uint8Array(N); C.render(f, 'original', { h: Math.floor(sec / 3600) % 24, m: Math.floor(sec / 60) % 60, s: sec % 60, ms: 0, month: 11, day: 17, wday: 2 }); return f; };
+const START = 12 * 3600 + 34 * 60 + 50;
+const runs = [];
+L.push('static const uint32_t ANIM_HASHES[] = {');
+let hOff = 0;
+for (const id of I.IDS) for (const seed of [1234, 99]) {
+  const p = I.createPlayer(id, seed, { monster: MONSTER });
+  const out = new Uint8Array(N), hashes = [], full = [];
+  let sec = START, i = 0;
+  for (; i < 400 && !p.done; i++) {
+    if (i % 10 === 0 && i) sec++;
+    const input = { clock: clockAt(sec), minute: Math.floor(sec / 60) % 1440 };
+    p.advance(100, input);
+    p.render(out, input);
+    hashes.push(hash(out));
+    if (i % 25 === 0) full.push([i, str(out)]);
+  }
+  L.push(`  ${hashes.join(', ')},`);
+  runs.push({ id: I.IDS.indexOf(id), name: id, seed, n: hashes.length, off: hOff, elapsed: p.elapsed, full });
+  hOff += hashes.length;
+}
+L.push('};');
+L.push('static const AnimFull ANIM_FULL[] = {');
+runs.forEach((r, ri) => r.full.forEach(([i, s]) => L.push(`  {${ri}, ${i}, "${s}"},`)));
+L.push('};');
+L.push('static const AnimRun ANIM_RUNS[] = {');
+for (const r of runs) L.push(`  {${r.id}, "${r.name}", ${r.seed}u, ${r.n}, ${r.off}, ${r.elapsed}u},`);
+L.push('};');
+L.push(`static const uint32_t START_SEC = ${START};`);
+
+// 長時間的自動遊戲統計 (直接呼叫 step，不受段長限制)
+L.push('static const GameCase GAME_CASES[] = {');
+for (const seed of [1, 2, 3]) {
+  const s = I.createPlayer('snake', seed, {}), inp = { clock: new Uint8Array(N), minute: 0 };
+  for (let k = 0; k < 4000; k++) s.anim.step(inp);
+  const f = new Uint8Array(N); s.anim.render(f, inp);
+  L.push(`  {${I.IDS.indexOf('snake')}, ${seed}u, 4000, ${s.anim.restarts}, ${s.anim.eaten}, ${hash(f)}u},`);
+  const g = I.createPlayer('pong', seed, {});
+  for (let k = 0; k < 3000; k++) g.anim.step(inp);
+  const f2 = new Uint8Array(N); g.anim.render(f2, inp);
+  L.push(`  {${I.IDS.indexOf('pong')}, ${seed}u, 3000, ${g.anim.points}, 0, ${hash(f2)}u},`);
+}
+L.push('};');
+
+// ---------- 作品播放 ----------
+const pack = (f) => Array.from(Buffer.from(I.frameToB64(f), 'base64'));
+const wf = [0, 1, 2].map((k) => { const f = new Uint8Array(N); for (let i = k; i < N; i += 7) f[i] = 1; return f; });
+L.push(`static const uint8_t WORK_FRAMES[] = {${wf.map(pack).flat().join(', ')}};`);
+const works = [{ n: 1, delays: [1000] }, { n: 3, delays: [300, 200, 500] }, { n: 2, delays: [5000, 4000] }, { n: 3, delays: [20, 20, 20] }];
+L.push('static const WorkCase WORK_CASES[] = {');
+works.forEach((w, wi) => {
+  const p = I.createWorkPlayer({ id: 1, frames: wf.slice(0, w.n).map(I.frameToB64), delays: w.delays });
+  const out = new Uint8Array(N);
+  for (let t = 0; t <= 21000; t += 350) {
+    p.render(out);
+    L.push(`  {${wi}, ${w.n}, {${w.delays.concat([0, 0, 0]).slice(0, 3).join(', ')}}, ${p.elapsed}u, ${p.done}, ${hash(out)}u},`);
+    p.advance(350);
+  }
+});
+L.push('};');
+
+// ---------- 排程 ----------
+const ID = (x) => (x.startsWith('work:') ? 1000 + +x.slice(5) : I.IDS.indexOf(x));
+const sched = [
+  { name: 'random', cfg: Object.assign({}, I.SCHED_DEFAULT, { hourly: false }), ctx: { canPlay: true, night: false, hasMonster: true, works: [] }, secs: 6 * 3600 },
+  { name: 'hourly_fixed', cfg: Object.assign({}, I.SCHED_DEFAULT, { mode: 'fixed', fixedMin: 7 }), ctx: { canPlay: true, night: false, hasMonster: false, works: [] }, secs: 3 * 3600 },
+  { name: 'works', cfg: Object.assign({}, I.SCHED_DEFAULT, { ids: ['rain', 'work:3', 'work:9', 'monster'] }), ctx: { canPlay: true, night: false, hasMonster: false, works: [3] }, secs: 4 * 3600 },
+  { name: 'night', cfg: Object.assign({}, I.SCHED_DEFAULT), ctx: { canPlay: true, night: true, hasMonster: true, works: [] }, secs: 2 * 3600 },
+  { name: 'busy', cfg: Object.assign({}, I.SCHED_DEFAULT), ctx: { canPlay: false, night: false, hasMonster: true, works: [] }, secs: 2 * 3600 },
+  { name: 'off', cfg: Object.assign({}, I.SCHED_DEFAULT, { enabled: false }), ctx: { canPlay: true, night: false, hasMonster: true, works: [] }, secs: 3600 },
+];
+const base = day0 + 10 * 3600 + 7 * 60;
+L.push('static const SchedCase SCHED_CASES[] = {');
+sched.forEach((sc, si) => {
+  const st = I.createSchedule(), rng = I.makeRng(3), plays = [];
+  for (let t = 0; t < sc.secs; t++) { const id = I.scheduleTick(sc.cfg, st, base + t, sc.ctx, rng); if (id) plays.push(`${t}:${ID(id)}`); }
+  const c = sc.cfg;
+  L.push(`  {"${sc.name}", {${c.enabled}, ${c.mode === 'fixed'}, ${c.fixedMin}, ${c.minMin}, ${c.maxMin}, ${c.hourly}, ${c.nightQuiet}}, "${c.ids.map(ID).join(',')}",`);
+  L.push(`   {${sc.ctx.canPlay}, ${sc.ctx.night}, ${sc.ctx.hasMonster}}, "${sc.ctx.works.join(',')}", ${sc.secs}, "${plays.join(' ')}"},`);
+});
+L.push('};');
+L.push(`static const int64_t SCHED_BASE = ${base}LL;`);
+
+const out = path.join(__dirname, 'build');
+fs.mkdirSync(out, { recursive: true });
+fs.writeFileSync(path.join(out, 'display_cases.inc'), L.join('\n') + '\n');
+console.log(`gen_display_cases: ${TIMES.length * 8} clock frames, ${runs.length} animation runs, ${sched.length} schedules`);

@@ -700,7 +700,7 @@
     return id;
   }
 
-  const api = { W, H, ANIMS, IDS, SIN, makeRng, createPlayer, createWorkPlayer, frameToB64, frameFromB64, SCHED_DEFAULT, createSchedule, scheduleTick };
+  const api = { W, H, ANIMS, IDS, SIN, ECG_BEAT, LIFE_SEEDS, makeRng, createPlayer, createWorkPlayer, frameToB64, frameFromB64, SCHED_DEFAULT, createSchedule, scheduleTick };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Interlude = api;
 })(typeof window !== 'undefined' ? window : globalThis);
