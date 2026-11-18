@@ -307,7 +307,19 @@ const S1 = strip(50, 9, (x, y) => (x < 20 && y === 4) || (x >= 30 && x % 4 === 0
   p.render(out); check(px(out, 11, 0) === 1 && px(out, 11, 8) === 0, 'ticker tall: starts at the top');
   p.advance(1200 + 90 * 3); p.render(out); check(lit(out) === 0, 'ticker tall: pans down (fast 90ms per row)');
   p.advance(90 * 4); p.render(out); check(px(out, 11, 8) === 1 && px(out, 11, 0) === 0, 'ticker tall: reaches the bottom');
-  p.advance(1199); check(!p.done, 'ticker tall: holds at the bottom'); p.advance(1); check(p.done, 'ticker tall: then ends'); }
+  p.advance(1199); p.render(out); check(!p.done && px(out, 11, 8) === 1, 'ticker tall: holds at the bottom');
+  p.advance(1 + 90 * 3); p.render(out); check(lit(out) === 0, 'ticker tall: then pans back up (90ms per row)');
+  p.advance(90 * 3); p.render(out); check(!p.done && px(out, 11, 0) === 0, 'ticker tall: not at the top yet');
+  p.advance(89); check(!p.done, 'ticker tall: still panning'); p.advance(1); p.render(out);
+  check(p.done && px(out, 11, 0) === 1 && px(out, 11, 8) === 0, 'ticker tall: back at the top = one pass, then ends');
+  check(p.elapsed === 1200 + 630 + 1200 + 630, `ticker tall: total time (${p.elapsed})`); }
+// 字高 11 兩頁：第一頁來回一輪後，從上方推入第二頁
+{ const T2 = strip(50, 11, (x, y) => (x < 20 && y === 0) || (x >= 30 && x < 40 && y === 10));
+  const p = I.createTickerPlayer(mkTicker({ w: 50, h: 11, b64: I.packStrip(T2, 50, 11), breaks: [0, 30], speed: 'fast' })), out = new Uint8Array(N);
+  p.advance(1200 + 180 + 1200 + 180); p.render(out); check(px(out, 11, 0) === 1, 'ticker tall pages: page 1 back at the top');
+  p.advance(40); p.render(out); check(px(out, 11, 0) === 0, 'ticker tall pages: then pushes up to the next page');
+  p.advance(40 * 8); p.render(out); check(lit(out) === 0, 'ticker tall pages: page 2 shows its top rows first (its line is on row 10)');
+  p.advance(1200 + 180); p.render(out); check(px(out, 16, 8) === 1, 'ticker tall pages: page 2 pans down to its bottom row'); }
 // 左右捲動：從右邊進、左邊出
 { const p = I.createTickerPlayer(mkTicker({ w: 5, h: 9, b64: I.packStrip(strip(5, 9, (x) => x === 0), 5, 9), breaks: [0], mode: 'scroll', speed: 'slow' })), out = new Uint8Array(N);
   p.render(out); check(lit(out) === 0, 'ticker scroll: starts off-screen right');

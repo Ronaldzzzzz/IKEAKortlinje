@@ -26,7 +26,7 @@
   const FRAME_B64 = /^[A-Za-z0-9+/]{64}$/;
   // 跑馬燈：網頁轉好的點陣條 (w×h，位元 idx = y*w+x)；最多 5 則
   const TICKERS_KEY = 'kortlinje_tickers_v1', MAX_TICKERS = 5, TICKER_TEXT_BYTES = 300, TICKER_MAX_W = 1200, TICKER_MAX_H = 16;
-  const TICKER_PX = [8, 10, 12, 16], TICKER_MODES = ['page', 'scroll'], TICKER_SPEEDS = ['slow', 'mid', 'fast'];
+  const TICKER_PX = [8, 10, 12], TICKER_MODES = ['page', 'scroll'], TICKER_SPEEDS = ['slow', 'mid', 'fast'];
   const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
   const ok = (json = { ok: true }) => ({ status: 200, json });

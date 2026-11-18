@@ -99,7 +99,7 @@ check(C.mainShowsTime(mainI, day0 + 100, day0 + 105), 'main: key press also show
 
 // ---------- 數字字型 (字型與版面分開選) ----------
 const FONT_IDS = C.DIGIT_FONTS ? C.DIGIT_FONTS.map((d) => d.id) : [];
-check(FONT_IDS[0] === 'default' && FONT_IDS.length >= 5 && FONT_IDS.length <= 7, `digit fonts: default + 4-6 candidates (${FONT_IDS})`);
+check(FONT_IDS.join() === 'default,thin,heavy', `digit fonts: author kept default / thin / heavy (2026-11-18) (${FONT_IDS})`);
 check(C.FONT_STYLES && C.FONT_STYLES.join() === 'original,hybrid,date', 'digit fonts: apply to original / hybrid / date layouts');
 for (const d of (C.DIGIT_FONTS || []).slice(1)) {
   check(d.name && d.glyphs.length === 10, `${d.id}: name and 10 digits`);

@@ -5,12 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>中文跑馬燈試做</title>
 <!-- 試做頁 (throwaway)：比較 42×9 畫面上不同高度的中文點陣字。字型從 jsDelivr 載入，只在瀏覽器裡轉成點陣，不放進專案。
-     Fusion Pixel Font (OFL-1.1, TakWolf)、GNU Unifont (OFL-1.1 / GPL)。 -->
+     Fusion Pixel Font (OFL-1.1, TakWolf)。作者決定只用 Fusion Pixel (2026-11-18)。 -->
 <style>
   @font-face { font-family: FP8; src: url(https://cdn.jsdelivr.net/npm/@fontsource/fusion-pixel-8px-monospaced-tc@5.3.0/files/fusion-pixel-8px-monospaced-tc-latin-400-normal.woff2); }
   @font-face { font-family: FP10; src: url(https://cdn.jsdelivr.net/npm/@fontsource/fusion-pixel-10px-monospaced-tc@5.3.0/files/fusion-pixel-10px-monospaced-tc-latin-400-normal.woff2); }
   @font-face { font-family: FP12; src: url(https://cdn.jsdelivr.net/npm/@fontsource/fusion-pixel-12px-monospaced-tc@5.3.0/files/fusion-pixel-12px-monospaced-tc-latin-400-normal.woff2); }
-  @font-face { font-family: UNI16; src: url(https://cdn.jsdelivr.net/npm/@fontsource/unifont@5.3.0/files/unifont-latin-400-normal.woff2); }
   body { background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; margin: 0; padding: 16px; }
   h1 { font-size: 1.1rem; margin: 0 0 4px; }
   p.sub { color: #94a3b8; font-size: .85rem; margin: 0 0 12px; }
@@ -26,7 +25,7 @@
 </head>
 <body>
 <h1>中文跑馬燈試做：42×9 畫面的不同字高</h1>
-<p class="sub">每一列是同一句話的一種做法。字比 9 排高的，畫面會在字上上下移動（先停在上方、往下移、停在下方，再換下一頁）。右側小圖是整張畫布與目前看到的範圍。</p>
+<p class="sub">每一列是同一句話的一種做法。字比 9 排高的，畫面會上下掃描（停在上方 → 往下 → 停在下方 → 回到上方，再換下一頁）。右側小圖是整張畫布與目前看到的範圍。</p>
 <div class="ctl">
   <label>文字 <input type="text" id="txt" value="記得帶傘 生日快樂 鬱悶的星期一 讀書 Hello 123"></label>
   <label>移動速度 <input type="range" id="spd" min="40" max="400" value="140"> <span id="spdV"></span> ms / 排</label>
@@ -41,7 +40,6 @@ const MODES = [
   { id: 'fp8', font: 'FP8', px: 8, name: '8px', note: 'Fusion Pixel 8px' },
   { id: 'fp10', font: 'FP10', px: 10, name: '10px', note: 'Fusion Pixel 10px' },
   { id: 'fp12', font: 'FP12', px: 12, name: '12px', note: 'Fusion Pixel 12px' },
-  { id: 'uni16', font: 'UNI16', px: 16, name: '16px', note: 'GNU Unifont 16px' },
 ];
 
 // 用瀏覽器把點陣字型畫在原生大小，再以 alpha 門檻轉成點陣 (點陣字型在原生大小不會有灰階)
@@ -119,11 +117,11 @@ function frame(now) {
     const s = state[m.id];
     if (!s || !s.pages.length) continue;
     const travel = Math.max(0, s.height - H);
-    // 一頁的時間軸：停在上方 hold → 往下移 travel 排 → 停在下方 hold (不移動的字：只停 2×hold)
-    const dur = travel ? hold * 2 + travel * spd : hold * 2;
+    // 一頁的時間軸：停在上方 hold → 往下移 travel 排 → 停在下方 hold → 回到上方 (不移動的字：只停 2×hold)
+    const dur = travel ? hold * 2 + travel * spd * 2 : hold * 2;
     let t = now - s.t0;
     if (t >= dur) { s.page = (s.page + 1) % s.pages.length; s.t0 = now; t = 0; }
-    const off = !travel ? 0 : t < hold ? 0 : t < hold + travel * spd ? Math.floor((t - hold) / spd) : travel;
+    const p = travel * spd, off = !travel ? 0 : t < hold ? 0 : t < hold + p ? Math.floor((t - hold) / spd) : t < 2 * hold + p ? travel : travel - Math.min(travel, Math.floor((t - 2 * hold - p) / spd));
     const yPad = travel ? 0 : Math.floor((H - s.height) / 2);
     const page = s.pages[s.page];
     const led = document.getElementById('led_' + m.id).getContext('2d');

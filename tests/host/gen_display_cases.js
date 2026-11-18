@@ -21,6 +21,11 @@ for (const [h, m, s, ms, month, day, wday] of TIMES) {
     const f = new Uint8Array(N); fn(f); L.push(`  {${k}, {${h}, ${m}, ${s}, ${ms}, ${month}, ${day}, ${wday}}, "${str(f)}"},`);
   }
 }
+// 數字字型：kind = 100 + 字型 * 10 + 樣式 (只套用在原廠 / 折衷 / 時間＋日期，其他樣式也列入以確認不受影響)
+for (const [h, m, s, ms, month, day, wday] of TIMES) {
+  const t = { h, m, s, ms, month, day, wday };
+  C.DIGIT_FONTS.forEach((d, fi) => { if (fi) C.STYLE_IDS.forEach((st, si) => { const f = new Uint8Array(N); C.render(f, st, t, d.id); L.push(`  {${100 + fi * 10 + si}, {${h}, ${m}, ${s}, ${ms}, ${month}, ${day}, ${wday}}, "${str(f)}"},`); }); });
+}
 // 中文日期 / 星期：13 = 11月17日、14 = NOV 17日、15 = 星期二、16 = 週二
 for (let mo = 1; mo <= 12; mo++) for (const day of [1, 9, 10, 28, 31]) {
   const t = { h: 0, m: 0, s: 0, ms: 0, month: mo, day, wday: (mo + day) % 7 };
@@ -196,6 +201,7 @@ const tks = [
   { id: 3, w: 60, h: 16, breaks: [0, 33], mode: 'page', speed: 'slow', fn: (x, y) => (x ^ y) % 5 === 0 },
   { id: 4, w: 90, h: 9, breaks: [0], mode: 'scroll', speed: 'fast', fn: (x, y) => (x * y) % 7 === 1 },
   { id: 5, w: 30, h: 8, breaks: [0], mode: 'scroll', speed: 'slow', fn: (x, y) => y === x % 8 },
+  { id: 6, w: 100, h: 11, breaks: [0, 30, 70], mode: 'page', speed: 'mid', fn: (x, y) => (x * 5 + y * 2) % 9 < 3 && x % 30 < 26 },
 ];
 const tkBytes = [], tkRuns = [], tkHashes = [];
 for (const t of tks) {

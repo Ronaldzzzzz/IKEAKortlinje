@@ -308,7 +308,7 @@ const STR = {
   },
   disp: {
     panes: { clock: '時鐘', interlude: '穿插動畫', works: '作品', tickers: '跑馬燈' },
-    tkNew: '＋ 新增跑馬燈', tkTitle: '跑馬燈', tkText: '文字', tkSize: '字高', tkSizes: { 8: '8px（小）', 10: '10px（建議，剛好 9 排）', 12: '12px（上下移動）', 16: '16px（上下移動，最清楚）' },
+    tkNew: '＋ 新增跑馬燈', tkTitle: '跑馬燈', tkText: '文字', tkSize: '字高', tkSizes: { 8: '8px（小）', 10: '10px（建議，剛好 9 排）', 12: '12px（較大，上下掃描）' },
     tkMode: '播放方式', tkModes: { page: '上下分頁', scroll: '左右捲動' }, tkSpeed: '速度', tkSpeeds: { slow: '慢', mid: '中', fast: '快' },
     tkAtOn: '每天固定時刻播放', tkAt: '時刻', tkEdit: '編輯', tkScrollTall: '字高超過 9 排只能用上下分頁',
     tkInfo: (pages, w) => `${pages} 頁・寬 ${w} 格`, tkLoading: '載入字型中…', tkOffline: '無法從網路載入點陣字型，改用這台裝置的字型（效果較差）',
@@ -1228,13 +1228,12 @@ async function saveWork(name, frames, delays, errEl) {
   return true;
 }
 
-// ---- 跑馬燈：用 CDN 的開源點陣字型在這台裝置上轉成點陣 (Fusion Pixel 8/10/12px 繁體、GNU Unifont 16px，皆為 OFL-1.1) ----
+// ---- 跑馬燈：用 CDN 的開源點陣字型在這台裝置上轉成點陣 (Fusion Pixel 8/10/12px 繁體，OFL-1.1；支援多語言) ----
 const TK_CDN = 'https://cdn.jsdelivr.net/npm/@fontsource/';
 const TK_FONTS = {
   8: 'fusion-pixel-8px-monospaced-tc@5.3.0/files/fusion-pixel-8px-monospaced-tc-latin-400-normal.woff2',
   10: 'fusion-pixel-10px-monospaced-tc@5.3.0/files/fusion-pixel-10px-monospaced-tc-latin-400-normal.woff2',
   12: 'fusion-pixel-12px-monospaced-tc@5.3.0/files/fusion-pixel-12px-monospaced-tc-latin-400-normal.woff2',
-  16: 'unifont@5.3.0/files/unifont-latin-400-normal.woff2',
 };
 const tkFontP = {};
 function tkFont(px) {                      // 回傳 Promise<字型名稱 | null (載入失敗)>
@@ -1310,7 +1309,7 @@ async function openTicker(id) {
   if (id) {
     const r = await api('GET', `/api/tickers/${id}`);
     if (r.status !== 200) { dflash('tickers', dispErr(r)); return; }
-    Object.assign(tk, { px: r.json.px, mode: r.json.mode, speed: r.json.speed, at: r.json.at });
+    Object.assign(tk, { px: TK_FONTS[r.json.px] ? r.json.px : 12, mode: r.json.mode, speed: r.json.speed, at: r.json.at });
     text = r.json.text;
   }
   $('tkTitle').textContent = T.tkTitle; $('tkCancel').textContent = STR.cancel; $('tkSave').textContent = STR.save;

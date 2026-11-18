@@ -38,7 +38,8 @@ int main() {
   int cf = 0;
   for (const ClockCase &c : CLOCK_CASES) {
     uint8_t f[NPX] = {};
-    if (c.kind < 10) render(f, (Style)c.kind, c.t);
+    if (c.kind >= 100) render(f, (Style)(c.kind % 10), c.t, (DigitFont)((c.kind - 100) / 10));
+    else if (c.kind < 10) render(f, (Style)c.kind, c.t);
     else if (c.kind == 10) renderDate(f, c.t, DATE_NUM);
     else if (c.kind == 11) renderDate(f, c.t, DATE_EN);
     else if (c.kind == 12) renderWeekday(f, c.t);
@@ -52,6 +53,8 @@ int main() {
   fails += cf;
   printf("clock face: %d/%d frames match simulator\n", (int)(sizeof CLOCK_CASES / sizeof *CLOCK_CASES) - cf, (int)(sizeof CLOCK_CASES / sizeof *CLOCK_CASES));
   for (int i = 0; i < STYLE_COUNT; i++) { total++; if (styleFromId(DisplayData::STYLE_IDS[i]) != i) { fails++; printf("FAIL styleFromId %d\n", i); } }
+  for (int i = 0; i < FONT_COUNT; i++) { total++; if (digitFontFromId(DisplayData::DIGIT_FONT_IDS[i]) != i) { fails++; printf("FAIL digitFontFromId %d\n", i); } }
+  total++; if (digitFontFromId("dots") != -1) { fails++; printf("FAIL digitFontFromId removed font\n"); }
   // 錯過提示的像素一律落在沒亮的位置 (與模擬器的檢查相同)
   for (int st = 0; st < STYLE_COUNT; st++) for (int h = 0; h < 24; h++) for (int m = 0; m < 60; m += 3) {
     uint8_t f[NPX] = {}; render(f, (Style)st, {h, m, m, 700, 11, 17, 2});
