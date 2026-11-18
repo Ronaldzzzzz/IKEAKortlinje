@@ -146,14 +146,33 @@ inline int fpWidth(const char *s) {
   while (*s) { const int g = fpGlyph(s, &n); if (g >= 0) w += DisplayData::FP10_W[g]; s += n; }
   return w > 0 ? w - 1 : 0;
 }
-inline void drawTextFP(uint8_t *f, const char *s) {
-  int x = (W - fpWidth(s)) / 2, n;                        // 寬度 <= 42，非負
+inline void drawTextFPAt(uint8_t *f, const char *s, int x) {
+  int n;
   while (*s) {
     const int g = fpGlyph(s, &n);
     if (g >= 0) { blit(f, DisplayData::FP10_ROWS[g], 9, DisplayData::FP10_W[g], x, 0); x += DisplayData::FP10_W[g]; }
     s += n;
   }
 }
+inline void drawTextFP(uint8_t *f, const char *s) { drawTextFPAt(f, s, (W - fpWidth(s)) / 2); }   // 置中；寬度 <= 42，非負
+
+// ---------- 配網熱點畫面 (規格書第五節第 6-1 點；無文字說明，只有圖示與熱點名稱末碼) ----------
+// Wi-Fi 圖示 11x8：第 0 層 = 點、第 1~3 層 = 由內往外的弧；放在 x = 15、y = 1
+inline void renderWifi(uint8_t *f, int arcs) {
+  for (int k = 0; k <= (arcs < 3 ? arcs : 3); k++) blit(f, DisplayData::WIFI_ROWS[k], 8, 11, 15, 1);
+}
+// 熱點模式：圖示與熱點名稱末 4 碼每 2 秒交替
+inline void renderSetupAp(uint8_t *f, const char *suffix, uint32_t ms) { if ((ms / 2000) % 2) drawText9(f, suffix); else renderWifi(f, 3); }
+// 連線中：弧線由內往外每 400ms 亮一道
+inline void renderConnecting(uint8_t *f, uint32_t ms) { renderWifi(f, (int)((ms / 400) % 4)); }
+// 連線成功：IP 從右往左捲 2 次 (每欄 50ms)
+static const uint32_t IP_COL_MS = 50;
+inline int ipPass(const char *ip) { return W + fpWidth(ip) + 1; }
+inline uint32_t ipScrollMs(const char *ip) { return 2u * ipPass(ip) * IP_COL_MS; }
+inline void renderIp(uint8_t *f, const char *ip, uint32_t ms) { drawTextFPAt(f, ip, W - (int)((ms / IP_COL_MS) % ipPass(ip))); }
+// 連不上而退回熱點時：時鐘照常，每分鐘 :40~:44 改顯示熱點提示
+inline bool apHintShows(int64_t localSec) { const int s = (int)(((localSec % 60) + 60) % 60); return s >= 40 && s <= 44; }
+
 inline void appendStr(char *buf, int &n, const char *s) { while (*s) buf[n++] = *s++; buf[n] = 0; }
 inline void appendInt(char *buf, int &n, int v) { if (v >= 10) buf[n++] = '0' + v / 10; buf[n++] = '0' + v % 10; buf[n] = 0; }
 

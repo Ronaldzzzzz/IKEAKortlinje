@@ -151,5 +151,28 @@ check(wkLit && wk.size === 21, `weekdays drawn and distinct in all formats (${wk
 { const a = frame(), b = frame(); C.renderWeekday(a, T(1, 1, 2)); C.renderWeekday(b, T(1, 1, 2), 'en'); check(same(a, b), 'weekday default format = en'); }
 check(C.FP10 && '月日星期週一二三四五六'.split('').every((ch) => C.FP10[ch] && C.FP10[ch].w === 10 && C.FP10[ch].rows.length === 9), 'CJK glyphs present, 10 wide (incl. spacing), 9 rows');
 
+// ---------- 配網熱點畫面 (規格書第五節第 6-1 點) ----------
+check(C.FP10 && C.FP10['.'] && C.FP10['.'].w === 5 && C.FP10['.'].rows.join() === '0,0,0,0,0,0,0,4,0', 'setup: FP10 has "." (from Fusion Pixel 10px)');
+const wifiF = (arcs) => { const f = frame(); if (C.renderWifi) C.renderWifi(f, arcs); return f; };
+const bbox = (f) => { let x0 = 99, x1 = -1, y0 = 99, y1 = -1; for (let y = 0; y < 9; y++) for (let x = 0; x < 42; x++) if (f[y * 42 + x]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return [x0, x1, y0, y1]; };
+check(lit(wifiF(0)) === 1, 'setup: wifi icon with 0 arcs = just the dot');
+check([0, 1, 2].every((k) => lit(wifiF(k)) < lit(wifiF(k + 1))), 'setup: each arc adds pixels');
+check([0, 1, 2].every((k) => wifiF(k).every((v, i) => !v || wifiF(k + 1)[i])), 'setup: arcs light from the inside out');
+{ const [x0, x1, y0, y1] = bbox(wifiF(3)); check(Math.abs(x0 + x1 - 41) <= 1 && x1 - x0 === 10 && y1 - y0 === 7, `setup: full icon 11x8, centered (${x0}..${x1}, ${y0}..${y1})`); }
+const setupF = (ms) => { const f = frame(); if (C.renderSetupAp) C.renderSetupAp(f, '1A2B', ms); return f; };
+const t9 = (s) => { const f = frame(); C.renderText9 ? C.renderText9(f, s) : 0; return f; };
+check(same(setupF(0), wifiF(3)) && same(setupF(1999), wifiF(3)), 'setup hotspot: wifi icon for 2s');
+check(same(setupF(2000), t9('1A2B')) && same(setupF(3999), t9('1A2B')) && lit(t9('1A2B')) > 20, 'setup hotspot: then the hotspot name suffix for 2s');
+check(same(setupF(4000), wifiF(3)), 'setup hotspot: alternates');
+const connF = (ms) => { const f = frame(); if (C.renderConnecting) C.renderConnecting(f, ms); return f; };
+check(same(connF(0), wifiF(0)) && same(connF(400), wifiF(1)) && same(connF(1200), wifiF(3)) && same(connF(1600), wifiF(0)), 'setup connecting: arcs light up every 400ms');
+const IP = '192.168.1.23', ipW = 12 * 5 - 1;
+const ipF = (ms) => { const f = frame(); if (C.renderIp) C.renderIp(f, IP, ms); return f; };
+check(C.IP_COL_MS === 50 && C.ipScrollMs && C.ipScrollMs(IP) === 2 * (42 + ipW + 1) * 50, `setup ip: scrolls twice at 50ms per column (${C.ipScrollMs && C.ipScrollMs(IP)})`);
+check(lit(ipF(0)) === 0, 'setup ip: starts off-screen right');
+{ const f = ipF(42 * 50), g = ipF(41 * 50); let a = false, b = false; for (let y = 0; y < 9; y++) { if (f[y * 42 + 1]) a = true; if (g[y * 42 + 2]) b = true; } check(a && b, 'setup ip: moves one column per 50ms (glyph 1 has a blank left column)'); }
+check(lit(ipF((42 + ipW + 1) * 50 - 1)) === 0 && lit(ipF((42 + ipW + 1 + 42) * 50)) > 0, 'setup ip: second pass starts again from the right');
+check(C.apHintShows && [39, 40, 44, 45].map((s) => C.apHintShows(20000 * 86400 + 600 + s)).join() === 'false,true,true,false', 'setup lost: hotspot hint at :40~:44 every minute');
+
 console.log(`clock face: ${total - fails}/${total} passed`);
 process.exit(fails ? 1 : 0);
