@@ -443,10 +443,36 @@
       return ok();
     });
 
+    // ---- 配網熱點 (規格書第五節第 6-1 點)：host.wifi = { net(), scan(), connect(ssid, pass), status() }，沒有時當作已連線 ----
+    const net = () => (host.wifi ? host.wifi.net() : { mode: 'sta', reason: 'new', apName: '', ssid: '', ip: '' });
+    // 第一次設定 (熱點、沒存過 Wi-Fi) 不需配對；連不上而退回熱點、或平常更換 Wi-Fi 都要配對
+    const wifiOpen = () => { const n = net(); return n.mode === 'ap' && n.reason === 'new'; };
+    route('GET', '/api/net', () => { const n = net(); return ok({ mode: n.mode, reason: n.reason, apName: n.apName, ssid: n.ssid, ip: n.ip }); });
+    route('GET', '/api/wifi/scan', () => {
+      const best = new Map();
+      for (const x of host.wifi ? host.wifi.scan() : []) if (x.ssid && (!best.has(x.ssid) || x.rssi > best.get(x.ssid).rssi)) best.set(x.ssid, { ssid: x.ssid, rssi: x.rssi, secure: !!x.secure });
+      return ok({ networks: [...best.values()].sort((a, b) => b.rssi - a.rssi) });
+    });
+    route('GET', '/api/wifi/status', () => ok(host.wifi ? host.wifi.status() : { phase: 'idle' }));
+    route('POST', '/api/wifi/connect', (_, body) => {
+      const b = body || {};
+      if (!(typeof b.ssid === 'string' && b.ssid.length >= 1 && b.ssid.length <= 32)) return fail(400, 'ssid');
+      if (!(typeof b.pass === 'string' && (b.pass === '' || (b.pass.length >= 8 && b.pass.length <= 63)))) return fail(400, 'pass');
+      if (!host.wifi) return fail(503, 'unavailable');
+      if (host.wifi.status().phase === 'connecting') return fail(409, 'busy');
+      host.wifi.connect(b.ssid, b.pass);
+      host.log(`網頁要求連線 Wi-Fi：${b.ssid}`);
+      return ok();
+    });
+    const SETUP_ROUTES = ['/api/net', '/api/wifi/scan', '/api/wifi/status', '/api/wifi/connect', '/api/pair/start', '/api/pair/cancel', '/api/pair/confirm'];
+
     function handle(method, path, body, token) {
       const p = String(path).split('?')[0];
       let dev = null;
-      if (PROTECTED.some((x) => p === x || p.startsWith(x + '/')) && !(dev = authorize(token))) return fail(401, 'pair');
+      // 熱點模式只開放配網與配對
+      if (net().mode === 'ap' && !SETUP_ROUTES.includes(p)) return fail(503, 'setup');
+      const wifiProtected = (p === '/api/wifi/connect' && !wifiOpen()) || ((p === '/api/wifi/scan' || p === '/api/wifi/status') && net().mode === 'sta');
+      if ((wifiProtected || PROTECTED.some((x) => p === x || p.startsWith(x + '/'))) && !(dev = authorize(token))) return fail(401, 'pair');
       for (const r of routes) {
         if (r.method !== method) continue;
         const m = r.re.exec(p);

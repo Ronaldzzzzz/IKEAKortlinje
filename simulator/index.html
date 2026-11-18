@@ -161,21 +161,9 @@
       box-shadow: 0 0 20px rgba(0,0,0,0.8);
     }
 
-    /* 整體版面：左邊時鐘 + 測試面板，右邊固定手機框 */
+    /* 整體版面：時鐘 + 開發測試面板 (設定網頁另開視窗) */
     .workspace { display: flex; gap: 24px; align-items: flex-start; justify-content: center; width: 100%; max-width: 1440px; }
     .main-col { flex: 1 1 auto; min-width: 0; max-width: 980px; display: flex; flex-direction: column; align-items: center; gap: 20px; }
-    .phone-col { flex: none; position: sticky; top: 16px; }
-    .phone-col .card { padding: 14px 16px; }
-    .phone-frame { display: block; width: 395px; max-width: 100%; height: min(800px, calc(100vh - 110px)); min-height: 560px;
-      border: 10px solid #111; border-radius: 36px; background: #000; }
-    /* 手機框橫拿：浮在畫面中央 (844×390，約 iPhone 橫向) */
-    .phone-frame.landscape { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 50;
-      width: min(864px, 96vw); height: 410px; min-height: 0; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .65); }
-    body.phone-landscape #btnPhoneRotate { position: fixed; top: 16px; right: 16px; z-index: 51; }
-    @media (max-width: 1260px) {
-      .workspace { flex-direction: column; align-items: center; }
-      .phone-col { position: static; }
-    }
 
     /* 控制面板區塊 */
     .controls-grid {
@@ -340,42 +328,44 @@
 
     <!-- 模式選擇 -->
     <div class="card">
-      <h3>📟 運行模式與時鐘樣式切換</h3>
+      <h3>📟 運行模式（KEY 3 切換時鐘樣式）</h3>
       <div class="btn-group">
         <button class="opt-btn active" id="btnModeClock">🕒 一般時鐘</button>
         <button class="opt-btn" id="btnModeTama">👾 像素怪獸模式</button>
         <button class="opt-btn primary" id="btnRandomAlarm">⏰ 觸發隨機盲盒鬧鐘</button>
       </div>
-      <div style="margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border);">
-        <div style="font-size: 0.82rem; color: #cbd5e1; margin-bottom: 6px; font-weight: 600;">🎨 時鐘畫面樣式選擇（亦可按上方 KEY 3 切換）：</div>
-        <div class="btn-group" id="clockStyleBtns"></div>
-        <div style="font-size:0.75rem; color:#94a3b8; margin:6px 0 4px;">🔤 數字字型（套用在原廠、折衷版、時間＋日期；候選待篩選）</div>
-        <div class="btn-group" id="digitFontBtns"></div>
-        <div style="margin-top: 10px; font-size: 0.82rem; color: #cbd5e1;">
-          <label><input type="checkbox" id="infoEnabled"> 日期 / 星期輪播</label>
-          時鐘 <input type="number" id="infoClockSec" min="5" max="600" style="width:4.2em"> 秒 →
-          日期 <input type="number" id="infoDateSec" min="0" max="60" style="width:3.6em"> 秒 →
-          星期 <input type="number" id="infoWeekdaySec" min="0" max="60" style="width:3.6em"> 秒；
-          日期格式 <select id="infoDateFormat"><option value="num">11/17</option><option value="en">NOV 17</option><option value="zh">11月17日</option><option value="enzh">NOV 17日</option></select>
-          星期 <select id="infoWeekdayFormat"><option value="en">TUE</option><option value="zh">星期二</option><option value="short">週二</option></select>
-          <span style="color:var(--text-muted)">（對齊整分鐘；輪播中按任一鍵回時鐘）</span>
+      <div style="margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); font-size: 0.82rem; color: #cbd5e1;">
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+          <b>📱 設定網頁</b>（= ESP32 會提供的網頁；使用者設定只在這裡改）
+          <button class="opt-btn primary" id="btnWebuiPhone">📱 手機尺寸</button>
+          <button class="opt-btn" id="btnWebuiPc">🖥️ 電腦</button>
         </div>
+        <div id="settingsSummary" style="margin-top:6px; color: var(--text-muted);"></div>
       </div>
       <p style="margin-top:10px; font-size:0.8rem; color:var(--text-muted);" id="modeDesc">
       </p>
     </div>
 
+    <!-- Wi-Fi 狀態 (配網熱點測試) -->
+    <div class="card">
+      <h3>📶 Wi-Fi 狀態（測試配網熱點）</h3>
+      <div class="btn-group">
+        <button class="opt-btn" data-wifi="sta">✅ 已連線</button>
+        <button class="opt-btn" data-wifi="new">🆕 未設定（熱點）</button>
+        <button class="opt-btn" data-wifi="lost">⚠️ 連不上（退回熱點）</button>
+      </div>
+      <div style="margin-top:8px; font-size:0.82rem; color:#cbd5e1;">
+        下次連線結果 <select id="wifiNext"><option value="ok">成功</option><option value="auth">密碼錯誤</option><option value="notfound">找不到網路</option></select>
+        <span id="wifiStatus" style="margin-left:8px; color: var(--text-muted);"></span>
+      </div>
+      <p style="margin-top:8px; font-size:0.78rem; color:var(--text-muted);">熱點模式時設定網頁只會顯示配網畫面（真實時鐘：手機連熱點 IKEA-Clock-1A2B → 192.168.4.1）。模擬器連線 3 秒、成功後熱點保留 10 秒。</p>
+    </div>
+
     <!-- 穿插動畫 -->
     <div class="card" style="grid-column: span 2;">
-      <h3>🎞️ 穿插動畫（時鐘畫面每隔一段時間插播；點名稱立即播放）</h3>
+      <h3>🎞️ 穿插動畫（點名稱立即播放；排程與清單在設定網頁「🎨 畫面」改，暗色 = 未勾選）</h3>
       <div style="font-size: 0.82rem; color: #cbd5e1; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center;">
-        <label><input type="checkbox" id="ilEnabled"> 啟用</label>
-        <label><input type="radio" name="ilMode" value="random" id="ilModeRandom"> 隨機 <input type="number" id="ilMin" min="1" max="120" style="width:3.6em">～<input type="number" id="ilMax" min="1" max="120" style="width:3.6em"> 分鐘</label>
-        <label><input type="radio" name="ilMode" value="fixed" id="ilModeFixed"> 固定每 <input type="number" id="ilFixed" min="1" max="120" style="width:3.6em"> 分鐘</label>
-        <label><input type="checkbox" id="ilHourly"> 整點播一段</label>
-        <label><input type="checkbox" id="ilNight"> 夜間調暗時段不播</label>
         <button class="opt-btn" id="ilNext">⏭ 快轉到下一段</button>
-        <button class="opt-btn" id="ilAll">全選 / 全不選</button>
         <span id="ilStatus" style="color: var(--text-muted);"></span>
       </div>
       <div id="ilList" style="margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px;"></div>
@@ -537,20 +527,6 @@
   </div>
   </div><!-- /main-col -->
 
-  <!-- 右側固定：手機設定網頁 -->
-  <aside class="phone-col">
-  <!-- 手機設定網頁 (正式介面，之後直接嵌入韌體) -->
-  <div class="card" id="phoneCard">
-    <h3 style="display:flex; justify-content:space-between; align-items:center; gap:8px;">📱 手機設定網頁
-      <span><button class="opt-btn" id="btnPhoneRotate" title="把手機框轉成橫向，模擬橫拿手機（塗鴉需要橫拿）">↻ 橫拿</button>
-      <button class="opt-btn" id="btnWebuiWindow" title="同一個網頁開在新視窗，模擬用電腦瀏覽器操作（例如塗鴉）">🖥️ 開大視窗</button></span></h3>
-    <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:8px;">與時鐘連動的設定網頁；韌體版會由 ESP32 直接提供同一個頁面。</p>
-    <div style="display:flex; justify-content:center;">
-      <iframe id="phoneFrame" src="about:blank" title="手機設定網頁"
-        class="phone-frame"></iframe>
-    </div>
-  </div>
-  </aside>
   </div><!-- /workspace -->
 
   <script src="alarm_core.js"></script>
@@ -3042,6 +3018,7 @@
       ilDt = Math.min(250, loopNow - ilLastMs); ilLastMs = loopNow;
       if (interludePlayer && currentMode !== 'CLOCK') stopInterlude('鬧鐘 / 切換模式');
       monUpdate(performance.now()); // 寵物世界不論顯示哪個模式都持續運作
+      wifiTick(loopNow);
 
       // A. 一般時鐘模式：樣式與日期 / 星期輪播都在 clock_face.js
       if (currentMode === 'CLOCK') {
@@ -3053,8 +3030,11 @@
         const t = { h, m: d.getMinutes(), s: d.getSeconds(), ms: Math.floor(Date.now() % 1000),
           month: d.getMonth() + 1, day: d.getDate(), wday: d.getDay() };
         const localSec = nowSec - d.getTimezoneOffset() * 60;
-        interludeTick(localSec, t);
-        if (interludePlayer) {
+        if (!setupNoTime()) interludeTick(localSec, t);
+        if (renderWifiScreen(buffer, loopNow, localSec)) {
+          // 配網畫面 (熱點 / 連線中 / IP)：優先於時鐘與穿插動畫；配對碼仍會蓋在最上層
+          infoNow = { page: 'clock', cycle: -1 };
+        } else if (interludePlayer) {
           // 穿插動畫：整個畫面換成動畫 (時鐘畫面只給數字崩解當素材)
           ilClock.fill(0);
           ClockFace.render(ilClock, currentClockStyle, t, SIM_SETTINGS.digitFont);
@@ -3990,34 +3970,17 @@
     const styleInfo = (id) => ClockFace.STYLES.find((x) => x.id === id);
     const clockStyleDesc = (id) => { const st = styleInfo(id); return `🕒 目前為【${st.name}】：${st.desc}`; };
 
-    // 時鐘樣式按鈕由 ClockFace.STYLES 產生
-    (function buildClockStyleButtons() {
-      const box = document.getElementById('clockStyleBtns');
-      for (const st of ClockFace.STYLES) {
-        const b = document.createElement('button');
-        b.className = 'opt-btn';
-        b.id = 'btnClockStyle_' + st.id;
-        b.textContent = st.name;
-        b.onclick = () => setClockStyle(st.id);
-        box.appendChild(b);
-      }
-    })();
-
-    // 數字字型按鈕 (字型與版面分開選)
-    function syncDigitFontUi() {
-      for (const d of ClockFace.DIGIT_FONTS) { const b = document.getElementById('btnDigitFont_' + d.id); if (b) b.classList.toggle('active', d.id === (SIM_SETTINGS.digitFont || 'default')); }
+    // 目前設定摘要 (唯讀；設定只在設定網頁改)
+    function updateSettingsSummary() {
+      const el = document.getElementById('settingsSummary');
+      if (!el || typeof SIM_SETTINGS === 'undefined') return;
+      const font = (ClockFace.DIGIT_FONTS.find((d) => d.id === SIM_SETTINGS.digitFont) || ClockFace.DIGIT_FONTS[0]).name;
+      const info = SIM_SETTINGS.info, il = SIM_SETTINGS.interlude;
+      const dateFmt = { num: '11/17', en: 'NOV 17', zh: '11月17日', enzh: 'NOV 17日' }[info.dateFormat] || '11/17';
+      const wdFmt = { en: 'TUE', zh: '星期二', short: '週二' }[info.weekdayFormat] || 'TUE';
+      const ilText = !il.enabled ? '穿插關閉' : il.mode === 'fixed' ? `穿插每 ${il.fixedMin} 分` : `穿插 ${il.minMin}～${il.maxMin} 分`;
+      el.textContent = `目前：${styleInfo(currentClockStyle).name}・${font}・${info.enabled ? `輪播 ${dateFmt} / ${wdFmt}` : '輪播關閉'}・${ilText}（${il.ids.length} 段）・怪獸提醒${SIM_SETTINGS.petAlert && SIM_SETTINGS.petAlert.enabled ? '開' : '關'}${SIM_SETTINGS.main.mode === 'work' ? '・主畫面為作品' : ''}`;
     }
-    (function buildDigitFontButtons() {
-      const box = document.getElementById('digitFontBtns');
-      for (const d of ClockFace.DIGIT_FONTS) {
-        const b = document.createElement('button');
-        b.className = 'opt-btn';
-        b.id = 'btnDigitFont_' + d.id;
-        b.textContent = d.name;
-        b.onclick = () => { applySimSettings({ digitFont: d.id }); if (currentMode !== 'CLOCK') switchMode('CLOCK'); };
-        box.appendChild(b);
-      }
-    })();
 
     function setClockStyle(style) {
       if (!styleInfo(style)) style = 'hybrid';
@@ -4025,8 +3988,8 @@
       if (currentMode !== 'CLOCK') {
         switchMode('CLOCK');
       }
-      for (const st of ClockFace.STYLES) document.getElementById('btnClockStyle_' + st.id).classList.toggle('active', st.id === style);
       document.getElementById('modeDesc').textContent = clockStyleDesc(style);
+      updateSettingsSummary();
     }
 
     function switchMode(m) {
@@ -4173,6 +4136,7 @@
 
     let alarmTickLast = 0;
     function alarmTick() {
+      if (setupNoTime()) return;   // 第一次設定：還沒校時，不排程鬧鐘 (第五節第 3-1 點)
       const now = simNow();
       if (now === alarmTickLast) return;
       alarmTickLast = now;
@@ -4280,7 +4244,7 @@
     }
 
     /* =====================================================================
-     * 10. 模擬時鐘端 API (device_api.js)：手機框網頁經 postMessage 呼叫
+     * 10. 模擬時鐘端 API (device_api.js)：另開的設定網頁經 postMessage / BroadcastChannel 呼叫
      * ===================================================================== */
     // 怪獸分頁 (唯讀)：目前怪獸 + 圖鑑；造型點陣一併回傳，網頁不內建 40 張造型
     function monsterStatus() {
@@ -4308,16 +4272,15 @@
     function applySimSettings(b) {
       if (b.clockStyle) setClockStyle(b.clockStyle);
       for (const k of ['tz', 'brightness', 'nightDim', 'info', 'interlude', 'main', 'petAlert', 'digitFont']) if (k in b) SIM_SETTINGS[k] = b[k];
-      if (b.interlude) { ilSched.nextAt = null; if (typeof syncInterludeUi === 'function') syncInterludeUi(); }   // 網頁改的也同步到模擬器面板
-      if (b.info && typeof syncInfoUi === 'function') { infoDismissedCycle = -1; syncInfoUi(); }
-      if (b.digitFont) syncDigitFontUi();
+      if (b.interlude) { ilSched.nextAt = null; if (typeof syncInterludeUi === 'function') syncInterludeUi(); }
+      if (b.info) infoDismissedCycle = -1;
       if (b.petAlert) simLog(`怪獸提醒${b.petAlert.enabled ? '開啟' : '關閉'}`);
       if (b.main) { mainPlayer = null; mainKeyUntil = 0; simLog(b.main.mode === 'work' ? `主畫面改為作品 #${b.main.work}` : '主畫面改回時鐘'); }
       if (b.tz) simLog(`時區改為 ${b.tz}（模擬器沿用瀏覽器時區）`);
       if (b.wifi) { SIM_SETTINGS.wifi = { ssid: b.wifi.ssid, rssi: -60 }; simLog(`Wi-Fi 改為連線到「${b.wifi.ssid}」（模擬）`); }
       try { localStorage.setItem(SIM_SETTINGS_KEY, JSON.stringify(SIM_SETTINGS)); } catch (e) { /* 忽略 */ }
+      updateSettingsSummary();
     }
-    // 日期 / 星期輪播設定 (之後移到網頁「🎨 畫面」分頁)
     // ---------- 穿插動畫 (規則在 interlude.js；這裡只負責排程呼叫、畫面合成與設定面板) ----------
     let interludePlayer = null, ilLastSec = null;
     let mainPlayer = null, mainKeyUntil = 0, mainShowingWork = false;     // 主畫面為作品時的播放器 / 按鍵後顯示時間到幾點
@@ -4413,7 +4376,7 @@
       }
       for (const b of document.querySelectorAll('#ilList button')) b.classList.toggle('active', !!interludePlayer && b.dataset.id === interludePlayer.id);
     }
-    let syncInterludeUi = null, syncInfoUi = null;
+    let syncInterludeUi = null;
     (function bindInterludeControls() {
       const el = (id) => document.getElementById(id);
       const c = SIM_SETTINGS.interlude;
@@ -4422,67 +4385,19 @@
       const list = el('ilList');
       for (const id of Interlude.IDS) {
         const a = Interlude.ANIMS[id];
-        const row = document.createElement('div');
-        row.style.cssText = 'display:flex; align-items:center; gap:4px;';
-        const cb = document.createElement('input');
-        cb.type = 'checkbox'; cb.checked = c.ids.includes(id); cb.dataset.id = id;
-        cb.onchange = save;
         const b = document.createElement('button');
-        b.className = 'opt-btn'; b.dataset.id = id; b.style.flex = '1';
+        b.className = 'opt-btn'; b.dataset.id = id;
         b.textContent = a.name;
         b.title = `來源：${a.source}`;
         b.onclick = () => startInterlude(id, '手動');
-        row.append(cb, b);
-        list.appendChild(row);
+        list.appendChild(b);
       }
-      syncInterludeUi = () => {
-        const cur = SIM_SETTINGS.interlude;
-        el('ilEnabled').checked = cur.enabled;
-        el(cur.mode === 'fixed' ? 'ilModeFixed' : 'ilModeRandom').checked = true;
-        el('ilMin').value = cur.minMin; el('ilMax').value = cur.maxMin; el('ilFixed').value = cur.fixedMin;
-        el('ilHourly').checked = cur.hourly; el('ilNight').checked = cur.nightQuiet;
-        for (const x of list.querySelectorAll('input')) x.checked = cur.ids.includes(x.dataset.id);
-      };
+      // 未勾選的變暗 (勾選在設定網頁改)
+      syncInterludeUi = () => { for (const b of list.querySelectorAll('button')) b.style.opacity = SIM_SETTINGS.interlude.ids.includes(b.dataset.id) ? '' : '.45'; };
       syncInterludeUi();
-      function save() {
-        const n = (id, lo, hi) => Math.min(hi, Math.max(lo, Math.round(+el(id).value) || lo));
-        const minMin = n('ilMin', 1, 120), maxMin = Math.max(minMin, n('ilMax', 1, 120));
-        const interlude = {
-          enabled: el('ilEnabled').checked, mode: el('ilModeFixed').checked ? 'fixed' : 'random',
-          fixedMin: n('ilFixed', 1, 120), minMin, maxMin, hourly: el('ilHourly').checked, nightQuiet: el('ilNight').checked,
-          ids: [...list.querySelectorAll('input')].filter((x) => x.checked).map((x) => x.dataset.id)
-            .concat(SIM_SETTINGS.interlude.ids.filter((id) => id.startsWith('work:'))),   // 作品的勾選由網頁管理，保留
-        };
-        el('ilMax').value = maxMin;
-        ilSched.nextAt = null;                                              // 設定改了就重新計時
-        applySimSettings({ interlude });
-      }
-      for (const id of ['ilEnabled', 'ilModeRandom', 'ilModeFixed', 'ilMin', 'ilMax', 'ilFixed', 'ilHourly', 'ilNight']) el(id).onchange = save;
-      el('ilAll').onclick = () => { const boxes = [...list.querySelectorAll('input')]; const on = !boxes.every((x) => x.checked); boxes.forEach((x) => { x.checked = on; }); save(); };
       el('ilNext').onclick = () => { if (ilSched.nextAt !== null && ilLastSec !== null) ilSched.nextAt = ilLastSec + 1; };
     })();
 
-    (function bindInfoControls() {
-      const el = (id) => document.getElementById(id);
-      const fields = [['infoClockSec', 'clockSec', 5, 600], ['infoDateSec', 'dateSec', 0, 60], ['infoWeekdaySec', 'weekdaySec', 0, 60]];
-      syncInfoUi = () => {
-        el('infoEnabled').checked = SIM_SETTINGS.info.enabled;
-        for (const [id, k] of fields) el(id).value = SIM_SETTINGS.info[k];
-        el('infoDateFormat').value = SIM_SETTINGS.info.dateFormat || 'num';
-        el('infoWeekdayFormat').value = SIM_SETTINGS.info.weekdayFormat || 'en';
-      };
-      syncInfoUi();
-      const save = () => {
-        const info = { enabled: el('infoEnabled').checked, dateFormat: el('infoDateFormat').value, weekdayFormat: el('infoWeekdayFormat').value };
-        for (const [id, k, lo, hi] of fields) info[k] = Math.min(hi, Math.max(lo, Math.round(+el(id).value) || 0));
-        infoDismissedCycle = -1;
-        applySimSettings({ info });
-      };
-      el('infoEnabled').onchange = save;
-      el('infoDateFormat').onchange = save;
-      el('infoWeekdayFormat').onchange = save;
-      for (const [id] of fields) el(id).onchange = save;
-    })();
     let simBootSec = simNow();
     let simVersion = 'v0.1+sim', simBuildTime = '2026-11-13 10:00';
     function simSystemInfo() {
@@ -4521,7 +4436,58 @@
       return true;
     }
 
+    // ---------- Wi-Fi / 配網熱點模擬 (規格書第五節第 6-1 點) ----------
+    const SIM_AP_SUFFIX = '1A2B', SIM_AP_NAME = 'IKEA-Clock-' + SIM_AP_SUFFIX, SIM_IP = '192.168.1.42';
+    const SIM_CONNECT_MS = 3000, SIM_AP_KEEP_MS = 10000;   // 實機約 10 秒 / 30 秒，模擬器縮短方便測試
+    const SIM_NETS = [{ ssid: 'MyHome-2.4G', rssi: -52, secure: true }, { ssid: 'Neighbor-TP-Link', rssi: -74, secure: true },
+      { ssid: 'Cafe Free WiFi', rssi: -81, secure: false }, { ssid: 'MyHome-2.4G', rssi: -63, secure: true }, { ssid: '', rssi: -70, secure: true }];
+    const simWifi = { mode: 'sta', reason: 'new', phase: 'idle', error: null, target: '', startMs: 0, apCloseMs: 0, ipStartMs: 0 };
+    function setWifiMode(kind) {
+      Object.assign(simWifi, { phase: 'idle', error: null, apCloseMs: 0, ipStartMs: 0 });
+      if (kind === 'sta') { simWifi.mode = 'sta'; simLog(`Wi-Fi 已連線：${SIM_SETTINGS.wifi.ssid}`); }
+      else { simWifi.mode = 'ap'; simWifi.reason = kind; simLog(`${kind === 'new' ? '沒有 Wi-Fi 設定' : '連不上 Wi-Fi'}：開啟熱點 ${SIM_AP_NAME}`); }
+      if (kind === 'new' && interludePlayer) stopInterlude('配網');
+      updateWifiUi();
+    }
+    function wifiTick(nowMs) {
+      if (simWifi.phase === 'connecting' && nowMs - simWifi.startMs >= SIM_CONNECT_MS) {
+        const r = document.getElementById('wifiNext').value;
+        if (r === 'ok') {
+          Object.assign(simWifi, { phase: 'ok', error: null, ipStartMs: nowMs, apCloseMs: simWifi.mode === 'ap' ? nowMs + SIM_AP_KEEP_MS : 0 });
+          SIM_SETTINGS.wifi = { ssid: simWifi.target, rssi: (SIM_NETS.find((x) => x.ssid === simWifi.target) || { rssi: -60 }).rssi };
+          try { localStorage.setItem(SIM_SETTINGS_KEY, JSON.stringify(SIM_SETTINGS)); } catch (e) { /* 忽略 */ }
+          simLog(`Wi-Fi 連線成功：${simWifi.target}（IP ${SIM_IP}）`);
+        } else { Object.assign(simWifi, { phase: 'fail', error: r }); simLog(`Wi-Fi 連線失敗：${r === 'auth' ? '密碼錯誤' : '找不到網路'}`); }
+        updateWifiUi();
+      }
+      if (simWifi.apCloseMs && nowMs >= simWifi.apCloseMs) { simWifi.apCloseMs = 0; simWifi.mode = 'sta'; simLog('熱點關閉'); updateWifiUi(); }
+    }
+    function updateWifiUi() {
+      const k = simWifi.mode === 'sta' ? 'sta' : simWifi.reason;
+      for (const b of document.querySelectorAll('[data-wifi]')) b.classList.toggle('active', b.dataset.wifi === k);
+      document.getElementById('wifiStatus').textContent = simWifi.mode === 'sta' ? `連線中的網路：${SIM_SETTINGS.wifi.ssid}`
+        : `熱點 ${SIM_AP_NAME}${simWifi.phase === 'connecting' ? `，正在連線到 ${simWifi.target}…` : ''}`;
+    }
+    // 時鐘模式下要畫配網畫面時回傳 true (連線成功的 IP 捲動、連線中、熱點)
+    function renderWifiScreen(f, nowMs, localSec) {
+      if (simWifi.ipStartMs && nowMs - simWifi.ipStartMs < ClockFace.ipScrollMs(SIM_IP)) { ClockFace.renderIp(f, SIM_IP, nowMs - simWifi.ipStartMs); return true; }
+      if (simWifi.phase === 'connecting') { ClockFace.renderConnecting(f, nowMs - simWifi.startMs); return true; }
+      if (simWifi.mode !== 'ap' || simWifi.phase === 'ok') return false;
+      if (simWifi.reason === 'new') { ClockFace.renderSetupAp(f, SIM_AP_SUFFIX, nowMs); return true; }
+      if (ClockFace.apHintShows(localSec)) { ClockFace.renderSetupAp(f, SIM_AP_SUFFIX, (localSec % 60 - 40) * 1000 + Math.floor(Date.now() % 1000)); return true; }
+      return false;
+    }
+    const setupNoTime = () => simWifi.mode === 'ap' && simWifi.reason === 'new' && simWifi.phase !== 'ok';   // 第一次設定：還沒校時
+
     const DEVICE = DeviceApi.create({
+      wifi: {
+        net: () => ({ mode: simWifi.mode, reason: simWifi.reason, apName: SIM_AP_NAME, ssid: simWifi.mode === 'ap' && simWifi.reason === 'new' ? '' : SIM_SETTINGS.wifi.ssid,
+          ip: simWifi.mode === 'ap' ? '192.168.4.1' : SIM_IP }),
+        scan: () => SIM_NETS,
+        connect: (ssid) => { Object.assign(simWifi, { phase: 'connecting', error: null, target: ssid, startMs: performance.now(), ipStartMs: 0 }); updateWifiUi(); },
+        status: () => (simWifi.phase === 'ok' ? { phase: 'ok', ssid: simWifi.target, ip: SIM_IP } : simWifi.phase === 'fail' ? { phase: 'fail', error: simWifi.error, ssid: simWifi.target }
+          : simWifi.phase === 'connecting' ? { phase: 'connecting', ssid: simWifi.target } : { phase: 'idle' }),
+      },
       now: simNow,
       state: () => ALARM_STATE,
       save: () => { saveAlarms(); updateAlarmPanel(); },
@@ -4548,12 +4514,15 @@
         simLog('重新開機（OTA 更新後）');
       },
     });
+    // 設定網頁 (另開的視窗 / 分頁) 呼叫模擬時鐘：opener 用 postMessage，手動開的分頁用 BroadcastChannel
+    const simReply = (q) => { const r = DEVICE.handle(q.method, q.path, q.body, q.token); return { kortlinjeApiReply: { id: q.id, client: q.client, status: r.status, json: JSON.parse(JSON.stringify(r.json)) } }; };
     window.addEventListener('message', (e) => {
       const q = e.data && e.data.kortlinjeApi;
       if (!q || !e.source) return;
-      const r = DEVICE.handle(q.method, q.path, q.body, q.token);
-      e.source.postMessage({ kortlinjeApiReply: { id: q.id, status: r.status, json: JSON.parse(JSON.stringify(r.json)) } }, '*');
+      e.source.postMessage(simReply(q), '*');
     });
+    const simBC = 'BroadcastChannel' in window ? new BroadcastChannel('kortlinje-sim') : null;
+    if (simBC) simBC.onmessage = (e) => { const q = e.data && e.data.kortlinjeApi; if (q) simBC.postMessage(simReply(q)); };
 
     // 啟動主迴圈
     simLog('模擬時鐘開機');
@@ -4561,16 +4530,13 @@
     monUpdateUI();
     switchMode('CLOCK');
     requestAnimationFrame(gameLoop);
-    // 手機框網頁加上時間參數，避免瀏覽器用快取的舊版
-    syncDigitFontUi();   // SIM_SETTINGS 在後面才宣告，按鈕狀態等初始化完再同步
-    document.getElementById('phoneFrame').src = 'webui/index.html?v=' + Date.now();
-    // 同一個網頁開在新視窗：模擬電腦瀏覽器連進時鐘 (透過 window.opener 與模擬時鐘溝通)
-    document.getElementById('btnPhoneRotate').onclick = () => {
-      const on = document.getElementById('phoneFrame').classList.toggle('landscape');
-      document.body.classList.toggle('phone-landscape', on);
-      document.getElementById('btnPhoneRotate').textContent = on ? '↻ 直拿' : '↻ 橫拿';
-    };
-    document.getElementById('btnWebuiWindow').onclick = () => window.open('webui/index.html?v=' + Date.now(), 'kortlinje-webui', 'width=1100,height=820');
+    updateSettingsSummary();
+    updateWifiUi();
+    for (const b of document.querySelectorAll('[data-wifi]')) b.onclick = () => setWifiMode(b.dataset.wifi);
+    // 設定網頁另開：手機尺寸 = 小視窗 (約 iPhone)、電腦 = 一般分頁；網址加時間參數避免快取
+    const webuiUrl = () => 'webui/index.html?sim=1&v=' + Date.now();
+    document.getElementById('btnWebuiPhone').onclick = () => window.open(webuiUrl(), 'kortlinje-webui-phone', 'width=400,height=844');
+    document.getElementById('btnWebuiPc').onclick = () => window.open(webuiUrl(), 'kortlinje-webui-pc');
   </script>
 </body>
 </html>

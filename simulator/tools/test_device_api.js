@@ -504,4 +504,84 @@ test('tickersValidate', () => {
   assert.equal(call(api, 'PUT', '/api/tickers/1', { text: 'abc' }, tok).json.error, 'bitmap', 'new text needs a new bitmap');
 });
 
+
+// ---------- 配網熱點 (規格書第五節第 6-1 點) ----------
+function wifiHost(mode, reason) {
+  const h = fakeHost();
+  h.wifi = {
+    st: { mode, reason, apName: 'IKEA-Clock-1A2B', ssid: mode === 'sta' ? 'Home' : '', ip: mode === 'sta' ? '192.168.1.23' : '192.168.4.1' },
+    status_: { phase: 'idle' }, connects: [],
+    list: [{ ssid: 'Weak', rssi: -85, secure: true }, { ssid: 'Home', rssi: -70, secure: true }, { ssid: '', rssi: -40, secure: false },
+      { ssid: 'Home', rssi: -50, secure: true }, { ssid: 'Cafe', rssi: -60, secure: false }],
+    net: () => h.wifi.st,
+    scan: () => h.wifi.list,
+    connect: (ssid, pass) => { h.wifi.connects.push([ssid, pass]); h.wifi.status_ = { phase: 'connecting', ssid }; },
+    status: () => h.wifi.status_,
+  };
+  return { h, api: DeviceApi.create(h) };
+}
+test('netWithoutWifiHost', () => {
+  const { api } = mk();
+  assert.deepEqual(call(api, 'GET', '/api/net').json.mode, 'sta');
+});
+test('apModeOnlySetupRoutes', () => {
+  const { h, api } = wifiHost('ap', 'new');
+  assert.deepEqual(call(api, 'GET', '/api/state').json, { error: 'setup' });
+  assert.equal(call(api, 'GET', '/api/state').status, 503);
+  assert.equal(call(api, 'POST', '/api/alarms', { hour: 7, minute: 0 }).status, 503);
+  assert.equal(call(api, 'GET', '/api/monster').status, 503);
+  const n = call(api, 'GET', '/api/net');
+  assert.equal(n.status, 200);
+  assert.deepEqual(n.json, { mode: 'ap', reason: 'new', apName: 'IKEA-Clock-1A2B', ssid: '', ip: '192.168.4.1' });
+  assert.equal(call(api, 'GET', '/api/wifi/scan').status, 200);
+  assert.equal(call(api, 'GET', '/api/wifi/status').status, 200);
+  assert.equal(call(api, 'POST', '/api/pair/start').status, 200, 'pairing allowed in hotspot mode');
+  h.wifi.st = { mode: 'sta', reason: 'new', apName: 'IKEA-Clock-1A2B', ssid: 'Home', ip: '192.168.1.23' };
+  assert.equal(call(api, 'GET', '/api/state').status, 200, 'back to normal once connected');
+});
+test('wifiScanSortedAndMerged', () => {
+  const { api } = wifiHost('ap', 'new');
+  assert.deepEqual(call(api, 'GET', '/api/wifi/scan').json.networks, [
+    { ssid: 'Home', rssi: -50, secure: true }, { ssid: 'Cafe', rssi: -60, secure: false }, { ssid: 'Weak', rssi: -85, secure: true }]);
+});
+test('wifiConnectValidate', () => {
+  const { h, api } = wifiHost('ap', 'new');
+  const post = (b) => call(api, 'POST', '/api/wifi/connect', b);
+  assert.equal(post({ ssid: '', pass: '' }).json.error, 'ssid');
+  assert.equal(post({ ssid: 'x'.repeat(33), pass: '' }).json.error, 'ssid');
+  assert.equal(post({ ssid: 'Home', pass: '1234567' }).json.error, 'pass');
+  assert.equal(post({ ssid: 'Home', pass: 'x'.repeat(64) }).json.error, 'pass');
+  assert.equal(post({ ssid: 'Home', pass: 12345678 }).json.error, 'pass');
+  assert.equal(h.wifi.connects.length, 0);
+  assert.equal(post({ ssid: 'Cafe', pass: '' }).status, 200, 'open network');
+  h.wifi.status_ = { phase: 'fail', error: 'auth' };
+  assert.equal(post({ ssid: 'Home', pass: '12345678' }).status, 200);
+  assert.deepEqual(h.wifi.connects, [['Cafe', ''], ['Home', '12345678']]);
+});
+test('wifiConnectBusy', () => {
+  const { api } = wifiHost('ap', 'new');
+  assert.equal(call(api, 'POST', '/api/wifi/connect', { ssid: 'Home', pass: '12345678' }).status, 200);
+  assert.equal(call(api, 'POST', '/api/wifi/connect', { ssid: 'Home', pass: '12345678' }).json.error, 'busy');
+  assert.deepEqual(call(api, 'GET', '/api/wifi/status').json, { phase: 'connecting', ssid: 'Home' });
+});
+test('wifiFirstTimeNoPairing', () => {
+  const { api } = wifiHost('ap', 'new');
+  assert.equal(call(api, 'POST', '/api/wifi/connect', { ssid: 'Home', pass: '12345678' }).status, 200);
+});
+test('wifiLostNeedsPairing', () => {
+  const { h, api } = wifiHost('ap', 'lost');
+  assert.equal(call(api, 'GET', '/api/wifi/scan').status, 200, 'scan is open');
+  assert.equal(call(api, 'POST', '/api/wifi/connect', { ssid: 'Home', pass: '12345678' }).json.error, 'pair');
+  const tok = pair(h, api);
+  assert.equal(call(api, 'POST', '/api/wifi/connect', { ssid: 'Home', pass: '12345678' }, tok).status, 200);
+});
+test('wifiInStationModeNeedsPairing', () => {
+  const { h, api } = wifiHost('sta', 'new');
+  assert.equal(call(api, 'GET', '/api/wifi/scan').status, 401);
+  assert.equal(call(api, 'POST', '/api/wifi/connect', { ssid: 'Home', pass: '12345678' }).status, 401);
+  const tok = pair(h, api);
+  assert.equal(call(api, 'GET', '/api/wifi/scan', null, tok).status, 200);
+  assert.equal(call(api, 'GET', '/api/state').status, 200);
+});
+
 console.log(`${passed} passed`);

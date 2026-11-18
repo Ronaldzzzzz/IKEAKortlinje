@@ -176,6 +176,7 @@
     'V': { w: 5, rows: [0, 18, 18, 18, 20, 20, 20, 24, 0] },
     'Y': { w: 5, rows: [0, 18, 18, 10, 10, 4, 4, 4, 0] },
     ' ': { w: 5, rows: [0, 0, 0, 0, 0, 0, 0, 0, 0] },
+    '.': { w: 5, rows: [0, 0, 0, 0, 0, 0, 0, 4, 0] },   // 配網成功時捲動 IP 用
     '月': { w: 10, rows: [254, 130, 254, 130, 130, 254, 130, 258, 518] },
     '日': { w: 10, rows: [508, 260, 260, 260, 508, 260, 260, 260, 508] },
     '星': { w: 10, rows: [508, 260, 508, 260, 508, 544, 508, 32, 1022] },
@@ -189,8 +190,8 @@
     '六': { w: 10, rows: [32, 32, 1022, 0, 0, 132, 132, 258, 514] },
   };
   const fpWidth = (s) => { let w = 0; for (const ch of s) if (FP10[ch]) w += FP10[ch].w; return Math.max(0, w - 1); };
-  function drawTextFP(f, s) {
-    let x = Math.floor((W - fpWidth(s)) / 2);
+  function drawTextFP(f, s, x0) {
+    let x = x0 === undefined ? Math.floor((W - fpWidth(s)) / 2) : x0;   // 沒給 x0 = 置中
     for (const ch of s) { const g = FP10[ch]; if (g) { blit(f, g.rows, g.w, x, 0); x += g.w; } }
   }
 
@@ -211,6 +212,29 @@
     let x = Math.floor((W - textWidth(s)) / 2);
     for (const ch of s) { const g = glyph9(ch); if (g) { blit(f, g.rows, g.w, x, 0); x += g.w + 1; } }
   }
+
+  // ---------- 配網熱點畫面 (規格書第五節第 6-1 點；無文字說明，只有圖示與熱點名稱末碼) ----------
+  // Wi-Fi 圖示 11x8：最下方的點 + 3 道弧 (由內往外)，放在畫面中央 x = 15、y = 1
+  const WIFI_ROWS = [
+    ['...........', '...........', '...........', '...........', '...........', '...........', '...........', '.....#.....'],   // 點
+    ['...........', '...........', '...........', '...........', '....###....', '...#...#...', '...........', '...........'],   // 第 1 道
+    ['...........', '...........', '...#####...', '..#.....#..', '...........', '...........', '...........', '...........'],   // 第 2 道
+    ['..#######..', '.#.......#.', '#.........#', '...........', '...........', '...........', '...........', '...........'],   // 第 3 道
+  ].map(rowsOf);
+  const WIFI_X = 15, WIFI_Y = 1;
+  function renderWifi(f, arcs) { for (let k = 0; k <= Math.min(3, arcs); k++) blit(f, WIFI_ROWS[k], 11, WIFI_X, WIFI_Y); }
+  function renderText9(f, s) { drawText9(f, s); }
+  // 熱點模式：圖示與熱點名稱末 4 碼每 2 秒交替
+  function renderSetupAp(f, suffix, ms) { if (Math.floor(ms / 2000) % 2) drawText9(f, suffix); else renderWifi(f, 3); }
+  // 連線中：弧線由內往外每 400ms 亮一道
+  function renderConnecting(f, ms) { renderWifi(f, Math.floor(ms / 400) % 4); }
+  // 連線成功：IP 從右往左捲 2 次 (每欄 50ms)
+  const IP_COL_MS = 50;
+  const ipPass = (ip) => W + fpWidth(ip) + 1;
+  const ipScrollMs = (ip) => 2 * ipPass(ip) * IP_COL_MS;
+  function renderIp(f, ip, ms) { drawTextFP(f, ip, W - (Math.floor(ms / IP_COL_MS) % ipPass(ip))); }
+  // 連不上而退回熱點時：時鐘照常，每分鐘 :40~:44 改顯示熱點提示 (與日期 / 星期輪播錯開)
+  const apHintShows = (localSec) => { const s = ((localSec % 60) + 60) % 60; return s >= 40 && s <= 44; };
 
   // 樣式 A 的時分 (原廠版位置)
   function drawKortlinjeHHMM(f, h, m) {
@@ -323,6 +347,7 @@
   const api = {
     W, H, STYLES, STYLE_IDS, DIGIT_FONTS, FONT_STYLES, WEEKDAYS, WEEKDAY_FORMATS, FP10, weekdayText, dateWidth, MONTHS, DATE_FORMATS, INFO_DEFAULT,
     FONTS: { KORTLINJE_FONT_7x9, KORTLINJE_BOLD_6x9, TINY_SECONDS_3x5, WIDE_9x9, SEG7_5x9, TINY_3x4 },
+    WIFI_ROWS, renderWifi, renderText9, renderSetupAp, renderConnecting, renderIp, ipScrollMs, IP_COL_MS, apHintShows,
     render, renderDate, renderWeekday, dateText, infoPage, mainShowsTime, missedPixels, textWidth, glyph9, GLYPH_CHARS: Object.keys(GLYPHS_9).join(''),
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

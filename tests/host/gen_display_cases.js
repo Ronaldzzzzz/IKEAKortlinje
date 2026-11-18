@@ -35,6 +35,19 @@ for (let mo = 1; mo <= 12; mo++) for (const day of [1, 9, 10, 28, 31]) {
 }
 L.push('};');
 
+// ---------- 配網熱點畫面：kind 0 = Wi-Fi 圖示 (arg = 弧數)、1 = 熱點 (圖示 / 末碼交替)、2 = 連線中、3 = 捲動 IP ----------
+const SETUP_RUNS = [[0, '', [0, 1, 2, 3]], [1, '1A2B', [0, 1999, 2000, 3999, 4000, 6500]], [1, 'F00D', [2500]], [2, '', [0, 399, 400, 800, 1200, 1600, 5000]],
+  [3, '192.168.1.23', [0, 50, 1000, 2100, 3000, 5000, 5049, 5050, 7000, 10099]], [3, '10.0.0.7', [0, 777, 2000, 3999]]];
+L.push('static const SetupCase SETUP_CASES[] = {');
+for (const [kind, text, list] of SETUP_RUNS) for (const ms of list) {
+  const f = new Uint8Array(N);
+  if (kind === 0) C.renderWifi(f, ms); else if (kind === 1) C.renderSetupAp(f, text, ms); else if (kind === 2) C.renderConnecting(f, ms); else C.renderIp(f, text, ms);
+  L.push(`  {${kind}, "${text}", ${ms}u, "${str(f)}"},`);
+}
+L.push('};');
+L.push(`static const IpLen IP_LENS[] = {${['192.168.1.23', '10.0.0.7', '172.16.254.100'].map((ip) => `{"${ip}", ${C.ipScrollMs(ip)}u}`).join(', ')}};`);
+L.push(`static const int64_t AP_HINT_SECS[] = {${[0, 39, 40, 44, 45, 59, 100, 1000000].map((x) => `${x}LL`).join(', ')}};`);
+L.push(`static const bool AP_HINT_SHOWS[] = {${[0, 39, 40, 44, 45, 59, 100, 1000000].map((x) => C.apHintShows(x)).join(', ')}};`);
 const day0 = 20000 * 86400;
 const infoCfgs = [C.INFO_DEFAULT, { enabled: true, clockSec: 20, dateSec: 0, weekdaySec: 7, dateFormat: 'num' }, { enabled: false, clockSec: 50, dateSec: 5, weekdaySec: 5, dateFormat: 'num' },
   { enabled: true, clockSec: 50, dateSec: 0, weekdaySec: 0, dateFormat: 'en' }];

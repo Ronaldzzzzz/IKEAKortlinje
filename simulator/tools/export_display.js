@@ -54,6 +54,8 @@ strs('FP10_CHARS', fpChars);
 arr1('uint8_t', 'FP10_W', fpChars.map((ch) => C.FP10[ch].w));
 arr2('uint16_t', 'FP10_ROWS', fpChars.map((ch) => C.FP10[ch].rows));
 strs('WEEKDAYS_ZH', ['日', '一', '二', '三', '四', '五', '六']);
+L.push('// ---- 配網熱點畫面：Wi-Fi 圖示 11x8 (第 0 層 = 點，第 1~3 層 = 由內往外的弧) ----');
+arr2('uint16_t', 'WIFI_ROWS', C.WIFI_ROWS);
 L.push('// ---- 穿插動畫 (順序 = Interlude::Id) ----');
 strs('ANIM_IDS', I.IDS);
 L.push('// 正弦表：SIN[i] = round(sin(2πi/256) * 127)');

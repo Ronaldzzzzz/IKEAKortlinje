@@ -14,8 +14,6 @@
             --warn-bg: #2b2112; --warn-line: #b3741c; --chip: #2c2c2e; }
   }
   * { box-sizing: border-box; }
-  html.framed { scrollbar-width: none; }
-  html.framed::-webkit-scrollbar { display: none; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
     font: 15px/1.4 -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
   header { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: baseline;
@@ -117,6 +115,11 @@
   .btns .btn { flex: 1; padding: 8px 10px; font-size: 14px; white-space: nowrap; }
   .ok { color: var(--ok); font-size: 13px; min-height: 18px; margin-top: 6px; }
   progress { width: 100%; height: 10px; margin-top: 10px; accent-color: var(--accent); }
+  /* 配網熱點 */
+  .net { cursor: pointer; }
+  .net.on { color: var(--accent); }
+  .net .bars { font-size: 12px; color: var(--muted); letter-spacing: -1px; flex: none; }
+  .setup-done a { color: var(--accent); word-break: break-all; }
   h3.sec { font-size: 13px; color: var(--muted); font-weight: 400; margin: 18px 4px 6px; text-transform: uppercase; }
   .pane > h3.sec:first-child { margin-top: 8px; }
   /* 畫面分頁 */
@@ -159,6 +162,10 @@
 </header>
 
 <main>
+  <section id="setupView" class="hidden">
+    <div id="setupPair" class="hidden"></div>
+    <div id="setupBox"></div>
+  </section>
   <div id="missedBox"></div>
 
   <section id="tab-alarms">
@@ -273,6 +280,18 @@ const STR = {
     `${time}${label ? '（' + label + '）' : ''} 響了 ${rounds} 輪沒人關${count > 1 ? `（共 ${count} 次）` : ''} —— 是不是忘了關，或是不小心開了？`,
   missedDisable: '關閉這個鬧鐘', missedKeep: '保留',
   confirmDelete: '確定刪除這個鬧鐘？',
+  setup: {
+    title: '設定 Wi-Fi',
+    introNew: '讓時鐘連上家裡的 Wi-Fi（2.4GHz）。選擇網路並輸入密碼：',
+    introLost: (ssid) => `時鐘連不上原本的 Wi-Fi${ssid ? `（${ssid}）` : ''}，會繼續自動重試。也可以在這裡換一個網路（需要先配對）：`,
+    rescan: '重新掃描', scanning: '掃描中…', none: '找不到網路，請靠近路由器後重新掃描',
+    hidden: '其他網路（隱藏的網路）', ssid: '網路名稱', pass: '密碼', show: '顯示密碼', open: '開放網路，不需密碼',
+    connect: '連線', connecting: (ssid) => `正在連線到「${ssid}」…`,
+    errors: { auth: '密碼錯誤，請再試一次', notfound: '找不到這個網路，請確認名稱或靠近一點', ssid: '請選擇或輸入網路名稱', pass: '密碼需為 8～63 個字元', busy: '正在連線中，請稍候' },
+    done: (ssid) => `✅ 已連上「${ssid}」`,
+    doneHint: '請把手機切回家裡的 Wi-Fi，再用瀏覽器打開：',
+    doneIp: '打不開時改用：', doneScreen: '時鐘螢幕也會捲動顯示這個 IP。', doneOk: '好',
+  },
   pairing: {
     intro: '請看時鐘螢幕上的 6 位數驗證碼，輸入後即可配對這個裝置。左側 5 顆燈號是剩餘時間（共 30 秒），全熄就要重新產生。',
     name: '裝置名稱', confirm: '配對', again: '重新產生驗證碼',
@@ -285,7 +304,7 @@ const STR = {
     nightDim: '夜間自動調暗', nightFrom: '開始', nightTo: '結束', nightLevel: '夜間亮度',
     alarms: '鬧鐘', ringMin: '每次響鈴', maxAuto: '自動貪睡上限', defaultSnooze: '新鬧鐘預設貪睡', rounds: (n) => `${n} 輪`,
     alarmHint: (r, m, z) => `沒人處理時：響 ${r} 分鐘 → 自動貪睡，最多 ${m} 輪後記為錯過（預設貪睡 ${z} 分鐘）。`,
-    wifiNow: '目前連線', ssid: '網路名稱', pass: '密碼', connect: '更換 Wi-Fi', wifiHint: '連不上新網路時，時鐘會開啟配網熱點 IKEA-Clock-xxxxxx。',
+    wifiNow: '目前連線', ssid: '網路名稱', pass: '密碼', connect: '更換 Wi-Fi', wifiHint: '連不上新網路時，時鐘會開啟配網熱點 IKEA-Clock-XXXX（4 碼顯示在時鐘螢幕上）。',
     system: '系統資訊',
     sys: { version: '韌體版本', ip: 'IP', host: '主機名稱', rssi: 'Wi-Fi 訊號', uptime: '開機時間', reset: '上次重開原因', heap: '可用記憶體',
       flash: 'Flash', ntp: 'NTP 校時', synced: (t) => `已校時（${t}）`, notSynced: '尚未校時', mode: '目前模式', nvs: 'NVS' },
@@ -351,13 +370,15 @@ const STR = {
 };
 
 /* ---------------------------------------------------------------------
- * API 層：sim = 嵌在模擬器手機框 (postMessage)；http = 韌體 (fetch)；offline = 單獨開啟的展示資料
+ * API 層：sim = 由模擬器另開 (postMessage / BroadcastChannel)；http = 韌體 (fetch)；offline = 單獨開啟的展示資料
  * --------------------------------------------------------------------- */
-// 模擬器：嵌在手機框 (parent) 或由模擬器開的新視窗 (opener，桌面大畫面測試用)
-const SIM_PEER = window.parent !== window ? window.parent
-  : (() => { try { return window.opener && window.opener.DeviceApi ? window.opener : null; } catch (e) { return null; } })();
-const API_MODE = SIM_PEER ? 'sim' : (location.protocol === 'file:' ? 'offline' : 'http');
-document.documentElement.classList.toggle('framed', window.parent !== window); // 模擬器手機框內隱藏捲軸，像真手機
+// 模擬器：由模擬器的「📱 手機尺寸 / 🖥️ 電腦」按鈕另開 (網址帶 ?sim)。有 opener 就用 postMessage (本機檔案 file:// 也能用)，
+// 手動開的分頁改用 BroadcastChannel；模擬器分頁關掉時就像時鐘斷線
+const SIM = /[?&]sim\b/.test(location.search);
+const SIM_PEER = SIM && window.opener ? window.opener : null;
+const SIM_BC = SIM && !SIM_PEER && 'BroadcastChannel' in window ? new BroadcastChannel('kortlinje-sim') : null;
+const SIM_CLIENT = Math.random().toString(36).slice(2);
+const API_MODE = SIM_PEER || SIM_BC ? 'sim' : (location.protocol === 'file:' ? 'offline' : 'http');
 const TOKEN_KEY = 'kortlinje_token';
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -365,10 +386,12 @@ const store = {
 };
 let reqSeq = 0;
 const pending = new Map();
-window.addEventListener('message', (e) => {
-  const r = e.data && e.data.kortlinjeApiReply;
-  if (r && pending.has(r.id)) { pending.get(r.id)(r); pending.delete(r.id); }
-});
+const onReply = (data) => {
+  const r = data && data.kortlinjeApiReply;
+  if (r && (!r.client || r.client === SIM_CLIENT) && pending.has(r.id)) { pending.get(r.id)(r); pending.delete(r.id); }
+};
+window.addEventListener('message', (e) => onReply(e.data));
+if (SIM_BC) SIM_BC.onmessage = (e) => onReply(e.data);
 const OFFLINE_STATE = {
   now: Math.floor(Date.now() / 1000), timeValid: true, active: null,
   settings: { ringMin: 2, maxAuto: 3, defaultSnooze: 9 },
@@ -385,7 +408,8 @@ function api(method, path, body) {
     return new Promise((resolve) => {
       const id = ++reqSeq;
       pending.set(id, resolve);
-      SIM_PEER.postMessage({ kortlinjeApi: { id, method, path, body, token } }, '*');
+      const msg = { kortlinjeApi: { id, method, path, body, token, client: SIM_CLIENT } };
+      try { if (SIM_PEER) SIM_PEER.postMessage(msg, '*'); else SIM_BC.postMessage(msg); } catch (e) { /* 模擬器已關閉：等逾時 */ }
       setTimeout(() => { if (pending.has(id)) { pending.delete(id); resolve({ status: 0, json: { error: 'network' } }); } }, 3000);
     });
   }
@@ -1495,8 +1519,108 @@ $('cvSave').onclick = async () => {
 /* ---------------------------------------------------------------------
  * 輪詢與啟動
  * --------------------------------------------------------------------- */
+/* ---------------------------------------------------------------------
+ * 配網熱點 (規格書第五節第 6-1 點)：時鐘在熱點模式時其他 API 回 503 setup，只顯示這個畫面
+ * --------------------------------------------------------------------- */
+let setupOn = false, setupNet = null, setupSel = null, setupNets = [], setupPhase = 'form', setupErr = '', setupPoll = null, setupDone = null;
+const bars = (rssi) => { const n = rssi >= -55 ? 4 : rssi >= -67 ? 3 : rssi >= -78 ? 2 : 1; return '▂▄▆█'.slice(0, n).padEnd(4, '·'); };
+function showSetup(on) {
+  setupOn = on;
+  $('setupView').classList.toggle('hidden', !on);
+  for (const [k] of TABS) $('tab-' + k).classList.toggle('hidden', on || k !== tab);
+  $('missedBox').classList.toggle('hidden', on);
+  $('nav').classList.toggle('hidden', on);
+  $('title').textContent = on ? STR.setup.title : STR.tabs[tab];
+}
+async function enterSetup() {
+  if (setupOn) return;
+  showSetup(true);
+  $('clock').innerHTML = `<b>${STR.title}</b>`;
+  setupPhase = 'form'; setupErr = ''; setupSel = null;
+  const n = await api('GET', '/api/net');
+  setupNet = n.status === 200 ? n.json : { mode: 'ap', reason: 'new' };
+  renderSetup();
+  scanNets();
+}
+async function scanNets() {
+  setupNets = null; renderSetup();
+  const r = await api('GET', '/api/wifi/scan');
+  setupNets = r.status === 200 ? r.json.networks : [];
+  renderSetup();
+}
+function renderSetup() {
+  const T = STR.setup, box = $('setupBox');
+  if (setupPhase === 'done') {
+    const ip = setupDone.ip ? `http://${setupDone.ip}/` : '';
+    box.innerHTML = `<div class="card setup-done"><p><b>${esc(T.done(setupDone.ssid))}</b></p><p>${T.doneHint}<br>
+      <a href="http://ikea-pixel-clock.local/">http://ikea-pixel-clock.local/</a></p>${ip ? `<p>${T.doneIp}<br><a href="${esc(ip)}">${esc(ip)}</a></p>` : ''}
+      <p class="sub">${T.doneScreen}</p><button class="btn primary block" data-su="ok">${T.doneOk}</button></div>`;
+    return;
+  }
+  if (setupPhase === 'connecting') { box.innerHTML = `<div class="placeholder">${esc(T.connecting(setupSel.ssid))}</div>`; return; }
+  const lost = setupNet && setupNet.reason === 'lost';
+  const nets = setupNets === null ? `<div class="kv"><span class="sub">${T.scanning}</span></div>`
+    : (setupNets.length ? '' : `<div class="kv"><span class="sub">${T.none}</span></div>`) + setupNets.map((x, i) => `
+      <div class="field net ${setupSel && !setupSel.hidden && setupSel.ssid === x.ssid ? 'on' : ''}" data-net="${i}"><span>${esc(x.ssid)}</span>
+        <span class="bars">${x.secure ? '🔒 ' : ''}${bars(x.rssi)}</span></div>`).join('');
+  const sel = setupSel;
+  const form = !sel ? '' : `<div class="card list">
+      ${sel.hidden ? `<div class="field"><span>${T.ssid}</span><input type="text" data-su="ssid" maxlength="32" value="${esc(sel.ssid)}"></div>` : ''}
+      ${sel.secure ? `<div class="field"><span>${T.pass}</span><input type="password" data-su="pass" maxlength="63" autocomplete="off"></div>
+        <label class="field"><span>${T.show}</span><input type="checkbox" data-su="show"></label>` : `<div class="kv"><span class="sub">${T.open}</span></div>`}
+    </div>
+    <div class="actions"><button class="btn primary block" data-su="connect">${T.connect}</button></div>`;
+  box.innerHTML = `<p class="sub" style="margin:4px 4px 10px">${lost ? esc(T.introLost(setupNet.ssid)) : T.introNew}</p>
+    <div class="card list">${nets}<div class="field net ${sel && sel.hidden ? 'on' : ''}" data-net="hidden"><span>${T.hidden}</span></div></div>
+    <div class="btns" style="margin:-2px 0 10px"><button class="btn" data-su="rescan">${T.rescan}</button></div>
+    ${form}<div class="err" style="text-align:center">${esc(setupErr)}</div>`;
+  const pw = box.querySelector('[data-su="pass"]');
+  if (pw) pw.focus();
+}
+$('setupBox').addEventListener('click', async (e) => {
+  const n = e.target.closest('[data-net]'), b = e.target.closest('[data-su]');
+  if (n) {
+    setupErr = '';
+    setupSel = n.dataset.net === 'hidden' ? { ssid: '', secure: true, hidden: true } : Object.assign({}, setupNets[+n.dataset.net]);
+    renderSetup();
+    return;
+  }
+  if (!b) return;
+  if (b.dataset.su === 'rescan') scanNets();
+  if (b.dataset.su === 'ok') { setupDone = null; showSetup(false); refresh(); }
+  if (b.dataset.su === 'connect') setupConnect();
+});
+$('setupBox').addEventListener('change', (e) => {
+  if (e.target.dataset.su === 'show') { const pw = $('setupBox').querySelector('[data-su="pass"]'); pw.type = e.target.checked ? 'text' : 'password'; }
+});
+async function setupConnect() {
+  const q = (k) => $('setupBox').querySelector(`[data-su="${k}"]`);
+  const ssid = setupSel.hidden ? q('ssid').value.trim() : setupSel.ssid, pass = q('pass') ? q('pass').value : '';
+  if (setupSel.hidden) setupSel.ssid = ssid;
+  const r = await api('POST', '/api/wifi/connect', { ssid, pass });
+  if (r.status === 401) {   // 連不上而退回熱點：需要配對
+    $('setupPair').classList.remove('hidden');
+    showPairing($('setupPair'), () => { $('setupPair').classList.add('hidden'); setupConnect(); });
+    return;
+  }
+  if (r.status !== 200) { setupErr = STR.setup.errors[r.json && r.json.error] || errText(r.json && r.json.error); renderSetup(); return; }
+  setupPhase = 'connecting'; setupErr = ''; renderSetup();
+  clearInterval(setupPoll);
+  setupPoll = setInterval(async () => {
+    const s = await api('GET', '/api/wifi/status');
+    if (s.status !== 200 || s.json.phase === 'connecting') return;
+    clearInterval(setupPoll);
+    if (s.json.phase === 'ok') { setupPhase = 'done'; setupDone = { ssid: s.json.ssid || ssid, ip: s.json.ip }; }
+    else { setupPhase = 'form'; setupErr = STR.setup.errors[s.json.error] || errText(s.json.error); }
+    renderSetup();
+  }, 1000);
+}
+
 async function refresh() {
   const r = await api('GET', '/api/state');
+  if (r.status === 503 && r.json && r.json.error === 'setup') { enterSetup(); return; }
+  if (setupOn && !setupDone) showSetup(false);
+  if (setupOn) return;   // 連線成功畫面：等使用者按「好」
   if (r.status !== 200) { $('clock').innerHTML = `<b>${STR.title}</b>${STR.errors.network}`; return; }
   S = r.json;
   const d = new Date(S.now * 1000);

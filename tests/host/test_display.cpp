@@ -20,6 +20,8 @@ struct PetRun { int id; uint32_t seed; bool sick; uint32_t dur; int nf, n, off; 
 struct RemCase { const char *name; bool enabled; const char *ctx; const char *plays; };
 struct TickerRun { int id, w, h, off; const char *breaks; bool scroll; int speed, hoff, n; uint32_t elapsed; };
 struct TickerTimeItem { int id, atMin; };
+struct SetupCase { int kind; const char *text; uint32_t ms; const char *expected; };
+struct IpLen { const char *ip; uint32_t ms; };
 #include "display_cases.inc"
 
 using namespace ClockFace;
@@ -62,6 +64,20 @@ int main() {
     total++;
     for (int k = 0; k < n; k++) if (f[ys[k] * 42 + xs[k]]) { fails++; printf("FAIL missed pixel overlaps style %d %02d:%02d\n", st, h, m); break; }
   }
+
+  // ---- 配網熱點畫面 ----
+  int sf = 0;
+  for (const SetupCase &c : SETUP_CASES) {
+    uint8_t f[NPX] = {};
+    if (c.kind == 0) renderWifi(f, (int)c.ms); else if (c.kind == 1) renderSetupAp(f, c.text, c.ms);
+    else if (c.kind == 2) renderConnecting(f, c.ms); else renderIp(f, c.text, c.ms);
+    total++;
+    if (str(f) != c.expected) { if (++sf <= 3) { char n[64]; snprintf(n, sizeof n, "setup kind %d %s %ums", c.kind, c.text, (unsigned)c.ms); showDiff(n, c.expected, str(f)); } }
+  }
+  fails += sf;
+  printf("setup screens: %d/%d frames match simulator\n", (int)(sizeof SETUP_CASES / sizeof *SETUP_CASES) - sf, (int)(sizeof SETUP_CASES / sizeof *SETUP_CASES));
+  for (const IpLen &c : IP_LENS) { total++; if (ipScrollMs(c.ip) != c.ms) { fails++; printf("FAIL ipScrollMs %s %u != %u\n", c.ip, (unsigned)ipScrollMs(c.ip), (unsigned)c.ms); } }
+  for (int i = 0; i < (int)(sizeof AP_HINT_SECS / sizeof *AP_HINT_SECS); i++) { total++; if (apHintShows(AP_HINT_SECS[i]) != AP_HINT_SHOWS[i]) { fails++; printf("FAIL apHintShows %lld\n", (long long)AP_HINT_SECS[i]); } }
 
   int inf = 0;
   for (const InfoCase &c : INFO_CASES) {
