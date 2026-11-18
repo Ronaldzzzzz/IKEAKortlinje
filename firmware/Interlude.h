@@ -33,7 +33,7 @@ enum Id : uint8_t {
 static const int WORK_BASE = 1000;   // 排程清單裡的作品代碼 = WORK_BASE + 作品 id
 static const int TICKER_BASE = 2000; // 排程清單裡的跑馬燈代碼 = TICKER_BASE + 跑馬燈 id
 // 怪獸在時鐘模式下的提醒 (規格書第四節第 7 點)：不在穿插清單裡，由提醒規則插播
-enum PetAnim { PET_CALL = 100, PET_CHALLENGE = 101 };
+enum PetAnim { PET_CALL = 100 };   // 野生挑戰上門也播這一段 (作者 2026-11-18)
 
 inline int idFromName(const char *s) {
   for (int i = 0; i < ID_COUNT; i++) if (strcmp(s, DisplayData::ANIM_IDS[i]) == 0) return i;
@@ -702,7 +702,7 @@ struct Pong : Anim {
 // ===================================================================== 怪獸提醒 (規格書第四節第 7 點)
 
 // sick = 生病 (驚嘆號與 + 交替)；enemy / durationMs 給野生挑戰 (durationMs = 挑戰剩下的時間，0 = 20 秒)
-struct PetEnv { bool sick; const Sprite *enemy; uint32_t durationMs; };
+struct PetEnv { bool sick; };
 
 inline void blitStr(uint8_t *out, const char *const *rows, int n, int x, int y) {
   for (int r = 0; r < n; r++) for (int c = 0; rows[r][c]; c++) if (rows[r][c] == '#') set(out, x + c, y + r);
@@ -750,21 +750,6 @@ struct PetCall : Anim {
   }
 };
 
-// 野生挑戰：全畫面，我方怪獸在左；野生怪獸在右側 (半身出畫面) 閃爍，與 ! 交替
-struct PetChallenge : Anim {
-  Sprite me, en;
-  int t = 0;
-  PetChallenge(const Sprite &m, const Sprite &e, uint32_t dur) : me(m), en(e) {
-    stepMs = 50; durationMs = (uint16_t)(dur ? dur : 20000);
-  }
-  void step(const Input &) override { t++; }
-  void render(uint8_t *out, const Input &) override {
-    blitSprite(out, me, (t / 6) % me.frames, 6, H - me.h);
-    if ((t / 5) % 2 == 0) blitSprite(out, en, (t / 6) % en.frames, W - 1 - en.w / 2, H - en.h);
-    else { for (int y = 0; y <= 2; y++) set(out, W - 2, y); set(out, W - 2, 4); }
-  }
-};
-
 // 提醒時機：每秒呼叫一次。需求出現 (或醒來時還在) 立即提醒，之後每 15 分鐘一次；不能播時保持「該播」，能播時立刻補
 static const int PET_REMIND_SEC = 15 * 60;
 struct PetReminder { bool has = false; int64_t nextAt = 0; };
@@ -803,7 +788,6 @@ inline Anim *make(int id, Rng &rng, const Sprite *monster, const PetEnv *pet = n
     case SNAKE: return new Snake(rng);
     case PONG: return new Pong(rng);
     case PET_CALL: return monster ? new PetCall(rng, *monster, pet && pet->sick) : nullptr;
-    case PET_CHALLENGE: return monster && pet && pet->enemy ? new PetChallenge(*monster, *pet->enemy, pet->durationMs) : nullptr;
   }
   return nullptr;
 }

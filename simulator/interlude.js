@@ -661,23 +661,6 @@
     return self;
   });
 
-  // 野生挑戰：全畫面，我方怪獸在左；野生怪獸在右側 (半身出畫面) 閃爍，與 ! 交替 (與怪獸模式相同)，播到挑戰結束
-  // env.enemy = 野生怪獸造型、env.durationMs = 挑戰剩下的時間 (預設 20 秒)
-  def('petChallenge', { name: '野生挑戰', source: '本專案', needsMonster: true, hidden: true }, (rng, env) => {
-    const me = env.monster.frames, en = env.enemy.frames;
-    const mh = me[0].length, ew = en[0][0].length, eh = en[0].length;
-    let t = 0;
-    return {
-      stepMs: 50, durationMs: env.durationMs || 20000, done: false,
-      step() { t++; },
-      render(out) {
-        blitRows(out, me[Math.floor(t / 6) % me.length], 6, H - mh);              // 我方：每 300ms 換一幀
-        if (Math.floor(t / 5) % 2 === 0) blitRows(out, en[Math.floor(t / 6) % en.length], W - 1 - Math.floor(ew / 2), H - eh);
-        else { for (let y = 0; y <= 2; y++) set(out, W - 2, y); set(out, W - 2, 4); }   // !
-      },
-    };
-  });
-
   const IDS = Object.keys(ANIMS).filter((id) => !ANIMS[id].hidden);
   const PET_IDS = Object.keys(ANIMS).filter((id) => ANIMS[id].hidden);
 

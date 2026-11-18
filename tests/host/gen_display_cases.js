@@ -145,18 +145,15 @@ L.push('};');
 L.push(`static const int64_t SCHED_BASE = ${base}LL;`);
 
 // ---------- 怪獸在時鐘模式下的提醒 (規格書第四節第 7 點) ----------
-const ENEMY = { frames: [['.......', '..###..', '.#####.', '#o###o#', '#######', '#.#.#.#'], ['.......', '.......', '.#####.', '#o###o#', '#######', '#######']] };
-L.push(`static const uint16_t ENEMY_ROWS[] = {${ENEMY.frames.flat().map(mask).join(', ')}};`);
-L.push(`static const Interlude::Sprite ENEMY_SPRITE = {${ENEMY.frames[0][0].length}, ${ENEMY.frames[0].length}, ${ENEMY.frames.length}, ENEMY_ROWS};`);
 const ONE = { frames: [MONSTER.frames[0]] };   // 單幀造型 (走路時上下跳)
 L.push(`static const Interlude::Sprite ONE_SPRITE = {${MONSTER.frames[0][0].length}, ${MONSTER.frames[0].length}, 1, MONSTER_ROWS};`);
-const PET_CODE = { petCall: 100, petChallenge: 101 };
-const petRuns = [['petCall', 1, false, 0, 2], ['petCall', 2, true, 0, 2], ['petCall', 7, true, 0, 1], ['petCall', 8, false, 0, 1], ['petChallenge', 5, false, 3000, 2], ['petChallenge', 6, false, 7050, 2]];
+const PET_CODE = { petCall: 100 };
+const petRuns = [['petCall', 1, false, 0, 2], ['petCall', 2, true, 0, 2], ['petCall', 7, true, 0, 1], ['petCall', 8, false, 0, 1]];
 const petOut = [];
 let pOff = 0;
 L.push('static const uint32_t PET_HASHES[] = {');
 for (const [id, seed, sick, dur, nf] of petRuns) {
-  const p = I.createPlayer(id, seed, { monster: nf === 2 ? MONSTER : ONE, alert: { sick }, enemy: ENEMY, durationMs: dur });
+  const p = I.createPlayer(id, seed, { monster: nf === 2 ? MONSTER : ONE, alert: { sick } });
   const out = new Uint8Array(N), hs = [];
   let sec = START;
   for (let i = 0; i < 1000 && !p.done; i++) {

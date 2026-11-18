@@ -188,7 +188,7 @@ int main() {
   // ---- 怪獸在時鐘模式下的提醒 ----
   for (const PetRun &r : PET_RUNS) {
     Interlude::Player p;
-    const Interlude::PetEnv env = {r.sick, &ENEMY_SPRITE, r.dur};
+    const Interlude::PetEnv env = {r.sick};
     p.start(r.id, r.seed, r.nf == 2 ? &MONSTER_SPRITE : &ONE_SPRITE, &env);
     uint8_t out[NPX], clock[NPX];
     uint32_t sec = START_SEC;
