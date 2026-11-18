@@ -124,7 +124,14 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
 
 ### Step 2: Detach the ribbons and inspect the main board
 
-1. First photograph the colour and position of every wire in the two button ribbons, then separate the ribbons **completely** from the main board, using one of these methods:
+1. First photograph the colour and position of every wire in the two button ribbons. **Both ribbons must be separated completely from the main board** (keep the ribbons themselves; they are rewired to the XIAO later):
+
+   | Ribbon | Wire colour = signal | Later goes to the XIAO (step 6) |
+   |:--|:--|:--|
+   | **Top button ribbon** (3 wires) | red = Buttons top (pin 2) / black = +3.3 V / white = 0 V | red → **D2**, black → **3V3**, white → **GND** |
+   | **Rear button ribbon** (4 wires) | black = Buttons rear (pin 2) / blue = +3.3 V / red = 0 V / white = BAT+ | black → **D1**, blue → **3V3**, red → **GND**, white cut short and insulated |
+
+   Note that the colours mean different things in the two ribbons (red is the signal on the top ribbon but 0 V on the rear one). Separate them using one of these methods:
 
    | Method | How | Pros and cons |
    |:--|:--|:--|
