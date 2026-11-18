@@ -23,7 +23,7 @@ Add a tiny **Seeed XIAO ESP32-C6** to IKEA's KORTLINJE dot-matrix LED alarm cloc
 1. On this page click **Code → Download ZIP** and unzip it.
 2. Open `simulator/index.html` in a browser.
 
-The left side is the 42×9 dot-matrix clock: preview every alarm theme and interlude, raise the monster, and fast-forward time from the test panel. The phone frame on the right is the clock's settings page, linked to the clock on the left, so you can try adding alarms, pairing a phone and uploading drawings.
+The left side is the 42×9 dot-matrix clock: preview every alarm theme and interlude, raise the monster, and fast-forward time from the test panel. The **📱 Phone size** and **🖥️ Computer** buttons open the clock's settings page in its own window, linked to the simulated clock, so you can try adding alarms, pairing a phone, uploading drawings and the first Wi-Fi setup.
 
 The simulator page is currently in Chinese only.
 

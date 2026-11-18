@@ -223,7 +223,7 @@ flowchart TD
     F -- Yes --> G["Route display signals through the level shifter"]
     F -- No --> H["Insulate and close the case"]
     G --> H
-    H --> I["Connect the phone to hotspot IKEA-Clock-xxxxxx"]
+    H --> I["Connect the phone to hotspot IKEA-Clock-XXXX"]
     I --> J["Everyday use: browser control + Wi-Fi OTA updates"]
 ```
 
@@ -274,8 +274,8 @@ The project includes fonts, the web UI and the alarm animations, which are large
 1. Once everything works, tidy the wires inside, stick the ESP32 to the inside wall of the case with double-sided tape, and screw the case back together.
 
    > 📷 **Photo to be added**: where the ESP32 sits in the case and how the wires run; a final full view before closing.
-2. Connect your phone to the Wi-Fi hotspot `IKEA-Clock-xxxxxx` created by the clock.
-3. Open `http://192.168.4.1/` on the phone, enter your home 2.4GHz Wi-Fi name and password, and save.
-4. Once connected the clock sets its time automatically. From then on, open it from your phone or computer at:
-   `http://ikea-pixel-clock.local/`
+2. Connect your phone to the Wi-Fi hotspot `IKEA-Clock-XXXX` created by the clock (`XXXX` matches the 4 characters the clock shows, alternating with a Wi-Fi icon).
+3. Most phones open the setup page automatically; if not, open `http://192.168.4.1/`. Pick your home 2.4GHz Wi-Fi from the list, enter the password and tap Connect.
+4. Once connected, the clock scrolls its IP address across the screen (for example `192.168.1.23`) and sets its time automatically. Switch your phone back to your home Wi-Fi; from then on, open it from your phone or computer at:
+   `http://ikea-pixel-clock.local/` (if some Android phones can't open it, use the IP shown on the clock)
 5. **Wireless updates later**: when you need to update the firmware, select the network port `ikea-pixel-clock at 192.168.x.x` in Arduino IDE and click Upload; the update finishes wirelessly in seconds.

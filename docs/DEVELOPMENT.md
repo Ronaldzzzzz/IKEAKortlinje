@@ -49,7 +49,7 @@ node simulator/tools/check_webui_size.js # 網頁 gzip 大小 (≤ 60 KB)
 
 ## 在瀏覽器測試模擬器
 
-直接開檔即可；若右側手機框無法連動，改用本機伺服器：
+直接開檔即可。設定網頁由模擬器的「📱 手機尺寸 / 🖥️ 電腦」另開視窗並自動連動；若無法連動，或想直接開 `webui/index.html?sim=1`（以 BroadcastChannel 連動），改用本機伺服器：
 
 ```bash
 python3 simulator/tools/serve.py   # 開 http://127.0.0.1:8765/（不快取；用 http.server 會被瀏覽器快取住舊版）
