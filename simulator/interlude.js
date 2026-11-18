@@ -761,12 +761,14 @@
       while (z >= a && !colLit(z)) z--;
       return { a, n: z - a + 1 };
     });
-    // 時間軸：hold (停住，off = 檢視的起始排)、push (整頁往上推到下一頁)、pan (高字往下移)
+    // 時間軸：hold (停住，off = 檢視的起始排)、push (整頁往上推到下一頁)、pan (高字往下移) / panUp (再移回上方)
+    // 高字一輪 = 停在上方 → 往下 → 停在下方 → 回到上方 (作者 2026-11-18)，之後才推入下一頁
     const segs = [];
     if (t.mode !== 'scroll') {
       pages.forEach((pg, i) => {
-        if (travel) { segs.push({ k: 'hold', i, off: 0, d: sp.hold }, { k: 'pan', i, d: travel * sp.pan }, { k: 'hold', i, off: travel, d: sp.hold }); }
-        else { segs.push({ k: 'hold', i, off: 0, d: sp.hold }); if (i + 1 < pages.length) segs.push({ k: 'push', i, d: H * TICKER_PUSH_MS }); }
+        segs.push({ k: 'hold', i, off: 0, d: sp.hold });
+        if (travel) segs.push({ k: 'pan', i, d: travel * sp.pan }, { k: 'hold', i, off: travel, d: sp.hold }, { k: 'panUp', i, d: travel * sp.pan });
+        if (i + 1 < pages.length) segs.push({ k: 'push', i, d: H * TICKER_PUSH_MS });
       });
     }
     const total = t.mode === 'scroll' ? (W + w) * sp.col : segs.reduce((a, g) => a + g.d, 0);
@@ -793,11 +795,12 @@
           for (let y = 0; y < H; y++) { const sy = y - yPad; if (sy < 0 || sy >= h) continue; for (let x = 0; x < w; x++) if (bits[sy * w + x]) set(out, x0 + x, y); }
           return;
         }
-        let tt = elapsed, g = segs[segs.length - 1];
+        let tt = elapsed, g = null;
         for (const s2 of segs) { if (tt < s2.d) { g = s2; break; } tt -= s2.d; }
-        if (g === segs[segs.length - 1] && tt >= g.d) tt = g.d;
+        if (!g) { g = segs[segs.length - 1]; tt = g.d; }      // 播完：停在最後一段的終點
         if (g.k === 'hold') drawPage(out, g.i, 0, g.off);
         else if (g.k === 'pan') drawPage(out, g.i, 0, Math.floor(tt / sp.pan));
+        else if (g.k === 'panUp') drawPage(out, g.i, 0, travel - Math.floor(tt / sp.pan));
         else { const k = Math.floor(tt / TICKER_PUSH_MS); drawPage(out, g.i, -k, 0); drawPage(out, g.i + 1, H - k, 0); }
       },
     };

@@ -7,7 +7,7 @@
  *
  * 畫面緩衝：uint8_t f[42*9]，索引 y*42+x，1 = 亮 (與模擬器相同)。呼叫端負責清空與送到顯示器：
  *   uint8_t buf[ClockFace::N] = {};
- *   ClockFace::render(buf, ClockFace::HYBRID, t);
+ *   ClockFace::render(buf, ClockFace::HYBRID, t, ClockFace::FONT_THIN);   // 字型可省略 (= 原本字型)
  *   for (int i = 0; i < ClockFace::N; i++) display.drawPixel(i % 42, i / 42, buf[i]);
  */
 #include <stdint.h>
@@ -22,12 +22,19 @@ enum Style : uint8_t { ORIGINAL, HYBRID, BIG, SEG7, DATE, STYLE_COUNT };
 enum Page : uint8_t { PAGE_CLOCK, PAGE_DATE, PAGE_WEEKDAY };
 enum DateFormat : uint8_t { DATE_NUM, DATE_EN, DATE_ZH, DATE_ENZH };
 enum WeekdayFormat : uint8_t { WEEKDAY_EN, WEEKDAY_ZH, WEEKDAY_SHORT };
+// 數字字型 (只套用在 ORIGINAL / HYBRID / DATE；作者 2026-11-18 留下細線、粗黑)
+enum DigitFont : uint8_t { FONT_DEFAULT, FONT_THIN, FONT_HEAVY, FONT_COUNT };
 
 struct Time { int h, m, s, ms, month, day, wday; };   // month 1..12、wday 0 = 週日
 
 // 設定字串 (網頁 / NVS) ↔ 列舉
 inline int styleFromId(const char *id) {
   for (int i = 0; i < STYLE_COUNT; i++) if (strcmp(id, DisplayData::STYLE_IDS[i]) == 0) return i;
+  return -1;
+}
+
+inline int digitFontFromId(const char *id) {
+  for (int i = 0; i < FONT_COUNT; i++) if (strcmp(id, DisplayData::DIGIT_FONT_IDS[i]) == 0) return i;
   return -1;
 }
 
@@ -72,16 +79,28 @@ inline void drawKortlinjeHHMM(uint8_t *f, int h, int m) {
 }
 
 // ---------- 時鐘樣式 ----------
-inline void render(uint8_t *f, Style style, const Time &t) {
+// 數字：自選字型 (寬 <= 6，在 6 格的位置內置中) 或原本的 6x9 粗體
+inline void digit6(uint8_t *f, int font, int d, int x) {
+  using namespace DisplayData;
+  if (font) { const int w = DIGIT_FONT_W[font - 1][d]; blit(f, DIGIT_FONT_ROWS[font - 1][d], 9, w, x + ((6 - w) >> 1), 0); }
+  else blit(f, BOLD_6x9[d], 9, 6, x, 0);
+}
+inline void render(uint8_t *f, Style style, const Time &t, DigitFont font = FONT_DEFAULT) {
   using namespace DisplayData;
   const int h = t.h, m = t.m, s = t.s, ms = t.ms;
-  if (style == ORIGINAL) {
+  const int fg = (style == ORIGINAL || style == HYBRID || style == DATE) && font < FONT_COUNT ? font : 0;
+  if (style == ORIGINAL && fg) {
+    // 原廠版面換字型：6 寬數字以冒號為中心左右對稱 (3、11 | 冒號 20 | 25、33)
+    const int d[4] = {h / 10, h % 10, m / 10, m % 10}, xs[4] = {3, 11, 25, 33};
+    for (int i = 0; i < 4; i++) digit6(f, fg, d[i], xs[i]);
+    colon(f, 20, COLON_YS);
+  } else if (style == ORIGINAL) {
     drawKortlinjeHHMM(f, h, m);
     colon(f, 20, COLON_YS);
   } else if (style == HYBRID) {
-    blit(f, BOLD_6x9[h / 10], 9, 6, 1, 0); blit(f, BOLD_6x9[h % 10], 9, 6, 8, 0);
+    digit6(f, fg, h / 10, 1); digit6(f, fg, h % 10, 8);
     colon(f, 15, COLON_YS);
-    blit(f, BOLD_6x9[m / 10], 9, 6, 18, 0); blit(f, BOLD_6x9[m % 10], 9, 6, 25, 0);
+    digit6(f, fg, m / 10, 18); digit6(f, fg, m % 10, 25);
     blit(f, TINY_3x5[s / 10], 5, 3, 34, 4); blit(f, TINY_3x5[s % 10], 5, 3, 38, 4);
   } else if (style == BIG) {
     const int d[4] = {h / 10, h % 10, m / 10, m % 10}, xs[4] = {0, 10, 23, 33};
@@ -92,9 +111,9 @@ inline void render(uint8_t *f, Style style, const Time &t) {
     for (int i = 0; i < 6; i++) blit(f, SEG7_5x9[d[i]], 9, 5, xs[i], 0);
     if (ms < 500) { px(f, 13, 2); px(f, 13, 6); px(f, 27, 2); px(f, 27, 6); }
   } else if (style == DATE) {
-    blit(f, BOLD_6x9[h / 10], 9, 6, 0, 0); blit(f, BOLD_6x9[h % 10], 9, 6, 7, 0);
+    digit6(f, fg, h / 10, 0); digit6(f, fg, h % 10, 7);
     colon(f, 14, COLON_YS);
-    blit(f, BOLD_6x9[m / 10], 9, 6, 17, 0); blit(f, BOLD_6x9[m % 10], 9, 6, 24, 0);
+    digit6(f, fg, m / 10, 17); digit6(f, fg, m % 10, 24);
     blit(f, TINY_3x4[t.month / 10], 4, 3, 34, 0); blit(f, TINY_3x4[t.month % 10], 4, 3, 38, 0);
     blit(f, TINY_3x4[t.day / 10], 4, 3, 34, 5); blit(f, TINY_3x4[t.day % 10], 4, 3, 38, 5);
   }

@@ -486,6 +486,7 @@ test('tickersValidate', () => {
   assert.equal(post({ text: '  ' }), 'text');
   assert.equal(post({ text: '字'.repeat(101) }), 'text');           // 303 bytes
   assert.equal(post({ px: 11 }), 'px');
+  assert.equal(post({ px: 16 }), 'px', 'only Fusion Pixel 8 / 10 / 12px (author 2026-11-18)');
   assert.equal(post({ mode: 'spin' }), 'mode');
   assert.equal(post({ speed: 'warp' }), 'speed');
   assert.equal(post({ at: '24:00' }), 'at');
@@ -496,8 +497,8 @@ test('tickersValidate', () => {
   assert.equal(post({ breaks: [1] }), 'breaks');
   assert.equal(post({ breaks: [0, 5, 5] }), 'breaks');
   assert.equal(post({ breaks: [0, 30] }), 'breaks');
-  const tall = tickerBody({ h: 16 }); tall.b64 = IL.packStrip(new Uint8Array(30 * 16), 30, 16);
-  assert.equal(call(api, 'POST', '/api/tickers', Object.assign(tall, { mode: 'scroll', px: 16 }), tok).json.error, 'mode', 'scroll only for glyphs up to 9 rows');
+  const tall = tickerBody({ h: 11 }); tall.b64 = IL.packStrip(new Uint8Array(30 * 11), 30, 11);
+  assert.equal(call(api, 'POST', '/api/tickers', Object.assign(tall, { mode: 'scroll', px: 12 }), tok).json.error, 'mode', 'scroll only for glyphs up to 9 rows');
   assert.equal(call(api, 'POST', '/api/tickers', Object.assign(tall, { mode: 'page' }), tok).status, 200);
   assert.equal(call(api, 'PUT', '/api/tickers/1', { at: 'x' }, tok).json.error, 'at');
   assert.equal(call(api, 'PUT', '/api/tickers/1', { text: 'abc' }, tok).json.error, 'bitmap', 'new text needs a new bitmap');

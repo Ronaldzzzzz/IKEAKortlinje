@@ -1756,9 +1756,17 @@
     function petClockTest(kind) {
       if (monStage() < 1) { simLog('蛋還沒孵化，不會提醒'); return; }
       if (currentMode !== 'CLOCK') switchMode('CLOCK');
-      if (kind === 'call') { if (!monHasNeed()) MON.hunger = 0; petRem.nextAt = null; }
-      else monView.challenge = { enemy: Math.random() < 0.5 ? 'slime' : 'bat', until: performance.now() + 20000 };
-      if (monSleeping()) simLog('怪獸睡覺中，不會提醒（先跳到 06:58）');
+      // 測試按鈕直接播放，不受「怪獸提醒」開關與睡覺時段影響 (那兩個條件由排程測試涵蓋)
+      if (interludePlayer) stopInterlude('測試');
+      if (kind === 'call') {
+        if (!monHasNeed()) MON.hunger = 0;
+        petRem.nextAt = null;
+        startInterlude('petCall', '測試');
+      } else {
+        monView.challenge = { enemy: Math.random() < 0.5 ? 'slime' : 'bat', until: performance.now() + 20000, shownInClock: true };
+        startInterlude('petChallenge', '測試');
+      }
+      if (SIM_SETTINGS.petAlert && !SIM_SETTINGS.petAlert.enabled) simLog('提醒：設定裡「怪獸提醒」是關的，實際使用時不會出現');
     }
     function monDebug(cmd) {
       if (cmd === 'hunger') MON.hunger = Math.max(0, MON.hunger - 1);

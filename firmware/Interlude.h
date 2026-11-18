@@ -910,25 +910,30 @@ public:
       for (int y = 0; y < H; y++) { const int sy = y - yPad_; if (sy < 0 || sy >= h_) continue; for (int x = 0; x < w_; x++) if (bit(x, sy)) set(out, x0 + x, y); }
       return;
     }
-    // 找出目前在哪一頁的哪一段 (停住 / 往上推 / 往下移)
+    // 找出目前在哪一頁的哪一段：停在上方 → (高字：往下 → 停在下方 → 回到上方) → 往上推入下一頁
     uint32_t t = elapsed_;
     int i = 0;
     while (i < nPages_ - 1 && t >= pageMs(i)) { t -= pageMs(i); i++; }
-    const uint32_t hold = TICKER_HOLD[sp_];
+    const uint32_t hold = TICKER_HOLD[sp_], step = TICKER_PAN[sp_], pan = (uint32_t)travel_ * step;
+    if (t < hold) { drawPage(out, i, 0, 0); return; }
+    t -= hold;
     if (travel_) {
-      const uint32_t pan = (uint32_t)travel_ * TICKER_PAN[sp_];
-      if (t < hold) drawPage(out, i, 0, 0);
-      else if (t < hold + pan) drawPage(out, i, 0, (int)((t - hold) / TICKER_PAN[sp_]));
-      else drawPage(out, i, 0, travel_);
-    } else if (t < hold || i == nPages_ - 1) drawPage(out, i, 0, 0);
-    else { const int k = (int)((t - hold) / TICKER_PUSH_MS); drawPage(out, i, -k, 0); drawPage(out, i + 1, H - k, 0); }
+      if (t < pan) { drawPage(out, i, 0, (int)(t / step)); return; }
+      t -= pan;
+      if (t < hold) { drawPage(out, i, 0, travel_); return; }
+      t -= hold;
+      if (t < pan || i == nPages_ - 1) { const int k = (int)(t / step); drawPage(out, i, 0, travel_ - (k < travel_ ? k : travel_)); return; }
+      t -= pan;
+    }
+    if (i == nPages_ - 1) { drawPage(out, i, 0, 0); return; }
+    const int k = (int)(t / TICKER_PUSH_MS);
+    drawPage(out, i, -k, 0); drawPage(out, i + 1, H - k, 0);
   }
 private:
   bool bit(int x, int y) const { const int idx = y * w_ + x; return (bytes_[idx >> 3] >> (idx & 7)) & 1; }
   bool colLit(int x) const { for (int y = 0; y < h_; y++) if (bit(x, y)) return true; return false; }
   uint32_t pageMs(int i) const {
-    if (travel_) return 2u * TICKER_HOLD[sp_] + (uint32_t)travel_ * TICKER_PAN[sp_];
-    return TICKER_HOLD[sp_] + (i + 1 < nPages_ ? H * TICKER_PUSH_MS : 0);
+    return TICKER_HOLD[sp_] + (travel_ ? TICKER_HOLD[sp_] + 2u * travel_ * TICKER_PAN[sp_] : 0) + (i + 1 < nPages_ ? H * TICKER_PUSH_MS : 0);
   }
   void drawPage(uint8_t *out, int i, int dy, int off) const {
     const int a = pageA_[i], n = pageN_[i], x0 = floorDiv(W - n, 2);
