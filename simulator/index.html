@@ -904,6 +904,12 @@
     bindBtn('hwKey4', 'k4');
 
     window.addEventListener('keydown', (e) => {
+      // 在輸入框 / 下拉選單裡打字不算實體鍵 (例如輸入秒數「4」不該切到怪獸模式)
+      const tag = e.target && e.target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // 測試按鈕被點過後仍有焦點：Space / Enter 只當實體鍵，不再重複觸發那顆按鈕
+      if (tag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) e.preventDefault();
       initAudio();
       if (e.key === '1' || e.key === 'ArrowLeft') { document.getElementById('hwKey1').classList.add('pressed'); handleButtonPress('k1'); }
       if (e.key === '2' || e.key === ' ') { document.getElementById('hwKey2').classList.add('pressed'); handleButtonPress('k2'); }
@@ -912,6 +918,7 @@
       if (e.key.toLowerCase() === 'r') triggerRandomAlarm();
     });
     window.addEventListener('keyup', (e) => {
+      if (e.target && e.target.tagName === 'BUTTON' && e.key === ' ') e.preventDefault();   // Space 在放開時才會觸發按鈕
       if (e.key === '1' || e.key === 'ArrowLeft') document.getElementById('hwKey1').classList.remove('pressed');
       if (e.key === '2' || e.key === ' ') document.getElementById('hwKey2').classList.remove('pressed');
       if (e.key === '3' || e.key === 'ArrowRight') document.getElementById('hwKey3').classList.remove('pressed');
