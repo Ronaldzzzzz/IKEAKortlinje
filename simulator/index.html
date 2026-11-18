@@ -480,8 +480,7 @@
         <button class="opt-btn" onclick="monDebug('snack')">🍰 餵零食</button>
         <button class="opt-btn" onclick="monDebug('battle')">⚔️ 立即對戰</button>
         <button class="opt-btn" onclick="monDebug('challenge')">❗ 野生挑戰上門</button>
-        <button class="opt-btn" onclick="petClockTest('call')">🔔 時鐘上的怪獸提醒</button>
-        <button class="opt-btn" onclick="petClockTest('challenge')">❗ 時鐘上的野生挑戰</button>
+        <button class="opt-btn" onclick="petClockTest()">🔔 時鐘上的怪獸提醒</button>
       </div>
       <div style="font-size:0.8rem; color:#cbd5e1; margin:8px 0 4px; font-weight:600;">🧪 測試用</div>
       <div class="btn-group">
@@ -904,6 +903,12 @@
     bindBtn('hwKey4', 'k4');
 
     window.addEventListener('keydown', (e) => {
+      // 在輸入框 / 下拉選單裡打字不算實體鍵 (例如輸入秒數「4」不該切到怪獸模式)
+      const tag = e.target && e.target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // 測試按鈕被點過後仍有焦點：Space / Enter 只當實體鍵，不再重複觸發那顆按鈕
+      if (tag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) e.preventDefault();
       initAudio();
       if (e.key === '1' || e.key === 'ArrowLeft') { document.getElementById('hwKey1').classList.add('pressed'); handleButtonPress('k1'); }
       if (e.key === '2' || e.key === ' ') { document.getElementById('hwKey2').classList.add('pressed'); handleButtonPress('k2'); }
@@ -912,6 +917,7 @@
       if (e.key.toLowerCase() === 'r') triggerRandomAlarm();
     });
     window.addEventListener('keyup', (e) => {
+      if (e.target && e.target.tagName === 'BUTTON' && e.key === ' ') e.preventDefault();   // Space 在放開時才會觸發按鈕
       if (e.key === '1' || e.key === 'ArrowLeft') document.getElementById('hwKey1').classList.remove('pressed');
       if (e.key === '2' || e.key === ' ') document.getElementById('hwKey2').classList.remove('pressed');
       if (e.key === '3' || e.key === 'ArrowRight') document.getElementById('hwKey3').classList.remove('pressed');
@@ -948,12 +954,10 @@
       } 
       // 一般時鐘模式下
       else if (currentMode === 'CLOCK') {
-        // 怪獸提醒 / 野生挑戰播放中：任一鍵進入怪獸模式 (挑戰則直接開打)
+        // 怪獸提醒播放中：任一鍵進入怪獸模式 (野生挑戰在那裡等著，按 K2 才接受)
         if (interludePlayer && Interlude.PET_IDS.includes(interludePlayer.id)) {
-          const fight = interludePlayer.id === 'petChallenge';
           stopInterlude('按鍵 → 怪獸模式');
           switchMode('TAMA');
-          if (fight && monView.challenge) monTrain();   // K2 = 接受挑戰
           return;
         }
         // 穿插動畫播放中：任一鍵回到時鐘 (吃掉這次按鍵)
@@ -1753,19 +1757,14 @@
       document.querySelectorAll('[data-monspeed]').forEach(b => b.classList.toggle('active', +b.dataset.monspeed === v));
     }
     // 測試：留在時鐘模式觸發提醒 / 挑戰 (規格書第四節第 7 點)
-    function petClockTest(kind) {
+    function petClockTest() {
       if (monStage() < 1) { simLog('蛋還沒孵化，不會提醒'); return; }
       if (currentMode !== 'CLOCK') switchMode('CLOCK');
       // 測試按鈕直接播放，不受「怪獸提醒」開關與睡覺時段影響 (那兩個條件由排程測試涵蓋)
       if (interludePlayer) stopInterlude('測試');
-      if (kind === 'call') {
-        if (!monHasNeed()) MON.hunger = 0;
-        petRem.nextAt = null;
-        startInterlude('petCall', '測試');
-      } else {
-        monView.challenge = { enemy: Math.random() < 0.5 ? 'slime' : 'bat', until: performance.now() + 20000, shownInClock: true };
-        startInterlude('petChallenge', '測試');
-      }
+      if (!monHasNeed()) MON.hunger = 0;
+      petRem.nextAt = null;
+      startInterlude('petCall', '測試');
       if (SIM_SETTINGS.petAlert && !SIM_SETTINGS.petAlert.enabled) simLog('提醒：設定裡「怪獸提醒」是關的，實際使用時不會出現');
     }
     function monDebug(cmd) {
@@ -4346,12 +4345,9 @@
         if (currentMode !== 'CLOCK') switchMode('CLOCK');
         interludePlayer = Interlude.createWorkPlayer(w);
       } else if (Interlude.PET_IDS.includes(id)) {
-        // 怪獸提醒 / 野生挑戰 (規格書第四節第 7 點)
-        const ch = monView.challenge;
-        if (id === 'petChallenge' && !ch) return;
+        // 怪獸提醒 (規格書第四節第 7 點；野生挑戰上門也用這一段)
         if (currentMode !== 'CLOCK') switchMode('CLOCK');
-        interludePlayer = Interlude.createPlayer(id, ilRng.next(), { monster: { frames: MON_FORMS[MON.form].frames }, alert: { sick: !!MON.sick },
-          enemy: ch ? { frames: MON_FORMS[ch.enemy].frames } : null, durationMs: ch ? Math.max(50, Math.round(ch.until - performance.now())) : 0 });
+        interludePlayer = Interlude.createPlayer(id, ilRng.next(), { monster: { frames: MON_FORMS[MON.form].frames }, alert: { sick: !!MON.sick } });
       } else {
         const env = { monster: MON ? { frames: MON_FORMS[MON.form].frames } : null };
         if (Interlude.ANIMS[id].needsMonster && !env.monster) return;
@@ -4375,14 +4371,12 @@
       const on = !SIM_SETTINGS.petAlert || SIM_SETTINGS.petAlert.enabled;
       const pairing = pairCode && pairCode.untilMs > performance.now();
       const playingPet = interludePlayer && Interlude.PET_IDS.includes(interludePlayer.id);
-      // 挑戰結束 (逾時 / 接受) 時收掉挑戰畫面
-      if (interludePlayer && interludePlayer.id === 'petChallenge' && !(monView.challenge && monView.challenge.shownInClock)) stopInterlude('挑戰結束');
-      // 野生挑戰：立即插播 (中斷一般穿插動畫)，每次挑戰只播一次
+      // 野生挑戰上門：立即插播怪獸提醒 (中斷一般穿插動畫)，每次挑戰只播一次
       const ch = monView.challenge;
       if (on && ch && !ch.shownInClock && !pairing && !playingPet && monStage() >= 1) {
         ch.shownInClock = true;
         if (interludePlayer) stopInterlude('野生挑戰');
-        startInterlude('petChallenge', '野生挑戰上門');
+        startInterlude('petCall', '野生挑戰上門');
         return;
       }
       if (localSec === petLastSec) return;

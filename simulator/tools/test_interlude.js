@@ -197,8 +197,8 @@ check(simulate(Object.assign({}, cfg, { ids: ['rain'] }), 7200, () => ctx).every
 const px = (f, x, y) => (x >= 0 && x < 42 && y >= 0 && y < 9 ? f[y * 42 + x] : 0);
 const isBang = (f, x, y) => px(f, x, y) && px(f, x + 1, y) && px(f, x, y + 2) && !px(f, x, y + 3) && px(f, x, y + 4) && x + 1 < 42 && x >= 0;
 const isPlus = (f, x, y) => !px(f, x, y) && !px(f, x, y + 1) && px(f, x + 1, y + 1) && px(f, x, y + 2) && px(f, x + 2, y + 2) && !px(f, x, y + 3) && x >= 0 && x + 2 < 42;
-const ENEMY = { frames: [['.......', '..###..', '.#####.', '#o###o#', '#######', '#.#.#.#'], ['.......', '.......', '.#####.', '#o###o#', '#######', '#######']] };
-check(I.PET_IDS && I.PET_IDS.join() === 'petCall,petChallenge', 'pet: two pet animations');
+check(I.PET_IDS && I.PET_IDS.join() === 'petCall', 'pet: one pet animation (wild challenge also uses petCall, author 2026-11-18)');
+check(!I.ANIMS.petChallenge, 'pet: no separate wild-challenge animation');
 check(I.PET_IDS && I.PET_IDS.every((id) => I.ANIMS[id] && !I.IDS.includes(id)), 'pet: not selectable in the interlude list');
 check(!I.SCHED_DEFAULT.ids.includes('petCall'), 'pet: not in the default schedule list');
 
@@ -236,26 +236,6 @@ for (const dirSeed of [1, 2, 3, 4]) {
   check(plus && bang, 'petCall: sick alternates exclamation and +'); }
 { const dirs = new Set(); for (let s = 1; s < 20; s++) dirs.add(I.createPlayer('petCall', s, { monster: MONSTER, alert: { sick: false } }).anim.dir);
   check(dirs.size === 2, 'petCall: walks in from either side'); }
-
-// 野生挑戰：全畫面，我方在左、野生怪獸在右側閃爍並出現 !，播到挑戰結束
-{ const p = I.createPlayer('petChallenge', 1, { monster: MONSTER, enemy: ENEMY, durationMs: 7000 }), out = new Uint8Array(N);
-  const inp1 = { clock: clockAt(12, 34), minute: 0 }, inp2 = { clock: clockAt(8, 8), minute: 0 };
-  let enemyOn = 0, enemyOff = 0, bangOn = 0, same = true, leftLit = true, t = 0;
-  while (!p.done && t < 30000) {
-    p.advance(50, inp1); p.render(out, inp1); t += 50;
-    const o2 = new Uint8Array(N); p.anim.render(o2, inp2);
-    if (!o2.every((v, i) => v === out[i])) same = false;
-    let right = 0, left = 0;
-    for (let y = 0; y < 9; y++) { for (let x = 36; x < 42; x++) right += out[y * 42 + x]; for (let x = 0; x < 14; x++) left += out[y * 42 + x]; }
-    if (!left) leftLit = false;
-    if (right > 6) enemyOn++; else enemyOff++;
-    if (out[40] && out[42 + 40] && out[84 + 40] && !out[126 + 40] && out[168 + 40]) bangOn++;
-  }
-  check(t === 7000, `petChallenge: lasts as long as the challenge (${t}ms)`);
-  check(same, 'petChallenge: full screen (no clock)');
-  check(leftLit, 'petChallenge: our monster on the left');
-  check(enemyOn > 10 && enemyOff > 10 && bangOn > 10, `petChallenge: enemy blinks with ! (${enemyOn}/${enemyOff}/${bangOn})`); }
-check(I.createPlayer('petChallenge', 1, { monster: MONSTER, enemy: ENEMY }).anim.durationMs === 20000, 'petChallenge: default 20s');
 
 // 提醒排程：需求出現立即提醒、每 15 分鐘再一次；睡覺不提醒、醒來還有需求就提醒；不能播時等到能播再補
 { const st = I.createPetReminder(), base = 20000 * 86400 + 10 * 3600;
