@@ -32,7 +32,7 @@ The ESP32 version **does not support battery backup**: upstream battery backup n
 | Item | Suggested spec / model | Needed | Spares | Purpose / notes |
 |:--|:--|:-:|:-:|:--|
 | **Controller board** | **Seeed Studio XIAO ESP32-C6** (the version without soldered headers is best) | 1 | **+1** | About NT$ 345–450 in Taiwan. About 21×17.5 mm, fits inside the case; the 11 pins on the front are exactly enough for the required signals, and a pad on the back takes the optional light sensor. **The pins are not 5V tolerant**: one wrong measurement or wire can destroy it. |
-| **Level shifter** | **BSS138 bidirectional level shifter module** (often sold as "I2C level converter 3.3V-5V", with 10kΩ pull-ups on board) | 2 of the 4-channel version (4 + 2), or 1 of the 8-channel version | **+1** | Raises the 6 display signals from 3.3V to 5V. **Only fit it if the display flickers or you measure a 5V pull-up** (see step 4 and section 5), but buying it now saves opening the clock again. |
+| **Level shifter** | **BSS138 bidirectional level shifter module** (often sold as "I2C level converter 3.3V-5V", with 10kΩ pull-ups on board) | 2 of the 4-channel version (4 + 2), or 1 of the 8-channel version | **+1** | Raises the 6 display signals from 3.3V to 5V. **Fit it if step 4 measures a 5V pull-up or the display flickers** (see step 4 and section 5). On the author's unit all 6 lines measured a pull-up, so it was required; buying it now saves opening the clock again. |
 | **Resistors** | 10kΩ, 20kΩ (1/4W or SMD) | 2 of each | **10 of each** or an assorted pack | **Depending on measurements**: if the temperature / humidity data line or the light line carries 5V, these divide it down to 3.3V (see step 4). Small parts are easy to lose. |
 | **Jumper wire** | **30AWG Kynar (wire-wrap) wire** or **30AWG extra-soft silicone wire** | 1 roll | **1–2 extra colours** | For jumpers to small pads; flexible, so it is less likely to tear pads off. Different colours help tell the 6 display wires and the button wires apart. |
 | **Insulating tape** | **Kapton high-temperature tape** | 1 roll | — | Holds jumper wires in place and insulates the back of the ESP32. |
@@ -61,7 +61,7 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
 
 | Original signal (wiki name) | Location on the clock | XIAO ESP32-C6 | Notes |
 |:--|:--|:--|:--|
-| `CLK1` / `DA1` | Clock / data of display chip `U1` | **D5** / **D6** | Direct connection; if it flickers see section 5 |
+| `CLK1` / `DA1` | Clock / data of display chip `U1` | **D5** / **D6** | Per step 4: floating → direct connection; **5V pull-up → through the level shifter** (the case on the author's unit) |
 | `CLK2` / `DA2` | Display chip `U2` | **D7** / **D8** | Same as above |
 | `CLK3` / `DA3` | Display chip `U4` | **D9** / **D10** | Same as above |
 | Buttons top | Top button ribbon **red wire** (pin 2) | **D2** (ADC) | |
@@ -72,8 +72,8 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
 | Buzzer | Buzzer point next to `R31` on the right of the main board | **D3** | Buzzer drive signal |
 | Enable | Enable point on the right of the main board | **D4** | Turns on the temperature / humidity chip `U6` |
 | Data | Data point on the right of the main board | **D0** | Temperature / humidity data; **divider depends on measurement** |
-| Light (optional) | Light point on the right of the main board (next to `R33` / `Q3`) | **MTCK** pad on the back (GPIO6) | Ambient light; **divider depends on measurement** |
-| Power | Right of `R32` / `R33` | Not connected | Detects USB / battery switching; unused in the ESP32 version |
+| Light (optional) | The light-dependent resistor's **leg that is not grounded** (connected to one leg of `Q3`) | **MTCK** pad on the back (GPIO6) | Ambient light; **wiring depends on measurement**, see steps 4 and 7 |
+| Power | Right of `R32` / `R33` | Not connected | Detects USB / battery switching; unused in the ESP32 version. On the author's unit one end of `R33` reads about 4.05 V and does not change with light: **do not mistake it for the light sensor** |
 | VDD +5.0 V | VDD on the right of the main board (where the USB cable's white wire lands) | **5V** | The ESP32 is powered from the clock's USB |
 | GND | GND on the right of the main board (where the USB cable's black wire lands) | **GND** | |
 
@@ -175,11 +175,15 @@ The ESP32-C6 pins are not 5V tolerant, so you need to know the voltage of each s
 | Measure (against GND) | How | Result → what to do |
 |:--|:--|:--|
 | `CLK1`–`CLK3`, `DA1`–`DA3` | Measure directly | About 0 V (floating) → connect directly. **4 V or more → there is a pull-up on the board; use the level shifter** (section 5) |
-| Light | Shine a torch on it, then cover it with your hand | Highest reading below 3.6 V → connect directly; about 4.5–5 V → put 10kΩ in series and 20kΩ to ground as a divider |
+| Light | Find the light-dependent resistor and measure **both legs** against GND; shine a torch on it, then cover it with a **card** (not your hand: touching the circuit picks up noise) | One leg 0 V (ground) and the other clearly following the light: highest reading below 3.6 V → connect directly; about 4.5–5 V → put 10kΩ in series and 20kΩ to ground as a divider. **Other leg near 0 V and jumping around (even negative when touched) → the light circuit was powered by `U3`; power it from the ESP32 instead** (step 7) |
 | Data | First connect only the XIAO's 5V / GND (step 8), then briefly connect the Enable point to the XIAO's 3V3 with a wire and read the highest value on Data | Same as above |
 | VDD | Measure directly | About 5 V; confirms the supply point is correct |
 
 Write the values down, unplug the USB cable and continue.
+
+> [!NOTE]
+> **Measured on the author's unit (for reference only; batches may differ)**: `VDD` 5.03 V; `CLK1`–`CLK3`, `DA1`–`DA3` all 4.82 V (pull-ups on the board → all 6 lines go through the level shifter); `SDA` / `SCK` next to `U6` 0 V (`U6` not enabled yet, normal); one end of `R33` 4.05 V, unchanged by light (the Power line); light-dependent resistor: one leg 0 V, the other about 0–0.55 V, drifting slightly with light (powered from the ESP32 instead).
+
 > 📷 **Photo to be added**: measurement points and meter readings.
 
 ### Step 5: Solder the 6 display signal wires
@@ -194,7 +198,7 @@ Write the values down, unplug the USB cable and continue.
    | **C. The empty `U3` pads** | You need the wiki to work out which pins; small pads at fine pitch, the hardest to solder |
 
    **Before soldering, use the multimeter's continuity beeper to check that each point really connects to the CLK / DIN pin of the right chip**, and compare with the wiki's "LED panel diagram".
-3. Fix each wire with Kapton tape right after soldering, then connect them to **D5–D10** on the XIAO (see the wiring table).
+3. Fix each wire with Kapton tape right after soldering. If step 4 measured them floating → connect them directly to **D5–D10** on the XIAO (see the wiring table); **if it measured a 5V pull-up → connect them to the `HV` side of the level shifter, and the shifter's `LV` side to D5–D10** (wiring in the table in section 5, point 3). With a pull-up, **never connect them directly to the XIAO**.
    > 📷 **Photo to be added**: close-up of the 6 solder points and the tape; the D5–D10 joints on the XIAO.
 
 ### Step 6: Button ribbons
@@ -208,6 +212,15 @@ Write the values down, unplug the USB cable and continue.
 1. Buzzer point → **D3**. This point goes to the transistor on the main board that drives the buzzer, and the transistor supplies the buzzer current. **Do not** wire the buzzer directly to the ESP32 as kobebeefg did: the buzzer may need more current than an ESP32 pin can supply, and the back-EMF when the coil switches off can damage the pin.
 2. Enable point → **D4**; Data point → **D0** (add the divider or not based on step 4).
 3. (Optional) Light point → **MTCK** pad on the back of the XIAO (add the divider or not based on step 4). The back pads are tiny; tin them before soldering the fine wire.
+
+   If step 4 found the light-dependent resistor's signal leg **floating** (as on the author's unit), power it from the ESP32:
+
+   ```
+   XIAO 3V3 ──[10kΩ]──┬── LDR leg that is not grounded
+                      └──[10kΩ]── XIAO MTCK
+   ```
+
+   The first 10kΩ is the pull-up, so darker means higher voltage; the second protects the pin by limiting current if `Q3` ever passes 5V through. Fit only the first one at first, power up, measure the voltage lit and covered, and connect MTCK only once it stays at or below 3.3V.
    > 📷 **Photo to be added**: the Buzzer / Enable / Data / Light points; the MTCK pad on the back of the XIAO.
 
 ### Step 8: Power
@@ -261,7 +274,7 @@ The project includes fonts, the web UI and the alarm animations, which are large
 
    * Power it on and check that the display lights up with the test pattern.
 
-   * **If the display flickers, shows garbage or occasionally drops pixels**: the `VK1640` needs an input high level of at least 0.7 × its supply voltage, which is 3.5V on a 5V supply. The ESP32 only outputs 3.3V, slightly below spec (the upstream RP2350 is also 3.3V, so most units display fine, but there is no margin). In that case fit the BSS138 level shifter:
+   * **If the display flickers, shows garbage or occasionally drops pixels** (units that measured a 5V pull-up in step 4 already have the shifter from step 5; skip this): the `VK1640` needs an input high level of at least 0.7 × its supply voltage, which is 3.5V on a 5V supply. The ESP32 only outputs 3.3V, slightly below spec (the upstream RP2350 is also 3.3V, so most units display fine, but there is no margin). In that case fit the BSS138 level shifter:
 
      | Module pin | Connect to |
      |:--|:--|
