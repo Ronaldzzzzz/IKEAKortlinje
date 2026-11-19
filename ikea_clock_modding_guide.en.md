@@ -197,7 +197,19 @@ Write the values down, unplug the USB cable and continue.
    | **B. Remove the resistor and solder to the pad towards the display chip** (kobebeefg's method) | The exposed pad is easier to solder; without the resistor, keep the jumpers as short as possible |
    | **C. The empty `U3` pads** | You need the wiki to work out which pins; small pads at fine pitch, the hardest to solder |
 
-   **Before soldering, use the multimeter's continuity beeper to check that each point really connects to the CLK / DIN pin of the right chip**, and compare with the wiki's "LED panel diagram".
+   **Before soldering, use the multimeter's continuity beeper to check that each point really connects to the CLK / DIN pin of the right chip**, and compare with the wiki's "LED panel diagram". Measure with the power off: one end of each resistor connects to a display chip (the other goes towards `U3`); if it reaches the chip's **pin 8 (`SCLK`) it is CLK, pin 7 (`DIN`) it is DA** (`VK1640` datasheet; pin 1 is the corner with the dot / notch). If the resistor is so small that both ends beep, use the resistance range: the end reading close to 0 Ω is the chip side.
+
+   > [!NOTE]
+   > **Measured on the author's unit** (for reference only): on all 6 resistors the **left end goes to the display chip and the right end towards `U3`**; solder to the right end.
+   >
+   > | Resistor | Chip pin | Signal | XIAO |
+   > |:--|:--|:--|:--|
+   > | `R1` | `U1` pin 8 | `CLK1` | D5 |
+   > | `R37` | `U1` pin 7 | `DA1` | D6 |
+   > | `R4` | `U2` pin 8 | `CLK2` | D7 |
+   > | `R12` | `U2` pin 7 | `DA2` | D8 |
+   > | `R77` | `U4` pin 8 | `CLK3` | D9 |
+   > | `R78` | `U4` pin 7 | `DA3` | D10 |
 3. Fix each wire with Kapton tape right after soldering. If step 4 measured them floating → connect them directly to **D5–D10** on the XIAO (see the wiring table); **if it measured a 5V pull-up → connect them to the `HV` side of the level shifter, and the shifter's `LV` side to D5–D10** (wiring in the table in section 5, point 3). With a pull-up, **never connect them directly to the XIAO**.
    > 📷 **Photo to be added**: close-up of the 6 solder points and the tape; the D5–D10 joints on the XIAO.
 
