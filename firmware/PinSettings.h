@@ -11,12 +11,13 @@
 
 namespace Kortlinje {
 // 顯示：3 顆 VK1640 (U1 / U2 / U4)，各一條時脈 + 一條資料
-static const uint8_t PIN_SCLK[3] = {23, 17, 20};   // D5, D7, D9  → CLK1, CLK2, CLK3
-static const uint8_t PIN_SDA[3]  = {16, 19, 18};   // D6, D8, D10 → DA1,  DA2,  DA3
-static const uint8_t PIN_PDM     = 0;              // D0  溫濕度 U6 資料 (輸入)
+// 左排 D0~D6 依作者實機走線：按鍵、蜂鳴器、U6、CLK3/DA3；右排 D7~D10 = CLK1/DA1、CLK2/DA2
+static const uint8_t PIN_SCLK[3] = {17, 20, 23};   // D7, D9, D5  → CLK1, CLK2, CLK3
+static const uint8_t PIN_SDA[3]  = {19, 18, 16};   // D8, D10, D6 → DA1,  DA2,  DA3
+static const uint8_t PIN_TOP     = 0;              // D0  頂部 4 鍵分壓梯 (ADC)
 static const uint8_t PIN_REAR    = 1;              // D1  背面 4 鍵分壓梯 (ADC)
-static const uint8_t PIN_TOP     = 2;              // D2  頂部 4 鍵分壓梯 (ADC)
-static const uint8_t PIN_BUZZER  = 21;             // D3  蜂鳴器
-static const uint8_t PIN_EN      = 22;             // D4  溫濕度 U6 啟用 (輸出)
+static const uint8_t PIN_BUZZER  = 2;              // D2  蜂鳴器
+static const uint8_t PIN_EN      = 21;             // D3  溫濕度 U6 啟用 (輸出；實機 hwtest 確認)
+static const uint8_t PIN_PDM     = 22;             // D4  溫濕度 U6 資料 (輸入)
 static const uint8_t PIN_LIGHT   = 6;              // 背面 MTCK 焊點，選配：環境光 (輸入)
 }  // namespace Kortlinje

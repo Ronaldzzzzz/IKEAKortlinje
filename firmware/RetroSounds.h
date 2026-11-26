@@ -3,7 +3,7 @@
 
 /**
  * 8-bit 復古音效庫與非阻塞式聲音引擎
- * 專為 XIAO ESP32-C6 (GPIO 21, D3) 無源蜂鳴器打造
+ * 專為 XIAO ESP32-C6 (預設 GPIO 2, D2；實際由 PinSettings.h 指定) 無源蜂鳴器打造
  */
 namespace RetroSounds {
 
@@ -123,7 +123,7 @@ const SoundNote SFX_TAMA_CALL[] PROGMEM = {
 // =========================================================================
 class SoundPlayer {
 public:
-  uint8_t buzzerPin = 21; // XIAO ESP32-C6 預設 D3 (GPIO 21)
+  uint8_t buzzerPin = 2;  // XIAO ESP32-C6 D2 (GPIO 2)
   bool isAttached = false;
 
   void begin(uint8_t pin = 21) {
