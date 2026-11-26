@@ -35,7 +35,7 @@ static const int COLS = 42, ROWS = 9, CHIPS = 3;
 static uint8_t ram[CHIPS][16];
 static uint8_t level = 0;
 
-static void tick() { delayMicroseconds(1); }
+static void tick() { delayMicroseconds(20); }   // 經電位轉換模組，HV 側靠上拉電阻拉高，邊緣較慢
 static void vkStart(int c) { digitalWrite(PIN_SDA[c], LOW); tick(); digitalWrite(PIN_SCLK[c], LOW); tick(); }
 static void vkByte(int c, uint8_t v) {
   for (int i = 0; i < 8; i++) {
@@ -223,7 +223,7 @@ void setup() {
     digitalWrite(PIN_SCLK[c], HIGH); digitalWrite(PIN_SDA[c], HIGH);
   }
   // 自檢 1：三顆晶片依序全亮 (左 → 中 → 右)
-  level = 0;
+  level = 7;
   for (int c = 0; c < CHIPS; c++) { fillChip(c); show(); Serial.printf("chip %d on\n", c); delay(3000); }
   // 自檢 2：整面全亮，亮度 0 → 7 慢慢調高，最亮停 3 秒
   fillAll(true); show();
