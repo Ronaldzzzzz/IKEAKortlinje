@@ -4,7 +4,7 @@
 
 Add a tiny **Seeed XIAO ESP32-C6** to IKEA's KORTLINJE dot-matrix LED alarm clock, solder a few wires to the matching pads, and it becomes a retro smart clock that sets its own time and is configured from your phone. When the alarm goes off it plays one of 13 pixel animations paying tribute to classic games, and the rest of the time it is home to an original pixel monster you can raise.
 
-> **Status**: every feature can already be tried in the browser. The hardware mod and firmware integration are still in progress, and the firmware has not been verified on a real clock yet. Teardown and soldering photos will be added along the way.
+> **Status**: every feature can already be tried in the browser. The author's clock has been fully soldered, and the hardware test firmware confirmed that the display, buttons, buzzer, temperature / humidity and Wi-Fi work; the main firmware is still being integrated and has not been verified on a real clock yet. Teardown and soldering photos will be added along the way.
 
 ## What it does
 
