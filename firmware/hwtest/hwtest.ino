@@ -168,8 +168,8 @@ static bool lastBrownout = false;
 static int idleTop = 0, idleRear = 0;
 static bool keyDown = false;
 
-static void setPage(Page p) {
-  page = p;
+static void setPage(int p) {             // int：Arduino 自動產生的函式宣告在 enum 之前
+  page = (Page)p;
   pageStart = millis();
   if (p == LOAD) {
     Serial.println("== LOAD: all LEDs on + Wi-Fi scanning. Measure XIAO 5V now.");
@@ -220,7 +220,7 @@ void setup() {
 
 void loop() {
   const uint32_t now = millis();
-  if (now - pageStart >= PAGE_MS[page]) setPage((Page)((page + 1) % 3));
+  if (now - pageStart >= PAGE_MS[page]) setPage((page + 1) % 3);
 
   const int top = analogReadMilliVolts(PIN_TOP);
   const int rear = analogReadMilliVolts(PIN_REAR);
