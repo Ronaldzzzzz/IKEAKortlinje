@@ -9,9 +9,9 @@
  *
  * 流程：
  *   開機   蜂鳴器腳先拉低 → 等 0.5 秒 → 顯示從最暗慢慢調亮 (避免開機瞬間電流太大)
- *   自檢   三顆顯示晶片依序全亮 → 整面全亮 → 嗶兩聲
+ *   自檢   三顆顯示晶片依序全亮各 3 秒 → 整面全亮 → 嗶兩聲
  *   之後三個畫面自動輪替：
- *     MON   20 秒  上排左 = 頂部按鍵 mV、右 = 背面按鍵 mV；按任一鍵會嗶一聲
+ *     MON   40 秒  上排左 = 頂部按鍵 mV、右 = 背面按鍵 mV；按任一鍵會嗶一聲
  *                 下排三個小方塊：左 = 上次重開機是電壓不足 (brownout)、中 = 溫濕度有讀到、右 = 正在按鍵
  *     LOAD  30 秒  整面全亮 + Wi-Fi 持續掃描 (最大耗電)；這段時間量 XIAO 的 5V 腳
  *     U6    10 秒  上排 = 溫度 (0.1°C)、下排 = 濕度 %；讀不到顯示 ----
@@ -103,7 +103,7 @@ struct Edge { uint32_t us; uint8_t level; };
 static const int MAX_EDGES = 96;
 static volatile int edgeCount = 0;
 static Edge edges[MAX_EDGES];
-static uint8_t dataPin = PIN_U6_A, enPin = PIN_U6_B;
+static uint8_t enPin = PIN_U6_A, dataPin = PIN_U6_B;   // 實機確認：D3 = EN、D4 = Data
 static void IRAM_ATTR onEdge() {
   if (edgeCount >= MAX_EDGES) return;
   edges[edgeCount] = {micros(), (uint8_t)digitalRead(dataPin)};
@@ -161,12 +161,31 @@ static void readClimate() {
 
 // ============================================================ 主程式
 enum Page { MON, LOAD, U6PAGE };
-static const uint32_t PAGE_MS[3] = {20000, 30000, 10000};
+static const uint32_t PAGE_MS[3] = {40000, 30000, 10000};
 static Page page = MON;
 static uint32_t pageStart = 0;
 static bool lastBrownout = false;
-static int idleTop = 0, idleRear = 0;
 static bool keyDown = false;
+
+// 按鍵：平均 8 次取樣；閒置電壓用慢速平均追蹤 (只在接近閒置時更新)；
+// 低於閒置 300 mV 連續 3 圈 (約 60 ms) 才算按下，回到閒置附近連續 3 圈才算放開。
+// Wi-Fi 發射時 ADC 雜訊很大 (實測會跳 ±300 mV)，所以 LOAD 畫面不偵測按鍵。
+static int readAvg(uint8_t pin, int n) { int32_t sum = 0; for (int i = 0; i < n; i++) sum += analogReadMilliVolts(pin); return sum / n; }
+struct KeyLine {
+  uint8_t pin; const char *name;
+  int idle = 0, low = 0, high = 0; bool down = false;
+  void begin() { idle = readAvg(pin, 16); }
+  bool poll(int v) {                     // 回傳 true = 剛按下
+    if (!down) {
+      if (v > idle - 150) { idle = (idle * 15 + v) / 16; low = 0; return false; }
+      if (v < idle - 300 && ++low >= 3) { down = true; high = 0; return true; }
+      return false;
+    }
+    if (v > idle - 150 && ++high >= 3) { down = false; low = 0; }
+    return false;
+  }
+};
+static KeyLine kTop{PIN_TOP, "top"}, kRear{PIN_REAR, "rear"};
 
 static void setPage(int p) {             // int：Arduino 自動產生的函式宣告在 enum 之前
   page = (Page)p;
@@ -205,16 +224,18 @@ void setup() {
   }
   // 自檢 1：三顆晶片依序全亮 (左 → 中 → 右)
   level = 0;
-  for (int c = 0; c < CHIPS; c++) { fillChip(c); show(); Serial.printf("chip %d on\n", c); delay(1000); }
-  // 自檢 2：整面全亮，亮度 0 → 7 慢慢調高
+  for (int c = 0; c < CHIPS; c++) { fillChip(c); show(); Serial.printf("chip %d on\n", c); delay(3000); }
+  // 自檢 2：整面全亮，亮度 0 → 7 慢慢調高，最亮停 3 秒
   fillAll(true); show();
-  for (int l = 0; l <= 7; l++) { setBrightness(l); delay(250); }
-  delay(500);
+  Serial.println("all on");
+  for (int l = 0; l <= 7; l++) { setBrightness(l); delay(400); }
+  delay(3000);
   beep(2000, 120); delay(120); beep(2000, 120);
   if (lastBrownout) { delay(300); beep(800, 800); }
 
-  idleTop = analogReadMilliVolts(PIN_TOP);
-  idleRear = analogReadMilliVolts(PIN_REAR);
+  kTop.begin();
+  kRear.begin();
+  Serial.printf("idle top=%d rear=%d mV\n", kTop.idle, kRear.idle);
   setPage(MON);
 }
 
@@ -222,16 +243,20 @@ void loop() {
   const uint32_t now = millis();
   if (now - pageStart >= PAGE_MS[page]) setPage((page + 1) % 3);
 
-  const int top = analogReadMilliVolts(PIN_TOP);
-  const int rear = analogReadMilliVolts(PIN_REAR);
-  idleTop = max(idleTop, top);
-  idleRear = max(idleRear, rear);
-  const bool down = (top < idleTop - 250) || (rear < idleRear - 250);
-  if (down && !keyDown) {
-    Serial.printf("KEY  top=%d mV  rear=%d mV\n", top, rear);
-    beep(3000, 40);
+  const int top = readAvg(PIN_TOP, 8);
+  const int rear = readAvg(PIN_REAR, 8);
+  if (page != LOAD) {
+    KeyLine *lines[2] = {&kTop, &kRear};
+    const int vals[2] = {top, rear};
+    for (int i = 0; i < 2; i++) {
+      if (lines[i]->poll(vals[i])) {
+        delay(50);                       // 等電壓穩定再量一次
+        Serial.printf("KEY %s = %d mV  (idle %d)\n", lines[i]->name, readAvg(lines[i]->pin, 32), lines[i]->idle);
+        beep(3000, 40);
+      }
+    }
   }
-  keyDown = down;
+  keyDown = kTop.down || kRear.down;
 
   if (page == LOAD) {
     const int n = WiFi.scanComplete();
