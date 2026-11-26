@@ -865,7 +865,7 @@ firmware/
 | 像素怪獸養成（模擬器） | 🧪 測試中：12 物種盲盒、約 2 週成長、圖鑑 12 隻、力量影響勝率 |
 | 像素怪獸韌體 `Tamagotchi.h` + `MonsterSprites.h` | ✅ 已依模擬器改寫，電腦上逐像素比對通過（尚未實機） |
 | 網頁設定介面 `simulator/webui/` ＋ 鬧鐘排程 `alarm_core.js` / `AlarmSchedule.h` | ✅ 模擬器完成、已合併進 `main`；韌體排程已與模擬器逐步比對通過（尚未實機、尚無 ESP32 Web 伺服器） |
-| 原廠硬體驅動 `KortlinjeHardware.h` ＋ `PinSettings.h` | 🧪 依 VIPnytt/Kortlinje 重新實作；電腦上驗證像素對應與上游一致、VK1640 時序、按鍵 / 溫濕度解碼（尚未實機） |
+| 原廠硬體驅動 `KortlinjeHardware.h` ＋ `PinSettings.h` | 🧪 依 VIPnytt/Kortlinje 重新實作；電腦上驗證像素對應與上游一致、VK1640 時序、按鍵 / 溫濕度解碼。2026-11-26 實機焊接完成，硬體測試韌體 `firmware/hwtest/` 確認顯示、按鍵比例、蜂鳴器、`U6`、Wi-Fi 正常；腳位依實機重排；光感上拉待補（470kΩ） |
 | 時鐘畫面 `ClockFace.h` ＋ 穿插動畫 `Interlude.h` ＋ `DisplayData.h` | ✅ 已依模擬器移植，電腦上逐像素 / 逐步比對通過（尚未實機） |
 | 整合 `ikea_clock.ino` 與實機驗收 | ⏳ 尚未開始 |
 
