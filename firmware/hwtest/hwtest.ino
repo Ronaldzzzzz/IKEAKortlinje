@@ -4,7 +4,7 @@
  * 焊接完成後第一次燒錄用：不需要 Wi-Fi 帳密，結果直接顯示在時鐘螢幕上，
  * 接著 USB 時也會從序列埠 (115200) 印出。
  *
- * 腳位必須與 ../PinSettings.h 相同 (Arduino 無法 include 草稿碼資料夾以外的檔案，所以這裡複製一份)。
+ * 腳位必須與 ../ikea_clock/PinSettings.h 相同 (Arduino 無法 include 草稿碼資料夾以外的檔案，所以這裡複製一份)。
  * VK1640 兩線協定與像素位址取自 VIPnytt/Kortlinje (MIT, Copyright (c) 2026 Jan-Petter Gundersen)。
  *
  * 流程：

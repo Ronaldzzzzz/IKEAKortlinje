@@ -3,7 +3,7 @@
  * 韌體動畫匯出工具：在電腦上以 1ms 精度無頭執行 simulator/index.html 的場景程式，
  * 把每個主題的每一組劇本錄成「42x9 畫格序列 + 蜂鳴器事件」，輸出成 ESP32 韌體用的 PROGMEM 資料：
  *
- *   firmware/AlarmClips.h        —— 韌體只負責播放 (顯示畫格 + 依時間發聲 + 隨機挑劇本)
+ *   firmware/ikea_clock/AlarmClips.h        —— 韌體只負責播放 (顯示畫格 + 依時間發聲 + 隨機挑劇本)
  *   simulator/firmware_clips.js  —— 同一份資料給 firmware_preview.html 用，確認韌體播放結果與模擬器一致
  *
  * 錄製規則：
@@ -313,7 +313,7 @@ c.push(`static const uint8_t THEME_COUNT = ${out.length};`);
 c.push('static const Theme THEMES[THEME_COUNT] PROGMEM = {', ...themeRows, '};');
 c.push('');
 c.push('} // namespace AlarmClips');
-fs.writeFileSync(path.join(ROOT, '..', 'firmware', 'AlarmClips.h'), c.join('\n') + '\n');
+fs.writeFileSync(path.join(ROOT, '..', 'firmware', 'ikea_clock', 'AlarmClips.h'), c.join('\n') + '\n');
 
 // 給 firmware_preview.html 的同一份資料
 const js = {
@@ -326,4 +326,4 @@ const js = {
   })),
 };
 fs.writeFileSync(path.join(ROOT, 'firmware_clips.js'), '// 自動產生 (tools/export_firmware.js)，請勿手動修改\nconst FIRMWARE_CLIPS = ' + JSON.stringify(js) + ';\n');
-console.error('\n已輸出 firmware/AlarmClips.h 與 simulator/firmware_clips.js');
+console.error('\n已輸出 firmware/ikea_clock/AlarmClips.h 與 simulator/firmware_clips.js');

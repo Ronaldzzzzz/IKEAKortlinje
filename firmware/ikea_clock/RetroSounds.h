@@ -126,7 +126,7 @@ public:
   uint8_t buzzerPin = 2;  // XIAO ESP32-C6 D2 (GPIO 2)
   bool isAttached = false;
 
-  void begin(uint8_t pin = 21) {
+  void begin(uint8_t pin = 2) {   // 實際腳位由主程式傳入 PIN_BUZZER
     buzzerPin = pin;
     pinMode(buzzerPin, OUTPUT);
     digitalWrite(buzzerPin, LOW);

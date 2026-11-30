@@ -1,6 +1,6 @@
 // 硬體驅動 (KortlinjeHardware.h) 的電腦端測試：
 //   顯示：像素對應與上游 LED_MAP 完全一致、VK1640 通訊時序 (以假晶片從腳位紀錄解碼)
-//   按鍵：分壓梯解碼、自動校正、兩次取樣防彈跳
+//   按鍵：分壓梯解碼 (實測 mV)、閒置追蹤、雜訊、連續 3 次防彈跳
 //   溫濕度：U6 脈衝解碼、檢查碼
 //   光感：亮立即偵測、暗 32.768 秒後才判定
 #include "Arduino.h"
@@ -120,29 +120,50 @@ static Key feed(Ladder &l, uint32_t mv, int times) {
 
 static void testButtons() {
   Ladder top = Ladder::top();
-  feed(top, 3000, 3);                                  // 第一次讀到閒置電壓：自動校正
-  check(feed(top, 3000, 3) == KEY_NONE, "idle reads as no key");
-  check(feed(top, 2250, 1) == KEY_NONE, "single sample is not a press (debounce)");
-  check(top.sample(2250) == KEY_CYCLE, "3/4 of idle on top ladder = CYCLE, after 2 samples");
-  check(feed(top, 2250, 10) == KEY_NONE, "holding does not repeat");
-  feed(top, 3000, 2);
-  check(feed(top, 2000, 2) == KEY_BRIGHTNESS, "2/3 = BRIGHTNESS");
-  feed(top, 3000, 2);
-  check(feed(top, 1500, 2) == KEY_ALARM_TOP, "1/2 = top ALARM");
-  feed(top, 3000, 2);
-  check(feed(top, 20, 2) == KEY_SNOOZE, "0 V = SNOOZE");
-  feed(top, 3000, 2);
-  check(feed(top, 1000, 3) == KEY_NONE, "voltage between steps is ignored");
+  feed(top, 3297, 3);                                  // 第一筆當閒置
+  check(feed(top, 3297, 5) == KEY_NONE, "idle reads as no key");
+  check(feed(top, 2470, 2) == KEY_NONE, "two samples are not a press (debounce)");
+  check(top.sample(2470) == KEY_CYCLE, "3/4 of idle (measured 2470) = CYCLE after 3 samples");
+  check(feed(top, 2470, 10) == KEY_NONE, "holding does not repeat");
+  check(top.held() == KEY_CYCLE, "held() reports the key while down");
+  feed(top, 3297, 3);
+  check(top.held() == KEY_NONE, "released after 3 idle samples");
+  check(feed(top, 2190, 3) == KEY_BRIGHTNESS, "2/3 (measured 2190) = BRIGHTNESS");
+  feed(top, 3297, 3);
+  check(feed(top, 1640, 3) == KEY_ALARM_TOP, "1/2 (measured 1640) = top ALARM");
+  feed(top, 3297, 3);
+  check(feed(top, 0, 3) == KEY_SNOOZE, "0 V = SNOOZE");
+  feed(top, 3297, 3);
+  check(feed(top, 1000, 5) == KEY_NONE, "voltage between steps is ignored");
+  feed(top, 3297, 3);
+  // 雜訊：在閒置附近 ±150 mV 跳動不算按鍵，也不會把閒置墊高
+  int noisy[] = {3400, 3150, 3420, 3200, 3380, 3180, 3410, 3170};
+  Key k = KEY_NONE;
+  for (int v : noisy) { Key r = top.sample(v); if (r != KEY_NONE) k = r; }
+  check(k == KEY_NONE, "noise around idle is not a key");
+  check(top.idle > 3200 && top.idle < 3400, "idle stays near the true idle under noise");
+  check(feed(top, 2470, 3) == KEY_CYCLE, "keys still decode after noise");
+  feed(top, 3297, 3);
+  // 一筆雜訊夾在按鍵中間：重新計數，不會誤判成別的鍵
+  top.sample(2470); top.sample(2190); top.sample(2470);
+  check(feed(top, 2470, 1) == KEY_NONE && feed(top, 2470, 1) == KEY_CYCLE, "a stray sample restarts the count");
+  feed(top, 3297, 3);
 
   Ladder rear = Ladder::rear();
-  feed(rear, 3100, 3);
-  check(feed(rear, 2325, 2) == KEY_MINUS, "rear 3/4 = MINUS");
-  feed(rear, 3100, 2);
-  check(feed(rear, 2067, 2) == KEY_PLUS, "rear 2/3 = PLUS");
-  feed(rear, 3100, 2);
-  check(feed(rear, 1550, 2) == KEY_ALARM_REAR, "rear 1/2 = rear ALARM");
-  feed(rear, 3100, 2);
-  check(feed(rear, 0, 2) == KEY_SET, "rear 0 V = SET (cogwheel)");
+  feed(rear, 3270, 3);
+  check(feed(rear, 2470, 3) == KEY_MINUS, "rear 3/4 = MINUS (bottom-right)");
+  feed(rear, 3270, 3);
+  check(feed(rear, 2187, 3) == KEY_PLUS, "rear 2/3 = PLUS (bottom-left)");
+  feed(rear, 3270, 3);
+  check(feed(rear, 1640, 3) == KEY_ALARM_REAR, "rear 1/2 = rear ALARM (top-right)");
+  feed(rear, 3270, 3);
+  check(feed(rear, 0, 3) == KEY_SET, "rear 0 V = SET (top-left)");
+
+  Ladder late = Ladder::top();
+  feed(late, 2470, 3);                                 // 開機時按著鍵：先把按鍵電壓當閒置
+  for (int i = 0; i < 60; i++) late.sample(3297);      // 放開後慢慢追上真正的閒置
+  check(late.idle > 3200, "idle recovers when booted with a key held");
+  check(feed(late, 2470, 3) == KEY_CYCLE, "keys decode after recovery");
 }
 
 // ---------- 溫濕度 ----------

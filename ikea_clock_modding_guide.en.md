@@ -57,7 +57,7 @@ The ESP32 version **does not support battery backup**: upstream battery backup n
 
 ## 3. Complete wiring table
 
-Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](https://github.com/VIPnytt/Kortlinje/wiki) ("LED panel diagram", "Buttons top / rear diagram", "USB cable diagram"). The firmware pin assignment is in `firmware/PinSettings.h`.
+Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](https://github.com/VIPnytt/Kortlinje/wiki) ("LED panel diagram", "Buttons top / rear diagram", "USB cable diagram"). The firmware pin assignment is in `firmware/ikea_clock/PinSettings.h`.
 
 | Original signal (wiki name) | Location on the clock | XIAO ESP32-C6 | Notes |
 |:--|:--|:--|:--|
@@ -353,7 +353,7 @@ After soldering, flash `firmware/hwtest/hwtest.ino` first. It needs no Wi-Fi cre
 ### 4. Main firmware
 
 1. Connect the XIAO ESP32-C6 to the computer with a USB-C cable (with the XIAO powered from `P1`, the clock's USB can stay plugged in).
-2. Open `firmware/ikea_clock.ino` (not yet available; waiting for hardware integration) and click Upload.
+2. Open `firmware/ikea_clock/ikea_clock.ino` and click Upload (command line: `arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32C6 firmware/ikea_clock`, upload as above). This is stage 1: clock face, buttons, buzzer, temperature / humidity; Wi-Fi setup, alarms and the monster mode follow. During development you can copy `secrets.example.h` to `secrets.h` and fill in your Wi-Fi; the clock then syncs time over NTP at boot.
 3. Plug in the clock's USB and check the clock face, all 8 buttons and the temperature / humidity.
 
 ### 5. First Wi-Fi setup and everyday OTA

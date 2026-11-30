@@ -12,7 +12,7 @@ for gen in "$HERE"/gen_*.js; do
 done
 
 CXX="${CXX:-clang++}"
-FLAGS=(-std=c++17 -O1 -I"$HERE" -I"$BUILD" -I"$ROOT/firmware")
+FLAGS=(-std=c++17 -O1 -I"$HERE" -I"$BUILD" -I"$ROOT/firmware/ikea_clock")
 if [ "$(uname)" = "Darwin" ]; then
   SDK="$(xcrun --show-sdk-path)"
   FLAGS+=(-isysroot "$SDK" -I"$SDK/usr/include/c++/v1")

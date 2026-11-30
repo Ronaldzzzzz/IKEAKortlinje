@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 像素怪獸圖元匯出工具：從 simulator/index.html 讀出怪獸造型 (MON_FORMS，含 12 物種展開後的 36 張)、
- * 圖示 (MON_ICONS) 與 3x5 文字字型，輸出成 ESP32 韌體用的 PROGMEM 資料 firmware/MonsterSprites.h。
+ * 圖示 (MON_ICONS) 與 3x5 文字字型，輸出成 ESP32 韌體用的 PROGMEM 資料 firmware/ikea_clock/MonsterSprites.h。
  *
  * 圖元的唯一來源是模擬器；改造型 → 模擬器確認 → 重新執行本工具 → 重新燒錄。
  *
@@ -118,6 +118,6 @@ L.push('');
 L.push('} // namespace MonsterSprites');
 L.push('');
 
-const out = path.join(ROOT, '..', 'firmware', 'MonsterSprites.h');
+const out = path.join(ROOT, '..', 'firmware', 'ikea_clock', 'MonsterSprites.h');
 fs.writeFileSync(out, L.join('\n'));
-console.error(`✅ 已輸出 firmware/MonsterSprites.h：${forms.length} 種造型 (最高 ${maxH})、${icons.length} 個圖示、${glyphs.length} 個字元`);
+console.error(`✅ 已輸出 firmware/ikea_clock/MonsterSprites.h：${forms.length} 種造型 (最高 ${maxH})、${icons.length} 個圖示、${glyphs.length} 個字元`);

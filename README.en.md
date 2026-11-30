@@ -54,7 +54,7 @@ This project builds on the hardware reverse engineering and clock groundwork of 
 
 The Chinese date / weekday glyphs come from [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font) (SIL Open Font License 1.1, copyright TakWolf; full license in `licenses/`).
 
-The wiring follows the VIPnytt/Kortlinje wiki. `firmware/KortlinjeHardware.h` is a reimplementation of its firmware for the ESP32, with the source and the original author's copyright noted at the top of the file.
+The wiring follows the VIPnytt/Kortlinje wiki. `firmware/ikea_clock/KortlinjeHardware.h` is a reimplementation of its firmware for the ESP32, with the source and the original author's copyright noted at the top of the file.
 
 ## AI-assisted development
 

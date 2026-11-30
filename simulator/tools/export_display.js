@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 把時鐘畫面 (clock_face.js) 與穿插動畫 (interlude.js) 用到的字型、資料表匯出成 firmware/DisplayData.h。
+// 把時鐘畫面 (clock_face.js) 與穿插動畫 (interlude.js) 用到的字型、資料表匯出成 firmware/ikea_clock/DisplayData.h。
 // 模擬器是唯一原始碼：改字型或資料表 → 重新執行本工具 → 重新燒錄。
 // 用法：node simulator/tools/export_display.js
 'use strict';
@@ -69,6 +69,6 @@ L.push('');
 L.push('} // namespace DisplayData');
 L.push('');
 
-const dest = path.join(__dirname, '..', '..', 'firmware', 'DisplayData.h');
+const dest = path.join(__dirname, '..', '..', 'firmware', 'ikea_clock', 'DisplayData.h');
 fs.writeFileSync(dest, L.join('\n'));
-console.log(`✅ 已輸出 firmware/DisplayData.h：${C.STYLE_IDS.length} 種時鐘樣式、${chars.length} 個字母符號、${I.IDS.length} 種穿插動畫`);
+console.log(`✅ 已輸出 firmware/ikea_clock/DisplayData.h：${C.STYLE_IDS.length} 種時鐘樣式、${chars.length} 個字母符號、${I.IDS.length} 種穿插動畫`);
