@@ -19,7 +19,11 @@ const AC = require(path.join(ROOT, 'alarm_core.js'));
 const DeviceApi = require(path.join(ROOT, 'device_api.js'));
 
 const T0 = 1795000000;   // 2026-11-18
-const SETTINGS0 = { tz: 'CST-8', brightness: 6, nightDim: { enabled: true, from: '23:00', to: '07:00', level: 1 }, clockStyle: 'hybrid', wifi: { ssid: 'MyHome', rssi: -58 } };
+const IL = require(path.join(ROOT, 'interlude.js'));
+const CF = require(path.join(ROOT, 'clock_face.js'));
+const SETTINGS0 = { tz: 'CST-8', brightness: 6, nightDim: { enabled: true, from: '23:00', to: '07:00', level: 1 }, clockStyle: 'hybrid', wifi: { ssid: 'MyHome', rssi: -58 },
+  info: Object.assign({}, CF.INFO_DEFAULT), interlude: Object.assign({}, IL.SCHED_DEFAULT, { ids: IL.IDS.slice() }), main: { mode: 'clock' }, petAlert: { enabled: true }, digitFont: 'default' };
+const IL0 = () => Object.assign({}, IL.SCHED_DEFAULT, { ids: ['rain', 'snow'] });
 
 function run(steps) {
   rng = 0x12345678;
@@ -174,6 +178,38 @@ const cases = {
     ...Array.from({ length: 9 }, (_, i) => pairSteps(`dev${i}`, 10)).flat(),
     ['req', 'GET', '/api/devices', null, 8],
     ['req', 'GET', '/api/settings', null, 0],
+  ],
+  display: [
+    ...pairSteps('d'),
+    ['req', 'GET', '/api/display', null, null],
+    ['req', 'GET', '/api/display', null, 0],
+    ['req', 'POST', '/api/display', { clockStyle: 'seg7', digitFont: 'thin' }, 0],
+    ['req', 'POST', '/api/display', { clockStyle: 'x' }, 0],
+    ['req', 'POST', '/api/display', { digitFont: 'fancy' }, 0],
+    ['req', 'POST', '/api/display', { info: { enabled: true, clockSec: 4, dateSec: 5, weekdaySec: 5, dateFormat: 'num' } }, 0],
+    ['req', 'POST', '/api/display', { info: { enabled: true, clockSec: 30, dateSec: 61, weekdaySec: 5, dateFormat: 'num' } }, 0],
+    ['req', 'POST', '/api/display', { info: { enabled: true, clockSec: 30, dateSec: 5, weekdaySec: 5, dateFormat: 'xx' } }, 0],
+    ['req', 'POST', '/api/display', { info: { enabled: true, clockSec: 30, dateSec: 5, weekdaySec: 5, dateFormat: 'zh', weekdayFormat: 'jp' } }, 0],
+    ['req', 'POST', '/api/display', { info: { enabled: 1, clockSec: 30, dateSec: 5, weekdaySec: 5, dateFormat: 'zh' } }, 0],
+    ['req', 'POST', '/api/display', { info: { enabled: false, clockSec: 30, dateSec: 8, weekdaySec: 0, dateFormat: 'enzh', weekdayFormat: 'short' } }, 0],
+    ['req', 'POST', '/api/display', { interlude: Object.assign(IL0(), { mode: 'sometimes' }) }, 0],
+    ['req', 'POST', '/api/display', { interlude: Object.assign(IL0(), { minMin: 20, maxMin: 10 }) }, 0],
+    ['req', 'POST', '/api/display', { interlude: Object.assign(IL0(), { fixedMin: 0 }) }, 0],
+    ['req', 'POST', '/api/display', { interlude: Object.assign(IL0(), { ids: ['rain', 'rain'] }) }, 0],
+    ['req', 'POST', '/api/display', { interlude: Object.assign(IL0(), { ids: ['work:1'] }) }, 0],
+    ['req', 'POST', '/api/display', { interlude: Object.assign(IL0(), { ids: ['ticker:2'] }) }, 0],
+    ['req', 'POST', '/api/display', { interlude: Object.assign(IL0(), { ids: ['bogus'] }) }, 0],
+    ['req', 'POST', '/api/display', { interlude: Object.assign(IL0(), { ids: [3] }) }, 0],
+    ['req', 'POST', '/api/display', { interlude: Object.assign(IL0(), { hourly: 'yes' }) }, 0],
+    ['req', 'POST', '/api/display', { interlude: Object.assign(IL0(), { mode: 'fixed', fixedMin: 30, ids: [] }) }, 0],
+    ['req', 'POST', '/api/display', { petAlert: { enabled: false } }, 0],
+    ['req', 'POST', '/api/display', { petAlert: {} }, 0],
+    ['req', 'POST', '/api/display', { main: { mode: 'clock', x: 1 } }, 0],
+    ['req', 'POST', '/api/display', { main: { mode: 'work', work: 1, timeShow: 'key', everyMin: 5, showSec: 5 } }, 0],
+    ['req', 'POST', '/api/display', { main: { mode: 'clock' }, info: { enabled: true, clockSec: 50, dateSec: 5, weekdaySec: 5, dateFormat: 'num' }, extra: 1 }, 0],
+    ['req', 'GET', '/api/display', null, 0],
+    ['req', 'GET', '/api/settings', null, 0],
+    ['req', 'GET', '/api/log', null, 0],
   ],
   ap_mode: [
     ['ap', true],
