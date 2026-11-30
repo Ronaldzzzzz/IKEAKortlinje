@@ -211,6 +211,16 @@ const cases = {
     ['req', 'GET', '/api/settings', null, 0],
     ['req', 'GET', '/api/log', null, 0],
   ],
+  remote_test: [
+    ...pairSteps('t'),
+    ...['theme:0', 'theme:12', 'theme:13', 'theme:3:clip:2', 'theme:3:clip:123', 'theme:', 'simple', 'missed', 'Simple', 'pet:poop', 'pet:skip 30',
+      'pet:skip 123456', 'pet:fly', 'interlude:rain', 'interlude:pong', 'interlude:Rain', 'interlude:bogus', 'interlude:work:1', 'interlude:ticker:3', 'interlude:', '']
+      .map((cmd) => ['req', 'POST', '/api/test', { cmd }, 0]),
+    ['req', 'POST', '/api/test', { cmd: 5 }, 0],
+    ['req', 'POST', '/api/test', null, 0],
+    ['req', 'POST', '/api/test', { cmd: 'simple' }, null],
+    ['req', 'GET', '/api/log?since=2', null, 0],
+  ],
   ap_mode: [
     ['ap', true],
     ['req', 'GET', '/api/state', null, null],

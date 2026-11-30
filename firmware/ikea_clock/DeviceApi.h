@@ -4,8 +4,8 @@
  * tests/host/test_device_api.cpp 以 gen_api_cases.js 從 JS 錄下的請求 / 回應逐步比對。
  *
  * 已移植：/api/state、鬧鐘新增 / 修改 / 刪除、錯過處理、配對 (start / cancel / confirm)、
- *   設定、畫面設定 (/api/display)、系統資訊、Log、已配對裝置。
- * 尚未移植 (回 404)：作品、跑馬燈、遠端測試、OTA (作品 / 跑馬燈清單暫時是空的)；/api/monster 回 503 unavailable。
+ *   設定、畫面設定 (/api/display)、遠端測試 (/api/test)、系統資訊、Log、已配對裝置。
+ * 尚未移植 (回 404)：作品、跑馬燈、OTA (作品 / 跑馬燈清單暫時是空的)；/api/monster 回 503 unavailable。
  * /api/net 與 /api/wifi/... 由 NetPortal.h 處理 (需配對時呼叫 authorize)。
  *
  * 不依賴 Arduino：時間、儲存、亂數、時鐘螢幕都由 Host 提供。
@@ -83,6 +83,7 @@ struct Host {
   virtual void randomBytes(uint8_t *out, size_t n) = 0;
   virtual void onAlarmEvents(const AlarmSchedule::Event *, uint8_t) {}
   virtual bool apMode() { return false; }                      // 熱點模式 (只開放配網與配對)
+  virtual bool runTest(const std::string &) { return true; }   // 遠端測試；回傳 false = 忙碌 (409)
 };
 
 // ---------- 驗證 ----------
@@ -175,6 +176,41 @@ inline const char *validateDisplay(const Value &b, const std::vector<int> &workI
     if (!okClock && !okWork) return "main";
   }
   return nullptr;
+}
+
+// TEST_CMD：/^(theme:(\d|1[0-2])(:clip:\d{1,2})?|simple|missed|pet:(...|skip \d{1,5})|interlude:([a-z]+|work:\d{1,4}|ticker:\d{1,4}))$/
+inline bool allDigits(const std::string &s, size_t from, size_t minN, size_t maxN) {
+  const size_t n = s.size() - from;
+  if (n < minN || n > maxN) return false;
+  for (size_t i = from; i < s.size(); i++) if (!isdigit((unsigned char)s[i])) return false;
+  return true;
+}
+inline bool validTestCmd(const std::string &c) {
+  if (c == "simple" || c == "missed") return true;
+  if (c.rfind("theme:", 0) == 0) {
+    std::string t = c.substr(6);
+    const size_t clip = t.find(":clip:");
+    if (clip != std::string::npos) {
+      if (!allDigits(t, clip + 6, 1, 2)) return false;
+      t = t.substr(0, clip);
+    }
+    return t.size() == 1 ? isdigit((unsigned char)t[0]) : (t == "10" || t == "11" || t == "12");
+  }
+  if (c.rfind("pet:", 0) == 0) {
+    static const char *const P[] = {"hunger", "mood", "poop", "sick", "power", "snack", "battle", "challenge", "evolve", "fill", "reset"};
+    const std::string t = c.substr(4);
+    for (const char *x : P) if (t == x) return true;
+    return t.rfind("skip ", 0) == 0 && allDigits(t, 5, 1, 5);
+  }
+  if (c.rfind("interlude:", 0) == 0) {
+    const std::string t = c.substr(10);
+    if (t.rfind("work:", 0) == 0) return allDigits(t, 5, 1, 4);
+    if (t.rfind("ticker:", 0) == 0) return allDigits(t, 7, 1, 4);
+    if (t.empty()) return false;
+    for (char ch : t) if (ch < 'a' || ch > 'z') return false;
+    return true;
+  }
+  return false;
 }
 
 // alarm_core.js validate()：回傳錯誤欄位名或 nullptr
@@ -560,6 +596,20 @@ private:
       host.applySettings(rest);
       host.log("網頁修改畫面設定：" + keys);
       return ok();
+    }
+    if (method == "POST" && p == "/api/test") {
+      const Value *c = b.get("cmd");
+      const std::string cmd = c && c->isStr() ? c->s : "";
+      if (!validTestCmd(cmd)) return fail(400, "cmd");
+      if (cmd.rfind("interlude:", 0) == 0) {
+        // 動畫要存在；作品 / 跑馬燈尚未移植 (清單是空的)，一律不存在
+        const std::string id = cmd.substr(10);
+        bool known = false;
+        for (const char *x : DisplayData::ANIM_IDS) if (id == x) known = true;
+        if (!known) return fail(400, "cmd");
+      }
+      host.log("遠端測試：" + cmd);
+      return host.runTest(cmd) ? ok() : fail(409, "busy");
     }
     if (method == "GET" && p == "/api/system") return ok(host.system());
     if (method == "GET" && p == "/api/log") {

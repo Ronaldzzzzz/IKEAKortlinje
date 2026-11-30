@@ -186,6 +186,21 @@ public:
   }
   void ackAllMissed() { nMissed = 0; save(); }
 
+  // 遠端測試「錯過鬧鐘提示」(模擬器 runRemoteTest('missed'))：第一個鬧鐘記一次錯過；沒有鬧鐘時先建一個停用的「測試」鬧鐘
+  void testMissed(uint32_t now) {
+    if (!n) {
+      Alarm a;
+      memset(&a, 0, sizeof(a));
+      a.hour = 7; a.snooze = cfg.defaultSnooze;
+      strncpy(a.label, "測試", sizeof(a.label) - 1);
+      add(a, now);
+    }
+    const uint8_t id = list[0].id;
+    for (uint8_t k = 0; k < nMissed; k++) if (missed[k].id == id) { if (missed[k].count < 255) missed[k].count++; save(); return; }
+    if (nMissed < MAX_ALARMS) missed[nMissed++] = {id, 1, {0, 0}, now};
+    save();
+  }
+
   uint8_t count() const { return n; }
   const Alarm &at(uint8_t i) const { return list[i]; }
   const Alarm *find(uint8_t id) const { int i = indexOf(id); return i < 0 ? nullptr : &list[i]; }
