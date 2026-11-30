@@ -14,8 +14,10 @@ static int expectedFrame(const Clip &c, uint32_t t) {
   return -1;
 }
 static bool frameMatches(const Frame &f, int idx) {
+  uint8_t bytes[54];
+  frameBytes(idx, bytes);
   for (int y = 0; y < 9; y++) for (int x = 0; x < 42; x++) {
-    bool bit = FRAMES[idx][y * 6 + (x >> 3)] & (0x80 >> (x & 7));
+    bool bit = bytes[y * 6 + (x >> 3)] & (0x80 >> (x & 7));
     if (bit != (bool)f.px[y][x]) return false;
   }
   return true;
