@@ -867,7 +867,7 @@ firmware/
 | 網頁設定介面 `simulator/webui/` ＋ 鬧鐘排程 `alarm_core.js` / `AlarmSchedule.h` | ✅ 模擬器完成、已合併進 `main`；韌體排程已與模擬器逐步比對通過（尚未實機、尚無 ESP32 Web 伺服器） |
 | 原廠硬體驅動 `KortlinjeHardware.h` ＋ `PinSettings.h` | 🧪 依 VIPnytt/Kortlinje 重新實作；電腦上驗證像素對應與上游一致、VK1640 時序、按鍵 / 溫濕度解碼。2026-11-26 實機焊接完成，硬體測試韌體 `firmware/hwtest/` 確認顯示、按鍵比例、蜂鳴器、`U6`、Wi-Fi 正常；腳位依實機重排；光感上拉待補（470kΩ） |
 | 時鐘畫面 `ClockFace.h` ＋ 穿插動畫 `Interlude.h` ＋ `DisplayData.h` | ✅ 已依模擬器移植，電腦上逐像素 / 逐步比對通過（尚未實機） |
-| 整合 `ikea_clock.ino` 與實機驗收 | 🧪 第一階段（2026-11-30）：標頭檔移到 `firmware/ikea_clock/`（Arduino 草稿碼資料夾）；時鐘畫面、按鍵（8 次平均 + 連續 3 次確認）、蜂鳴器、`U6`、光感類比讀值、序列埠狀態；時間暫用編譯時間或 `secrets.h` + NTP。待實機確認 |
+| 整合 `ikea_clock.ino` 與實機驗收 | 🧪 第一階段（2026-11-30）：標頭檔移到 `firmware/ikea_clock/`（Arduino 草稿碼資料夾）；時鐘畫面、按鍵（8 次平均 + 連續 3 次確認）、蜂鳴器、`U6`、光感類比讀值、序列埠狀態；實機確認通過。第二階段：配網熱點、captive portal、NTP（實機配網成功）。第三階段：網頁 API（`DeviceApi.h`，與 JS 逐步比對 204 步）：鬧鐘清單、配對、設定、系統資訊、Log；待實機確認 |
 
 ### 接下來（不需硬體，依序進行）
 1. ~~網頁設定頁~~ ✅ 完成（第五節）。

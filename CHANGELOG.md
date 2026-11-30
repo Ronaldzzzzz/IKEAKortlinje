@@ -2,6 +2,14 @@
 
 ## 未發佈
 
+### 正式韌體第三階段：網頁 API
+* `DeviceApi.h`：逐條移植 `simulator/device_api.js`：`/api/state`、鬧鐘新增 / 修改 / 刪除、錯過處理、配對（驗證碼、冷卻、5 次作廢、每小時 20 次鎖 10 分鐘、最多 8 台）、設定、系統資訊、Log、已配對裝置；熱點模式 503、需配對 401 的規則相同。畫面 / 作品 / 跑馬燈 / 遠端測試 / OTA 尚未移植。
+* `MiniJson.h`：小型 JSON 解析 / 輸出（韌體與測試共用）。
+* `tests/host/gen_api_cases.js` + `test_device_api.cpp`：以 JS 錄下 204 個請求與回應（含固定亂數的驗證碼與 token），逐步比對 C++ 結果。
+* 主程式：設定存 NVS 並套用（時區、亮度、時鐘樣式；更換 Wi-Fi 走配網流程）；配對驗證碼顯示在時鐘上，左側 5 顆指示燈倒數，按任一鍵作廢；NTP 實際校時後才記錄。鬧鐘排程尚未啟動（響鈴下一階段）。
+* 修正 `AlarmSchedule.h` 在 ESP32 上編譯錯誤（`uint32_t` 型別不同）。
+* 設定網頁「一般」分頁：一般、夜間調暗、鬧鐘全域設定合併成一個「儲存」鍵（作者 2026-11-30）。
+
 ### 正式韌體第二階段：配網熱點與 NTP
 * `NetSetup.h`：配網狀態機（規格書第五節第 6-1 點）：沒存 Wi-Fi 開熱點、連續 5 分鐘連不上開熱點並每分鐘重試、網頁連線 15 秒逾時、成功後熱點保留 30 秒、時鐘畫面切換規則；`tests/host/test_net.cpp` 35 項。
 * `NetPortal.h`：Wi-Fi 帳密存 NVS、熱點 `IKEA-Clock-XXXX`、captive portal（DNS 全導向 + 各系統連線偵測網址）、mDNS `ikea-pixel-clock.local`、NTP、Web 伺服器提供設定網頁與 `/api/net`、`/api/wifi/scan|status|connect`；熱點模式其他 API 回 503 setup，需配對的回 401（配對尚未移植）。
