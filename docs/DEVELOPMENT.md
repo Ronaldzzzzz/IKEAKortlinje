@@ -39,6 +39,7 @@
 node simulator/tools/export_firmware.js   # 鬧鐘主題 → firmware/ikea_clock/AlarmClips.h
 node simulator/tools/export_monster.js    # 怪獸圖元 → firmware/ikea_clock/MonsterSprites.h
 node simulator/tools/export_display.js    # 時鐘字型、穿插動畫資料表 → firmware/ikea_clock/DisplayData.h
+node simulator/tools/export_webui.js      # 設定網頁 (gzip) → firmware/ikea_clock/WebUiGz.h；加 --check 只檢查是否過期
 bash tests/host/run.sh                   # 電腦上跑韌體測試 (假 Arduino 環境)
 node simulator/tools/test_alarm_core.js  # 鬧鐘核心測試
 node simulator/tools/test_device_api.js  # 時鐘端 API 測試
