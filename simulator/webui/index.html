@@ -875,7 +875,6 @@ function renderSettings(c, sys, devs) {
       <div class="field"><span>${T.nightTo}</span><input type="time" data-n="to" value="${c.nightDim.to}"></div>
       <div class="field"><span>${T.nightLevel}</span><input type="range" min="1" max="8" data-n="level" value="${c.nightDim.level}"></div>
     </div>
-    <div class="actions"><button class="btn primary block" data-act="saveGeneral">${STR.save}</button><div class="ok" data-msg="general"></div></div>
     <h3 class="sec">${T.alarms}</h3>
     <div class="card list">
       <div class="field"><span>${T.ringMin}</span><select data-k="ringMin">${opts(range(1, 10, STR.minutes), c.ringMin)}</select></div>
@@ -883,7 +882,7 @@ function renderSettings(c, sys, devs) {
       <div class="field"><span>${T.defaultSnooze}</span><select data-k="defaultSnooze">${opts(range(1, 30, STR.minutes), c.defaultSnooze)}</select></div>
     </div>
     <p class="foot">${T.alarmHint(c.ringMin, c.maxAuto, c.defaultSnooze)}</p>
-    <div class="actions"><button class="btn primary block" data-act="saveAlarms">${STR.save}</button><div class="ok" data-msg="alarms"></div></div>`)}
+    <div class="actions"><button class="btn primary block" data-act="saveGeneral">${STR.save}</button><div class="ok" data-msg="general"></div></div>`)}
     ${pane('net', `
     <h3 class="sec">Wi-Fi</h3>
     <div class="card list">
@@ -952,11 +951,13 @@ $('settingsBox').addEventListener('click', async (e) => {
     if (setPane === 'debug') { const box = $('logBox'); box.scrollTop = box.scrollHeight; }
     return;
   }
-  if (b.dataset.act === 'saveGeneral') {
-    postSettings({ tz: v('[data-k=tz]').value, brightness: +v('[data-k=brightness]').value,
-      nightDim: { enabled: v('[data-n=enabled]').checked, from: v('[data-n=from]').value, to: v('[data-n=to]').value, level: +v('[data-n=level]').value } }, 'general');
-  } else if (b.dataset.act === 'saveAlarms') {
-    if (await postSettings({ ringMin: +v('[data-k=ringMin]').value, maxAuto: +v('[data-k=maxAuto]').value, defaultSnooze: +v('[data-k=defaultSnooze]').value }, 'alarms')) loadSettings();
+  if (b.dataset.act === 'saveGeneral') {   // 一般、夜間調暗、鬧鐘全域設定共用一個儲存鍵
+    if (await postSettings({ tz: v('[data-k=tz]').value, brightness: +v('[data-k=brightness]').value,
+      nightDim: { enabled: v('[data-n=enabled]').checked, from: v('[data-n=from]').value, to: v('[data-n=to]').value, level: +v('[data-n=level]').value },
+      ringMin: +v('[data-k=ringMin]').value, maxAuto: +v('[data-k=maxAuto]').value, defaultSnooze: +v('[data-k=defaultSnooze]').value }, 'general')) {
+      await loadSettings();                 // 重畫後說明文字跟著更新，再顯示「已儲存」
+      flash('general', STR.set.saved);
+    }
   } else if (b.dataset.act === 'wifi') {
     if (await postSettings({ wifi: { ssid: v('[data-w=ssid]').value.trim(), pass: v('[data-w=pass]').value } }, 'wifi')) loadSettings();
   } else if (b.dataset.act === 'logPause') {
