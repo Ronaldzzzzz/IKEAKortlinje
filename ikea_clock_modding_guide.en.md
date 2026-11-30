@@ -353,7 +353,7 @@ After soldering, flash `firmware/hwtest/hwtest.ino` first. It needs no Wi-Fi cre
 ### 4. Main firmware
 
 1. Connect the XIAO ESP32-C6 to the computer with a USB-C cable (to have the clock's USB in as well, plug the computer in first and the clock second; see the note below the wiring table).
-2. Open `firmware/ikea_clock/ikea_clock.ino` and click Upload (command line: `arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32C6 firmware/ikea_clock`, upload as above). This is stage 1: clock face, buttons, buzzer, temperature / humidity; Wi-Fi setup, alarms and the monster mode follow. During development you can copy `secrets.example.h` to `secrets.h` and fill in your Wi-Fi; the clock then syncs time over NTP at boot.
+2. Open `firmware/ikea_clock/ikea_clock.ino` and click Upload (in Arduino IDE pick the partition scheme "IKEA Clock (2 x 1920 KB OTA)"; command line: `arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32C6 --build-property build.partitions=min_spiffs --build-property upload.maximum_size=1966080 firmware/ikea_clock`, upload as above). Done so far: clock face, buttons, buzzer, temperature / humidity, Wi-Fi setup hotspot and NTP time sync; alarms, the monster mode and other settings follow.
 3. Plug in the clock's USB and check the clock face, all 8 buttons and the temperature / humidity.
 
 ### 5. First Wi-Fi setup and everyday OTA

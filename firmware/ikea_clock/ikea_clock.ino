@@ -2,11 +2,11 @@
  * IKEA KORTLINJE × XIAO ESP32-C6 正式韌體
  *
  * 階段 1 (實機整合)：顯示時鐘畫面、8 顆按鍵、蜂鳴器、溫濕度 U6、環境光讀值、序列埠狀態輸出。
- * 尚未包含：配網熱點 / Web 伺服器 / OTA、鬧鐘響鈴、怪獸模式、穿插動畫 (依規格書第八節逐步加入)。
+ * 階段 2：配網熱點、captive portal、NTP 對時、設定網頁 (目前只開放配網 API，見 NetPortal.h)。
+ * 尚未包含：配對與其他 API、OTA、鬧鐘響鈴、怪獸模式、穿插動畫 (依規格書第八節逐步加入)。
  *
- * 時間來源：
- *   有 secrets.h (複製 secrets.example.h，已列入 .gitignore) → 連 Wi-Fi 以 NTP 對時；
- *   沒有 → 以編譯時間起算 (斷電後會回到編譯時間，僅供開發)。
+ * 時間來源：NTP (規格書第五節 3-1：校時前不顯示時間，改顯示連線中 / 熱點畫面)。
+ * 序列埠指令：f = 清除存的 Wi-Fi 並重開機。
  *
  * 按鍵 (暫定，完整映射見規格書第八節「延後事項」第 1 點)：
  *   CYCLE 切換時鐘樣式、BRIGHTNESS 亮度 0~7 循環，其他鍵只嗶一聲並在序列埠顯示鍵名。
@@ -14,7 +14,6 @@
  * 序列埠 115200：每 2 秒印出按鍵電壓 / 閒置值、溫濕度、光感 mV、記憶體、重開機原因。
  */
 #include <Arduino.h>
-#include <WiFi.h>
 #include <time.h>
 #include <sys/time.h>
 #include "esp_system.h"
@@ -24,16 +23,9 @@
 #include "DisplayData.h"
 #include "ClockFace.h"
 #include "RetroSounds.h"
+#include "NetPortal.h"
 
-#if __has_include("secrets.h")
-#include "secrets.h"            // WIFI_SSID、WIFI_PASS、TZ_INFO
-#define HAVE_SECRETS 1
-#else
-#define HAVE_SECRETS 0
-#endif
-#ifndef TZ_INFO
-#define TZ_INFO "CST-8"         // 台灣
-#endif
+static const char *TZ_INFO = "CST-8";   // 台灣；之後改由設定網頁指定
 
 using namespace Kortlinje;
 
@@ -42,6 +34,7 @@ static Buttons keys;
 static Climate climate;
 static Photocell photocell;
 static RetroSounds::SoundPlayer sound;
+static NetPortal::Portal net;
 
 static uint8_t frame[ClockFace::N];
 static ClockFace::Style style = ClockFace::HYBRID;
@@ -57,22 +50,6 @@ static void beep(uint32_t hz, uint32_t ms) {
   ledcWriteTone(PIN_BUZZER, hz);
   delay(ms);
   ledcWriteTone(PIN_BUZZER, 0);
-}
-
-// 編譯時間 → 系統時間 (沒有 Wi-Fi 時的起點)
-static void setCompileTime() {
-  static const char *MON = "JanFebMarAprMayJunJulAugSepOctNovDec";
-  char m[4] = {0};
-  struct tm t = {};
-  sscanf(__DATE__, "%3s %d %d", m, &t.tm_mday, &t.tm_year);
-  sscanf(__TIME__, "%d:%d:%d", &t.tm_hour, &t.tm_min, &t.tm_sec);
-  t.tm_mon = (int)((strstr(MON, m) - MON) / 3);
-  t.tm_year -= 1900;
-  setenv("TZ", TZ_INFO, 1);
-  tzset();
-  const time_t epoch = mktime(&t);
-  const timeval tv = {epoch, 0};
-  settimeofday(&tv, nullptr);
 }
 
 static ClockFace::Time now() {
@@ -96,9 +73,34 @@ static void printStatus() {
                 (unsigned)Buttons::readAvg(PIN_REAR), keys.rear.idle, keyName(keys.held()));
   if (climate.valid) Serial.printf("U6=%d.%dC %u%%  ", climate.tenthsC / 10, abs(climate.tenthsC % 10), climate.humidity);
   else Serial.print("U6=----  ");
-  Serial.printf("light=%umV(%s)  lvl=%u  heap=%u  wifi=%s\n", (unsigned)photocell.lastMv,
+  Serial.printf("light=%umV(%s)  lvl=%u  heap=%u  net=%s%s ip=%s time=%s\n", (unsigned)photocell.lastMv,
                 photocell.detected ? "lit" : "dark", level, (unsigned)ESP.getFreeHeap(),
-                WiFi.status() == WL_CONNECTED ? "ok" : "-");
+                net.logic.mode == NetSetup::AP ? "AP-" : "STA", net.logic.mode == NetSetup::AP ? (net.logic.reason == NetSetup::NEW ? "new" : "lost") : "",
+                net.ip().c_str(), net.timeValid() ? "ok" : "-");
+}
+
+// 時鐘畫面：配網相關畫面優先 (與模擬器 renderWifiScreen 相同)，校時前不顯示時間
+static void renderScreen(uint32_t ms) {
+  memset(frame, 0, sizeof(frame));
+  timeval tv;
+  gettimeofday(&tv, nullptr);
+  struct tm lt;
+  localtime_r(&tv.tv_sec, &lt);
+  const int64_t localSec = (int64_t)lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec;
+  const String ip = net.ip();
+  switch (net.logic.screen(ms, ClockFace::ipScrollMs(ip.c_str()), localSec)) {
+    case NetSetup::SCR_IP: ClockFace::renderIp(frame, ip.c_str(), net.logic.ipElapsed(ms)); return;
+    case NetSetup::SCR_CONNECTING: ClockFace::renderConnecting(frame, net.logic.connectElapsed(ms)); return;
+    case NetSetup::SCR_SETUP_AP: ClockFace::renderSetupAp(frame, net.apSuffix(), ms); return;
+    case NetSetup::SCR_AP_HINT: ClockFace::renderSetupAp(frame, net.apSuffix(), (uint32_t)(lt.tm_sec - 40) * 1000 + tv.tv_usec / 1000); return;
+    default: break;
+  }
+  if (!net.timeValid()) {
+    if (net.logic.mode == NetSetup::AP) ClockFace::renderSetupAp(frame, net.apSuffix(), ms);
+    else ClockFace::renderConnecting(frame, ms);
+    return;
+  }
+  ClockFace::render(frame, style, now());
 }
 
 void setup() {
@@ -117,14 +119,8 @@ void setup() {
   keys.begin();
   climate.begin();
   photocell.begin();
-  setCompileTime();
-
-#if HAVE_SECRETS
   delay(200);                                  // 顯示先亮，再開 Wi-Fi (錯開啟動電流)
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
-  configTzTime(TZ_INFO, "pool.ntp.org", "time.google.com");
-#endif
+  net.begin(TZ_INFO);
 
   beep(2000, 60);
   if (resetWhy == ESP_RST_BROWNOUT) { delay(100); beep(600, 400); }
@@ -148,9 +144,14 @@ void loop() {
   static uint32_t lastFrame = 0;
   if (ms - lastFrame >= 50) {
     lastFrame = ms;
-    memset(frame, 0, sizeof(frame));
-    ClockFace::render(frame, style, now());
+    renderScreen(ms);
     pushFrame();
+  }
+
+  net.loop();
+  if (Serial.available()) {
+    const int c = Serial.read();
+    if (c == 'f') { Serial.println("forget Wi-Fi, restarting"); net.forget(); delay(200); ESP.restart(); }
   }
 
   static uint32_t lastPrint = 0;

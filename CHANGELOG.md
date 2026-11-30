@@ -2,6 +2,12 @@
 
 ## 未發佈
 
+### 正式韌體第二階段：配網熱點與 NTP
+* `NetSetup.h`：配網狀態機（規格書第五節第 6-1 點）：沒存 Wi-Fi 開熱點、連續 5 分鐘連不上開熱點並每分鐘重試、網頁連線 15 秒逾時、成功後熱點保留 30 秒、時鐘畫面切換規則；`tests/host/test_net.cpp` 35 項。
+* `NetPortal.h`：Wi-Fi 帳密存 NVS、熱點 `IKEA-Clock-XXXX`、captive portal（DNS 全導向 + 各系統連線偵測網址）、mDNS `ikea-pixel-clock.local`、NTP、Web 伺服器提供設定網頁與 `/api/net`、`/api/wifi/scan|status|connect`；熱點模式其他 API 回 503 setup，需配對的回 401（配對尚未移植）。
+* `simulator/tools/export_webui.js`：設定網頁 gzip → `WebUiGz.h`（`--check` 檢查是否過期）。
+* 主程式：校時前顯示連線中 / 熱點畫面；序列埠 `f` 清除 Wi-Fi；拿掉開發用 `secrets.h`。分區改用 2 × 1920 KB OTA（目前韌體 1.21 MB，預設分區已達 92%）。
+
 ### 正式韌體第一階段
 * 韌體標頭檔移到 `firmware/ikea_clock/`（Arduino 規定主程式與資料夾同名），新增 `ikea_clock.ino`：時鐘畫面、按鍵（暫定 CYCLE 切樣式、BRIGHTNESS 調亮度）、蜂鳴器、溫濕度、光感讀值、序列埠狀態輸出；時間來源為編譯時間，或開發用 `secrets.h`（不進 git）連 Wi-Fi 以 NTP 對時。
 * `KortlinjeHardware.h` 依實機調整：VK1640 位元時序改 20 µs；按鍵每次取 8 次平均、閒置電壓只用接近閒置的讀值慢速追蹤（不再取最大值，避免 Wi-Fi 雜訊誤判）、連續 3 次相同才算按下 / 放開、新增 `held()`；光感改為類比讀值（ADC 0 dB，低於 400 mV = 亮，待實測）。

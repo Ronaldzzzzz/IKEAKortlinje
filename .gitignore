@@ -33,6 +33,3 @@ build/
 
 # 主機測試編譯產物
 tests/host/build/
-
-# 韌體開發用 Wi-Fi 帳密
-firmware/ikea_clock/secrets.h
