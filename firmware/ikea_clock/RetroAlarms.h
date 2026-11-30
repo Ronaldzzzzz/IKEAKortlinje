@@ -94,7 +94,7 @@ public:
   void render(FrameType &f, uint32_t /*t*/) {
     if (!isActive) return;
     uint8_t buf[54];
-    memcpy_P(buf, AlarmClips::FRAMES[step.frame], sizeof(buf));
+    AlarmClips::frameBytes(step.frame, buf);
     for (uint8_t y = 0; y < 9; y++) {
       const uint8_t *row = &buf[y * 6];
       for (uint8_t x = 0; x < 42; x++) {

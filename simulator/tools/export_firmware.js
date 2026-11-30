@@ -284,10 +284,38 @@ c.push('enum ThemeId : uint8_t {');
 out.forEach((T, i) => c.push(`  THEME_${T.key.toUpperCase()} = ${i}, // ${T.name}`));
 c.push('};');
 c.push('');
+// 畫格壓縮 (2026-11-30)：大量畫格共用相同的列 → 每格只存 9 個「列編號」，列內容另存一份去重的列表。
+// 原本 FRAME_COUNT × 54 bytes ≈ 408 KB，壓縮後約 178 KB；任一畫格仍可直接解出 (frameBytes)。
+const rowIds = new Map(), rowList = [];
+const frameRows = framePoolList.map((hex) => {
+  const ids = [];
+  for (let y = 0; y < 9; y++) {
+    const r = hex.slice(y * 12, y * 12 + 12);
+    if (!rowIds.has(r)) { rowIds.set(r, rowList.length); rowList.push(r); }
+    ids.push(rowIds.get(r));
+  }
+  return ids;
+});
+if (rowList.length > 65535) throw new Error('列數超過 uint16');
+framePoolList.forEach((hex, i) => {   // 自我檢查：解回來要與原畫格一模一樣
+  if (frameRows[i].map((id) => rowList[id]).join('') !== hex) throw new Error(`畫格 ${i} 壓縮後不一致`);
+});
 c.push(`static const uint16_t FRAME_COUNT = ${framePoolList.length};`);
-c.push(`static const uint8_t FRAMES[${framePoolList.length}][54] PROGMEM = {`);
-for (const hex of framePoolList) c.push('  {' + hex.match(/../g).map(b => '0x' + b).join(',') + '},');
+c.push(`static const uint16_t ROW_COUNT = ${rowList.length};`);
+c.push('// 每列 6 bytes = 42 像素，bit7 → bit0 由左到右');
+c.push(`static const uint8_t ROWS[${rowList.length}][6] PROGMEM = {`);
+for (const r of rowList) c.push('  {' + r.match(/../g).map(b => '0x' + b).join(',') + '},');
 c.push('};');
+c.push('// 每格 9 個列編號 (由上到下)');
+c.push(`static const uint16_t FRAME_ROWS[${framePoolList.length}][9] PROGMEM = {`);
+for (const ids of frameRows) c.push('  {' + ids.join(',') + '},');
+c.push('};');
+c.push('// 解出第 idx 格的 54 bytes (9 列 × 6 bytes)');
+c.push('inline void frameBytes(uint16_t idx, uint8_t out[54]) {');
+c.push('  uint16_t ids[9];');
+c.push('  memcpy_P(ids, FRAME_ROWS[idx], sizeof(ids));');
+c.push('  for (int y = 0; y < 9; y++) memcpy_P(out + y * 6, ROWS[ids[y]], 6);');
+c.push('}');
 c.push('');
 const themeRows = [];
 out.forEach((T, ti) => {

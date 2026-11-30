@@ -891,7 +891,7 @@ public:
     memset(out, 0, N);
     if (scroll_) {
       const int x0 = W - (int)(elapsed_ / TICKER_COL[sp_]);
-      for (int y = 0; y < H; y++) { const int sy = y - yPad_; if (sy < 0 || sy >= h_) continue; for (int x = 0; x < w_; x++) if (bit(x, sy)) set(out, x0 + x, y); }
+      for (int y = 0; y < H; y++) { const int sy = y - yPad_; if (sy < 0 || sy >= h_) continue; for (int x = 0; x < w_; x++) if (bitAt(x, sy)) set(out, x0 + x, y); }
       return;
     }
     // 找出目前在哪一頁的哪一段：停在上方 → (高字：往下 → 停在下方 → 回到上方) → 往上推入下一頁
@@ -914,8 +914,8 @@ public:
     drawPage(out, i, -k, 0); drawPage(out, i + 1, H - k, 0);
   }
 private:
-  bool bit(int x, int y) const { const int idx = y * w_ + x; return (bytes_[idx >> 3] >> (idx & 7)) & 1; }
-  bool colLit(int x) const { for (int y = 0; y < h_; y++) if (bit(x, y)) return true; return false; }
+  bool bitAt(int x, int y) const { const int idx = y * w_ + x; return (bytes_[idx >> 3] >> (idx & 7)) & 1; }
+  bool colLit(int x) const { for (int y = 0; y < h_; y++) if (bitAt(x, y)) return true; return false; }
   uint32_t pageMs(int i) const {
     return TICKER_HOLD[sp_] + (travel_ ? TICKER_HOLD[sp_] + 2u * travel_ * TICKER_PAN[sp_] : 0) + (i + 1 < nPages_ ? H * TICKER_PUSH_MS : 0);
   }
@@ -924,7 +924,7 @@ private:
     for (int y = 0; y < H; y++) {
       const int sy = y - dy - yPad_ + off;
       if (sy < 0 || sy >= h_) continue;
-      for (int c = 0; c < n; c++) if (bit(a + c, sy)) set(out, x0 + c, y);
+      for (int c = 0; c < n; c++) if (bitAt(a + c, sy)) set(out, x0 + c, y);
     }
   }
   const uint8_t *bytes_ = nullptr;
