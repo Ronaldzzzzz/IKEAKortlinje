@@ -57,7 +57,7 @@ ESP32 版**不支援電池備援**：上游的電池備援需要 Pico 的 `VSYS`
 
 ## 三、 完整接線對照總表
 
-訊號名稱與位置依照 [VIPnytt wiki](https://github.com/VIPnytt/Kortlinje/wiki) 的接線圖（「LED panel diagram」「Buttons top / rear diagram」「USB cable diagram」）。韌體對應腳位寫在 `firmware/PinSettings.h`。
+訊號名稱與位置依照 [VIPnytt wiki](https://github.com/VIPnytt/Kortlinje/wiki) 的接線圖（「LED panel diagram」「Buttons top / rear diagram」「USB cable diagram」）。韌體對應腳位寫在 `firmware/ikea_clock/PinSettings.h`。
 
 | 原機訊號（wiki 名稱） | 原機位置 | XIAO ESP32-C6 | 備註 |
 |:--|:--|:--|:--|
@@ -80,7 +80,7 @@ ESP32 版**不支援電池備援**：上游的電池備援需要 Pico 的 `VSYS`
 > [!CAUTION]
 > * 原機 5V 只能接 XIAO 的 **5V 腳**，接到 **3V3 腳**會燒毀 ESP32。
 > * **ESP32-C6 的腳位不耐 5V**（上游的 RP2350 可以）。凡是可能出現 5V 的訊號（Data、Light），焊上前都要先量電壓，見第四步。
-> * 時鐘 USB 與 XIAO 的 USB-C **可以同時插**，前提是 XIAO 由 `P1` 取電（第八步）：`D46` 擋住倒灌，兩邊分擔供電。作者實測同時插時 `D46` 出口端約 4.7 V、入口端約 4.8 V，皆不發燙。若改由 `P2` 的 VDD 取電則不要同時插。
+> * 兩條 USB 同時插要照**順序**（XIAO 由 `P1` 取電時，第八步）：**先插電腦 → XIAO 的 USB-C，再插時鐘的 USB**；拔的時候反過來，先拔時鐘 USB。XIAO 的 USB VBUS 與 5V 腳直接相連，**時鐘已通電時才插電腦的線，時鐘的電會出現在電腦的 USB 上（倒灌）**，作者的 Mac 會因此停用該孔、讀不到 XIAO。照順序插時電腦端電壓較高，`D46` 擋住時鐘那端，不會倒灌。若改由 `P2` 的 VDD 取電則完全不要同時插。
 > * 只插 XIAO 的 USB-C 時，電只送得到 `P1` 這一側（`U6`、電位轉換模組），**顯示晶片的 VDD 在 `D46` 另一側沒有電，螢幕不會亮**，屬正常現象。測顯示要改插時鐘的 USB。
 > * XIAO 背面的 **MTMS / MTDI**（GPIO4 / 5）是開機設定腳，不要使用。D6 / D7 開機時會送出序列埠訊息，螢幕可能短暫亂閃，屬正常現象。
 
@@ -334,7 +334,7 @@ arduino-cli upload  --fqbn esp32:esp32:XIAO_ESP32C6 -p /dev/cu.usbmodemXXXX firm
 焊完後先燒 `firmware/hwtest/hwtest.ino`。它不需要 Wi-Fi 帳密，結果直接顯示在時鐘螢幕上；插著 XIAO 的 USB 時也會從序列埠（115200）印出。
 
 1. 用 USB-C 連接 XIAO 與電腦，燒錄 `hwtest`。只插 XIAO 的 USB 時螢幕不會亮（見總表下方的注意事項），但序列埠會印出按鍵、溫濕度與 Wi-Fi 掃描的結果。
-2. 再插上時鐘的 USB（XIAO 由 `P1` 取電時兩條可同時插，邊看螢幕邊讀序列埠）。開機自檢：左、中、右三段依序全亮各 3 秒 → 整面全亮 → 嗶兩聲。
+2. 再插上時鐘的 USB（順序見總表下方的注意事項：先電腦、後時鐘），邊看螢幕邊讀序列埠。開機自檢：左、中、右三段依序全亮各 3 秒 → 整面全亮 → 嗶兩聲。
 3. 之後三個畫面自動輪替：
 
    | 畫面 | 時間 | 內容 |
@@ -352,8 +352,8 @@ arduino-cli upload  --fqbn esp32:esp32:XIAO_ESP32C6 -p /dev/cu.usbmodemXXXX firm
 
 ### 4. 正式韌體
 
-1. 用 USB-C 連接線將 XIAO ESP32-C6 接上電腦（XIAO 由 `P1` 取電時，時鐘的 USB 可以一起插著）。
-2. 打開 `firmware/ikea_clock.ino`（尚未提供，待硬體整合），按下上傳燒錄。
+1. 用 USB-C 連接線將 XIAO ESP32-C6 接上電腦（要同時插時鐘 USB，先插電腦、後插時鐘，見總表下方的注意事項）。
+2. 打開 `firmware/ikea_clock/ikea_clock.ino`，按下上傳燒錄（命令列：`arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32C6 firmware/ikea_clock`，上傳同上）。目前是第一階段：時鐘畫面、按鍵、蜂鳴器、溫濕度；配網、鬧鐘與怪獸模式陸續加入。開發期間可複製 `secrets.example.h` 為 `secrets.h` 填入 Wi-Fi，開機後以 NTP 對時。
 3. 插上時鐘的 USB，確認時鐘畫面、8 顆按鍵與溫濕度。
 
 ### 5. 首次配網與 OTA 日常使用

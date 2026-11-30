@@ -52,7 +52,7 @@
 
 中文日期 / 星期的點陣字取自 [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font)（SIL Open Font License 1.1，著作權屬 TakWolf；授權全文見 `licenses/`）。
 
-改裝方式以 VIPnytt/Kortlinje 的 wiki 為準；`firmware/KortlinjeHardware.h` 依其韌體在 ESP32 上重新實作，檔案開頭註明出處與原作者著作權。
+改裝方式以 VIPnytt/Kortlinje 的 wiki 為準；`firmware/ikea_clock/KortlinjeHardware.h` 依其韌體在 ESP32 上重新實作，檔案開頭註明出處與原作者著作權。
 
 ## AI 輔助開發
 

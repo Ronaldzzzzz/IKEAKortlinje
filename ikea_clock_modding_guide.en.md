@@ -57,7 +57,7 @@ The ESP32 version **does not support battery backup**: upstream battery backup n
 
 ## 3. Complete wiring table
 
-Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](https://github.com/VIPnytt/Kortlinje/wiki) ("LED panel diagram", "Buttons top / rear diagram", "USB cable diagram"). The firmware pin assignment is in `firmware/PinSettings.h`.
+Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](https://github.com/VIPnytt/Kortlinje/wiki) ("LED panel diagram", "Buttons top / rear diagram", "USB cable diagram"). The firmware pin assignment is in `firmware/ikea_clock/PinSettings.h`.
 
 | Original signal (wiki name) | Location on the clock | XIAO ESP32-C6 | Notes |
 |:--|:--|:--|:--|
@@ -80,7 +80,7 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
 > [!CAUTION]
 > * The clock's 5V may only go to the XIAO's **5V pin**; connecting it to the **3V3 pin** destroys the ESP32.
 > * **The ESP32-C6 pins are not 5V tolerant** (the upstream RP2350 is). Any signal that might carry 5V (Data, Light) must be measured before soldering; see step 4.
-> * The clock's USB and the XIAO's USB-C **can be plugged in at the same time**, provided the XIAO takes power from `P1` (step 8): `D46` blocks backflow and the two share the load. With both plugged in, the author measured about 4.7 V on the output side of `D46` and about 4.8 V on its input side; neither got warm. If you power the XIAO from VDD on `P2` instead, do not plug in both.
+> * Plugging in both USB cables needs the right **order** (with the XIAO powered from `P1`, step 8): **first the computer → XIAO USB-C, then the clock's USB**; unplug in reverse, clock's USB first. The XIAO's USB VBUS is tied directly to its 5V pin, so **plugging the computer in while the clock is already powered puts the clock's supply onto the computer's USB port (backfeed)**; the author's Mac disabled the port and could not see the XIAO. In the right order the computer's voltage is higher and `D46` blocks the clock's side, so nothing flows back. If you power the XIAO from VDD on `P2`, never plug in both.
 > * With only the XIAO's USB-C plugged in, power only reaches the `P1` side (`U6`, the level shifters). **The display chips' VDD is on the other side of `D46` and stays unpowered, so the display stays dark**; this is normal. Use the clock's USB to test the display.
 > * **MTMS / MTDI** (GPIO4 / 5) on the back of the XIAO are boot strapping pins; do not use them. D6 / D7 send serial output at boot, so the display may flicker briefly; this is normal.
 
@@ -334,7 +334,7 @@ The project includes fonts, the web UI and the alarm animations, which are large
 After soldering, flash `firmware/hwtest/hwtest.ino` first. It needs no Wi-Fi credentials and shows its results on the clock's display; with the XIAO's USB plugged in it also prints them over serial (115200).
 
 1. Connect the XIAO to the computer with USB-C and flash `hwtest`. With only the XIAO's USB plugged in the display stays dark (see the note below the wiring table), but the serial output shows the buttons, temperature / humidity and Wi-Fi scan results.
-2. Plug in the clock's USB as well (with the XIAO powered from `P1`, both can stay plugged in, so you can watch the display and read serial together). Boot self-test: left, middle and right sections fully lit for 3 seconds each → whole display lit → two beeps.
+2. Then plug in the clock's USB (order as in the note below the wiring table: computer first, clock second), so you can watch the display and read serial together. Boot self-test: left, middle and right sections fully lit for 3 seconds each → whole display lit → two beeps.
 3. Three screens then rotate automatically:
 
    | Screen | Time | Contents |
@@ -352,8 +352,8 @@ After soldering, flash `firmware/hwtest/hwtest.ino` first. It needs no Wi-Fi cre
 
 ### 4. Main firmware
 
-1. Connect the XIAO ESP32-C6 to the computer with a USB-C cable (with the XIAO powered from `P1`, the clock's USB can stay plugged in).
-2. Open `firmware/ikea_clock.ino` (not yet available; waiting for hardware integration) and click Upload.
+1. Connect the XIAO ESP32-C6 to the computer with a USB-C cable (to have the clock's USB in as well, plug the computer in first and the clock second; see the note below the wiring table).
+2. Open `firmware/ikea_clock/ikea_clock.ino` and click Upload (command line: `arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32C6 firmware/ikea_clock`, upload as above). This is stage 1: clock face, buttons, buzzer, temperature / humidity; Wi-Fi setup, alarms and the monster mode follow. During development you can copy `secrets.example.h` to `secrets.h` and fill in your Wi-Fi; the clock then syncs time over NTP at boot.
 3. Plug in the clock's USB and check the clock face, all 8 buttons and the temperature / humidity.
 
 ### 5. First Wi-Fi setup and everyday OTA

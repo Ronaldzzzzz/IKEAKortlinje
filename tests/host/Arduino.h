@@ -28,6 +28,8 @@ inline int g_digitalIn[64] = {0};
 inline int digitalRead(int pin) { return g_digitalIn[pin & 63]; }
 inline uint32_t g_analogMv[64] = {0};
 inline uint32_t analogReadMilliVolts(int pin) { return g_analogMv[pin & 63]; }
+#define ADC_0db 0
+inline void analogSetPinAttenuation(int, int) {}
 inline uint32_t g_micros = 0;
 inline uint32_t micros() { return g_micros; }
 inline void delayMicroseconds(uint32_t us) { g_micros += us; }

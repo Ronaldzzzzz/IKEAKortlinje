@@ -25,7 +25,9 @@
 │   ├── device_api.js                模擬的時鐘端 API (網頁設定介面使用)
 │   ├── webui/index.html             手機設定網頁 (正式介面，之後嵌入韌體)
 │   └── tools/                       劇本產生器、韌體資料匯出、JS 測試 (Node.js)
-├── firmware/                        ESP32 標頭檔 (原廠硬體驅動、腳位表、鬧鐘播放引擎、鬧鐘排程、像素怪獸、時鐘畫面、穿插動畫、蜂鳴器、字型)
+├── firmware/
+│   ├── ikea_clock/                  正式韌體：ikea_clock.ino + 標頭檔 (原廠硬體驅動、腳位表、鬧鐘播放引擎、鬧鐘排程、像素怪獸、時鐘畫面、穿插動畫、蜂鳴器、字型)
+│   └── hwtest/                      硬體測試韌體 (獨立，不 include 其他檔)
 └── tests/host/                      電腦上以假 Arduino 環境跑韌體測試
 ```
 
@@ -34,9 +36,9 @@
 圖形與動畫只寫在模擬器裡，韌體資料一律由工具匯出：
 
 ```bash
-node simulator/tools/export_firmware.js   # 鬧鐘主題 → firmware/AlarmClips.h
-node simulator/tools/export_monster.js    # 怪獸圖元 → firmware/MonsterSprites.h
-node simulator/tools/export_display.js    # 時鐘字型、穿插動畫資料表 → firmware/DisplayData.h
+node simulator/tools/export_firmware.js   # 鬧鐘主題 → firmware/ikea_clock/AlarmClips.h
+node simulator/tools/export_monster.js    # 怪獸圖元 → firmware/ikea_clock/MonsterSprites.h
+node simulator/tools/export_display.js    # 時鐘字型、穿插動畫資料表 → firmware/ikea_clock/DisplayData.h
 bash tests/host/run.sh                   # 電腦上跑韌體測試 (假 Arduino 環境)
 node simulator/tools/test_alarm_core.js  # 鬧鐘核心測試
 node simulator/tools/test_device_api.js  # 時鐘端 API 測試

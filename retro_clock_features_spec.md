@@ -26,7 +26,7 @@
 1. **螢幕尺寸**：水平 42 像素 × 垂直 9 像素，單色（亮/滅），行掃描。
 2. **圖元設計規範**：鬧鐘主題的主角色以 **7×7** 為基準（上下各留 1 像素，避免貼邊窒息感）；場景需要時可放大（如太空侵略者螃蟹怪 `11×8`、寶可夢閃電 `7×8`）。像素怪獸以底部對齊、可用滿 9 排高，最大 `12×9`。所有圖形的唯一來源是模擬器（見「五、點陣圖形」）。
 3. **聲音輸出**：利用 ESP32 LEDC PWM 產生單音方波，音域支援 31Hz ~ 4978Hz，並運用快速琶音（Arpeggio）與滑音（Portamento）創造出紅白機 / 街機等級的 8-bit 音色。
-4. **原廠硬體**（依 [VIPnytt/Kortlinje wiki](https://github.com/VIPnytt/Kortlinje/wiki)）：拆掉原廠主控 `U3`，由 ESP32 接手 3 顆 `VK1640` 顯示晶片（42×9 點陣 + 5 顆指示燈，8 段亮度）、兩條按鍵分壓線、蜂鳴器、溫濕度晶片 `U6`、環境光（選配）。不支援電池備援。驅動在 `firmware/KortlinjeHardware.h`，腳位在 `firmware/PinSettings.h`，接線見改裝指南。
+4. **原廠硬體**（依 [VIPnytt/Kortlinje wiki](https://github.com/VIPnytt/Kortlinje/wiki)）：拆掉原廠主控 `U3`，由 ESP32 接手 3 顆 `VK1640` 顯示晶片（42×9 點陣 + 5 顆指示燈，8 段亮度）、兩條按鍵分壓線、蜂鳴器、溫濕度晶片 `U6`、環境光（選配）。不支援電池備援。驅動在 `firmware/ikea_clock/KortlinjeHardware.h`，腳位在 `firmware/ikea_clock/PinSettings.h`，接線見改裝指南。
 5. **按鍵配置**：
    * **時鐘頂部 4 鍵**：日常操作主按鍵（像素怪獸互動 / 遊戲操作 / 鬧鐘解除）。
    * **時鐘背面 4 鍵**：設定鍵、模式切換、音量與亮度微調。
@@ -764,10 +764,10 @@ stateDiagram-v2
 
 | 用途 | 模擬器原始碼 | 匯出工具 | 韌體檔案 |
 |---|---|---|---|
-| 13 大鬧鐘主題（含所有角色、文字、特效） | 各主題 `renderXxx()` 與其 sprite 常數 | `node simulator/tools/export_firmware.js` | `firmware/AlarmClips.h`（預錄畫格，每格 `9 列 × 6 bytes`，`bit7 → bit0` 由左到右） |
-| 像素怪獸（40 種造型、16 個圖示、3×5 字型） | `MON_FORMS`、`MON_SPECIES`、`MON_ICONS`、`TEXT_FONT_3x5` | `node simulator/tools/export_monster.js` | `firmware/MonsterSprites.h`（每列 `uint16_t`，第 `c` 欄 = `bit (w-1-c)`；`body` 恆亮、`eyes` 睡覺時亮） |
-| 時鐘字型、日期 / 星期字母、穿插動畫資料表（正弦表、心電圖、生命遊戲圖案） | `clock_face.js` 的 `FONTS` / `glyph9`、`interlude.js` 的 `SIN` / `ECG_BEAT` / `LIFE_SEEDS` | `node simulator/tools/export_display.js` | `firmware/DisplayData.h` |
-| 時鐘數字 | `NUM_FONT_3x5`、`KORTLINJE_FONT_7x9`、`6×9` 粗體 | 手動同步 | `firmware/RetroBitmaps.h`（每列 `uint8_t`，第 `c` 欄 = `bit (w-1-c)`） |
+| 13 大鬧鐘主題（含所有角色、文字、特效） | 各主題 `renderXxx()` 與其 sprite 常數 | `node simulator/tools/export_firmware.js` | `firmware/ikea_clock/AlarmClips.h`（預錄畫格，每格 `9 列 × 6 bytes`，`bit7 → bit0` 由左到右） |
+| 像素怪獸（40 種造型、16 個圖示、3×5 字型） | `MON_FORMS`、`MON_SPECIES`、`MON_ICONS`、`TEXT_FONT_3x5` | `node simulator/tools/export_monster.js` | `firmware/ikea_clock/MonsterSprites.h`（每列 `uint16_t`，第 `c` 欄 = `bit (w-1-c)`；`body` 恆亮、`eyes` 睡覺時亮） |
+| 時鐘字型、日期 / 星期字母、穿插動畫資料表（正弦表、心電圖、生命遊戲圖案） | `clock_face.js` 的 `FONTS` / `glyph9`、`interlude.js` 的 `SIN` / `ECG_BEAT` / `LIFE_SEEDS` | `node simulator/tools/export_display.js` | `firmware/ikea_clock/DisplayData.h` |
+| 時鐘數字 | `NUM_FONT_3x5`、`KORTLINJE_FONT_7x9`、`6×9` 粗體 | 手動同步 | `firmware/ikea_clock/RetroBitmaps.h`（每列 `uint8_t`，第 `c` 欄 = `bit (w-1-c)`） |
 
 * 模擬器內的 sprite 有兩種寫法：數字陣列（每列一個整數，同上 `bit (w-1-c)` 編碼）與字串陣列（`'#'` 亮、`'o'` 怪獸眼睛、其他不亮）。
 * 各主題角色的座標、尺寸與點陣值見「三、13 大經典復古主題」各節；怪獸造型見「四、2. 成長、物種盲盒與圖鑑」。
@@ -815,7 +815,7 @@ firmware/
 
 1. **模擬器 (`simulator/index.html`)**：唯一的場景原始碼。每個主題的變化都整理成有限數量的固定劇本（小精靈 4 種場景、寶可夢 4 種轉場、俄羅斯方塊 / 貪食蛇 / 賽車 / 乒乓球各 6 組、笨鳥 4 組），其餘主題為單一無縫循環。
 2. **匯出工具 (`node simulator/tools/export_firmware.js`)**：無頭執行模擬器，以 `1ms` 精度錄下每組劇本的第 2 輪（穩定狀態）、觸發前奏與 2.5 秒解除彩蛋；連續相同畫格合併、所有畫格全域去重，輸出：
-   * `firmware/AlarmClips.h`：畫格池（每格 `9 列 × 6 bytes`）、各劇本的 `(畫格編號, 毫秒)` 序列、蜂鳴器事件 `(t, f1, f2, dur)`（`f2 = 0` 單音，否則指數滑音）、挑選規則與權重。
+   * `firmware/ikea_clock/AlarmClips.h`：畫格池（每格 `9 列 × 6 bytes`）、各劇本的 `(畫格編號, 毫秒)` 序列、蜂鳴器事件 `(t, f1, f2, dur)`（`f2 = 0` 單音，否則指數滑音）、挑選規則與權重。
    * `simulator/firmware_clips.js`：同一份資料，給 `simulator/firmware_preview.html` 以與韌體相同的規則播放，確認實機效果。
    * 同時自動檢查：例外、畫面全黑過久、循環接縫跳動、音效超出片段、解除彩蛋是否與按鍵時間點有關、解除後是否 2.5 秒回到時鐘。
 3. **韌體 (`RetroAlarms.h`)**：只做三件事 —— 依資料表挑劇本、依毫秒時間軸畫出畫格、依時間軸發聲。沒有任何遊戲邏輯。
@@ -829,7 +829,7 @@ firmware/
 
 怪獸需要依時間與按鍵即時變化，無法預錄，因此 `Tamagotchi.h` 是模擬器「5. 像素怪獸養成」的**逐行移植**（常數、數值規則、動作時長、對戰公式、每個畫面的座標都相同）：
 
-* **圖元單一來源**：造型、圖示與 3×5 字型只寫在模擬器裡，`node simulator/tools/export_monster.js` 匯出成 `firmware/MonsterSprites.h`（每列 `uint16_t` 遮罩，`body` 恆亮、`eyes` 睡覺時亮）。改造型 → 模擬器確認 → 重新匯出 → 重新燒錄。
+* **圖元單一來源**：造型、圖示與 3×5 字型只寫在模擬器裡，`node simulator/tools/export_monster.js` 匯出成 `firmware/ikea_clock/MonsterSprites.h`（每列 `uint16_t` 遮罩，`body` 恆亮、`eyes` 睡覺時亮）。改造型 → 模擬器確認 → 重新匯出 → 重新燒錄。
 * **畫面與狀態分離**：`update()` 處理世界時間、動作、走動、呼叫與音效；`render()` 只畫圖、不改任何狀態。
 * **世界時間**：以 NTP 校時後的真實時間為準（時區由主程式 `configTzTime` 設定），每過 1 分鐘結算一次。尚未校時時以 `millis()` 推進，校時後接回真實時間；關機或離線回來時靜音補算，最多 24 小時。
 * **NVS 存檔**（命名空間 `monster`）：整本圖鑑（每隻 44 bytes，最多 12 隻）在餵食、訓練、打掃、對戰、孵化 / 進化、切換時寫入，平時每 10 遊戲分鐘寫一次（約 144 次 / 天）。
@@ -867,7 +867,7 @@ firmware/
 | 網頁設定介面 `simulator/webui/` ＋ 鬧鐘排程 `alarm_core.js` / `AlarmSchedule.h` | ✅ 模擬器完成、已合併進 `main`；韌體排程已與模擬器逐步比對通過（尚未實機、尚無 ESP32 Web 伺服器） |
 | 原廠硬體驅動 `KortlinjeHardware.h` ＋ `PinSettings.h` | 🧪 依 VIPnytt/Kortlinje 重新實作；電腦上驗證像素對應與上游一致、VK1640 時序、按鍵 / 溫濕度解碼。2026-11-26 實機焊接完成，硬體測試韌體 `firmware/hwtest/` 確認顯示、按鍵比例、蜂鳴器、`U6`、Wi-Fi 正常；腳位依實機重排；光感上拉待補（470kΩ） |
 | 時鐘畫面 `ClockFace.h` ＋ 穿插動畫 `Interlude.h` ＋ `DisplayData.h` | ✅ 已依模擬器移植，電腦上逐像素 / 逐步比對通過（尚未實機） |
-| 整合 `ikea_clock.ino` 與實機驗收 | ⏳ 尚未開始 |
+| 整合 `ikea_clock.ino` 與實機驗收 | 🧪 第一階段（2026-11-30）：標頭檔移到 `firmware/ikea_clock/`（Arduino 草稿碼資料夾）；時鐘畫面、按鍵（8 次平均 + 連續 3 次確認）、蜂鳴器、`U6`、光感類比讀值、序列埠狀態；時間暫用編譯時間或 `secrets.h` + NTP。待實機確認 |
 
 ### 接下來（不需硬體，依序進行）
 1. ~~網頁設定頁~~ ✅ 完成（第五節）。
