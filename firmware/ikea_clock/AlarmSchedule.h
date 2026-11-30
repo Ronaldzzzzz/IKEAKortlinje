@@ -202,7 +202,7 @@ public:
       if (t < a.armedAt) t = at(a, midnightOf(a.armedAt + DAY));
       return (t <= now && t + DAY > now) ? t : 0;
     }
-    for (uint32_t back : {0u, DAY}) {
+    for (uint32_t back : {(uint32_t)0, DAY}) {
       uint32_t day = now - back;
       if (!(a.days & (1 << (wdayOf(day) - 1)))) continue;
       uint32_t t = at(a, midnightOf(day));

@@ -1,0 +1,202 @@
+// 以 simulator/device_api.js (唯一原始碼) 跑一批 HTTP 請求，錄下每一步的回應，
+// 給 test_device_api.cpp 逐步比對韌體 DeviceApi.h。輸出 build/api_cases.inc
+//
+// 亂數 (驗證碼、token) 改用固定的 xorshift32，C++ 端用同一組，結果才能逐字比對。
+// 步驟：
+//   ['req', method, path, body, tok, dt]  body 為物件或 null；字串 "$code" 會換成目前螢幕上的驗證碼
+//                                         tok：null = 不帶、數字 = 第幾個配對成功拿到的 token、'bogus' = 假 token
+//   ['key', dt]                           時鐘實體鍵取消驗證碼
+//   ['ap', on]                            切換熱點模式
+const fs = require('fs');
+const path = require('path');
+
+let rng = 0x12345678;
+const nextByte = () => { rng ^= rng << 13; rng >>>= 0; rng ^= rng >>> 17; rng ^= rng << 5; rng >>>= 0; return rng & 0xff; };
+Object.defineProperty(globalThis, 'crypto', { value: { getRandomValues(a) { for (let i = 0; i < a.length; i++) a[i] = nextByte(); return a; } }, configurable: true, writable: true });
+
+const ROOT = path.join(__dirname, '..', '..', 'simulator');
+const AC = require(path.join(ROOT, 'alarm_core.js'));
+const DeviceApi = require(path.join(ROOT, 'device_api.js'));
+
+const T0 = 1795000000;   // 2026-11-18
+const SETTINGS0 = { tz: 'CST-8', brightness: 6, nightDim: { enabled: true, from: '23:00', to: '07:00', level: 1 }, clockStyle: 'hybrid', wifi: { ssid: 'MyHome', rssi: -58 } };
+
+function run(steps) {
+  rng = 0x12345678;
+  let now = T0, ap = false, code = '';
+  const st = AC.createState();
+  const settings = JSON.parse(JSON.stringify(SETTINGS0));
+  const store = new Map();
+  const LOG = DeviceApi.createLog(16384);
+  const toks = [];
+  const api = DeviceApi.create({
+    wifi: { net: () => ({ mode: ap ? 'ap' : 'sta', reason: 'new', apName: 'IKEA-Clock-TEST', ssid: '', ip: '' }), scan: () => [], connect() {}, status: () => ({ phase: 'idle' }) },
+    now: () => now,
+    state: () => st,
+    save() {},
+    showPairCode(c) { code = c; },
+    hidePairCode() {},
+    log: (text) => LOG.add(now, text),
+    storage: { get: (k) => (store.has(k) ? store.get(k) : null), set: (k, v) => store.set(k, v) },
+    getSettings: () => settings,
+    applySettings: (b) => { for (const k of Object.keys(b)) settings[k] = b[k]; },
+    system: () => ({ version: 'test' }),
+    logSince: (n) => LOG.since(n),
+    runTest: () => true,
+    isRinging: () => false,
+  });
+  const out = [];
+  for (const s of steps) {
+    const [kind] = s;
+    if (kind === 'ap') { ap = s[1]; out.push({ kind, method: '', path: '', body: '', tok: s[1] ? 1 : 0, dt: 0, status: 0, json: '' }); continue; }
+    if (kind === 'key') { now += s[1]; api.cancelPair('按鍵'); out.push({ kind, method: '', path: '', body: '', tok: 0, dt: s[1], status: 0, json: '' }); continue; }
+    const [, method, p, body, tok, dt = 0] = s;
+    now += dt;
+    const bodyText = body == null ? '' : JSON.stringify(body);
+    const sent = bodyText ? JSON.parse(bodyText.split('"$code"').join(JSON.stringify(code))) : null;
+    const tokIdx = tok == null ? -1 : tok === 'bogus' ? -2 : tok;
+    const token = tokIdx === -1 ? null : tokIdx === -2 ? 'deadbeefdeadbeefdeadbeefdeadbeef' : toks[tokIdx];
+    const r = api.handle(method, p, sent, token);
+    if (p === '/api/pair/confirm' && r.status === 200) toks.push(r.json.token);
+    out.push({ kind, method, path: p, body: bodyText, tok: tokIdx, dt, status: r.status, json: JSON.stringify(r.json) });
+  }
+  return out;
+}
+
+const alarm = (o) => Object.assign({ hour: 7, minute: 10, days: 31, style: 0 }, o);
+const pairSteps = (name, dt = 0) => [['req', 'POST', '/api/pair/start', null, null, dt], ['req', 'POST', '/api/pair/confirm', { code: '$code', name }, null, 1]];
+
+const cases = {
+  alarms: [
+    ['req', 'GET', '/api/state', null, null],
+    ['req', 'POST', '/api/alarms', alarm({ label: '上班' }), null],
+    ['req', 'POST', '/api/alarms', alarm({ hour: 9, minute: 30, days: 96, style: 2, theme: 4, snooze: 5, enabled: false }), null, 10],
+    ['req', 'POST', '/api/alarms', alarm({ hour: 24 }), null],
+    ['req', 'POST', '/api/alarms', alarm({ minute: 60 }), null],
+    ['req', 'POST', '/api/alarms', alarm({ days: 128 }), null],
+    ['req', 'POST', '/api/alarms', alarm({ style: 3 }), null],
+    ['req', 'POST', '/api/alarms', alarm({ style: 2, theme: 13 }), null],
+    ['req', 'POST', '/api/alarms', alarm({ snooze: 0 }), null],
+    ['req', 'POST', '/api/alarms', alarm({ snooze: 31 }), null],
+    ['req', 'POST', '/api/alarms', alarm({ hour: 7.5 }), null],
+    ['req', 'POST', '/api/alarms', alarm({ hour: '7' }), null],
+    ['req', 'POST', '/api/alarms', alarm({ label: '一二三四五六' }), null],     // 18 bytes
+    ['req', 'POST', '/api/alarms', alarm({ label: 'abcdefghijklmnop' }), null],
+    ['req', 'POST', '/api/alarms', alarm({ label: 'abcdefghijklmno' }), null],
+    ['req', 'POST', '/api/alarms', { minute: 5, days: 0, style: 1 }, null],
+    ['req', 'POST', '/api/alarms', null, null],
+    ['req', 'GET', '/api/state', null, null, 5],
+    ['req', 'PUT', '/api/alarms/1', { hour: 6, label: '早起' }, null, 60],
+    ['req', 'PUT', '/api/alarms/1', { style: 2 }, null],
+    ['req', 'PUT', '/api/alarms/1', { style: 2, theme: 12 }, null],
+    ['req', 'PUT', '/api/alarms/99', { hour: 6 }, null],
+    ['req', 'PUT', '/api/alarms/300', { hour: 6 }, null],
+    ['req', 'PUT', '/api/alarms/abc', { hour: 6 }, null],
+    ['req', 'DELETE', '/api/alarms/2', null, null],
+    ['req', 'DELETE', '/api/alarms/2', null, null],
+    ['req', 'POST', '/api/missed/1', { action: 'keep' }, null],
+    ['req', 'POST', '/api/missed/1', { action: 'disable' }, null],
+    ['req', 'POST', '/api/missed/1', { action: 'nope' }, null],
+    ['req', 'POST', '/api/missed/1', null, null],
+    ['req', 'GET', '/api/state', null, null],
+    ['req', 'GET', '/api/monster', null, null],
+    ['req', 'GET', '/api/nothing', null, null],
+    ['req', 'PUT', '/api/state', null, null],
+  ],
+  full: [
+    ...Array.from({ length: 64 }, (_, i) => ['req', 'POST', '/api/alarms', alarm({ minute: i % 60 }), null]),
+    ['req', 'POST', '/api/alarms', alarm({}), null],
+    ['req', 'POST', '/api/alarms', alarm({ hour: 99 }), null],
+  ],
+  pairing: [
+    ['req', 'GET', '/api/settings', null, null],
+    ['req', 'GET', '/api/system', null, 'bogus'],
+    ['req', 'GET', '/api/devices/', null, null],
+    ['req', 'POST', '/api/pair/confirm', { code: '$code' }, null],
+    ['req', 'POST', '/api/pair/start', null, null],
+    ['req', 'POST', '/api/pair/start', null, null, 1],
+    ['req', 'POST', '/api/pair/confirm', { code: 'wrong' }, null],
+    ['req', 'POST', '/api/pair/confirm', null, null],
+    ['req', 'POST', '/api/pair/confirm', { code: '$code', name: 'iPhone 手機' }, null, 1],
+    ['req', 'POST', '/api/pair/confirm', { code: '$code' }, null],
+    ['req', 'GET', '/api/settings', null, 0],
+    ['req', 'POST', '/api/settings', { brightness: 9 }, 0],
+    ['req', 'POST', '/api/settings', { tz: '' }, 0],
+    ['req', 'POST', '/api/settings', { nightDim: { enabled: 'yes', from: '23:00', to: '07:00', level: 1 } }, 0],
+    ['req', 'POST', '/api/settings', { nightDim: { enabled: true, from: '24:00', to: '07:00', level: 1 } }, 0],
+    ['req', 'POST', '/api/settings', { nightDim: { enabled: true, from: '23:00', to: '07:60', level: 1 } }, 0],
+    ['req', 'POST', '/api/settings', { nightDim: null }, 0],
+    ['req', 'POST', '/api/settings', { clockStyle: 'fancy' }, 0],
+    ['req', 'POST', '/api/settings', { ringMin: 11 }, 0],
+    ['req', 'POST', '/api/settings', { maxAuto: 6 }, 0],
+    ['req', 'POST', '/api/settings', { defaultSnooze: 0 }, 0],
+    ['req', 'POST', '/api/settings', { wifi: { ssid: '', pass: 'x' } }, 0],
+    ['req', 'POST', '/api/settings', { wifi: { ssid: 'a'.repeat(33), pass: '' } }, 0],
+    ['req', 'POST', '/api/settings', { brightness: 3, ringMin: 5, maxAuto: 0, defaultSnooze: 12, clockStyle: 'big', nightDim: { enabled: false, from: '22:30', to: '06:15', level: 2 } }, 0, 30],
+    ['req', 'GET', '/api/settings', null, 0],
+    ['req', 'POST', '/api/alarms', alarm({}), null],
+    ['req', 'GET', '/api/state', null, null],
+    ['req', 'GET', '/api/system', null, 0],
+    ...pairSteps('', 10),
+    ['req', 'GET', '/api/devices', null, 1],
+    ['req', 'GET', '/api/devices', null, 0, 86400],
+    ['req', 'DELETE', '/api/devices/1', null, 1],
+    ['req', 'GET', '/api/devices', null, 0],
+    ['req', 'DELETE', '/api/devices/9', null, 1],
+    ['req', 'GET', '/api/log', null, 1],
+    ['req', 'GET', '/api/log?since=5', null, 1],
+    ['req', 'GET', '/api/log?x=1&since=3', null, 1],
+  ],
+  cancel_expire: [
+    ['req', 'POST', '/api/pair/start', null, null],
+    ['key', 2],
+    ['req', 'POST', '/api/pair/confirm', { code: '$code' }, null],
+    ['req', 'POST', '/api/pair/start', null, null],
+    ['req', 'POST', '/api/pair/cancel', null, null, 1],
+    ['req', 'POST', '/api/pair/start', null, null, 1],
+    ['req', 'POST', '/api/pair/start', null, null, 1],
+    ['req', 'POST', '/api/pair/confirm', { code: '$code' }, null, 31],
+    ['req', 'POST', '/api/pair/start', null, null, 1],
+    ['req', 'POST', '/api/pair/confirm', { code: '$code', name: 'x'.repeat(40) }, null, 30],
+    ['req', 'GET', '/api/devices', null, 0],
+  ],
+  lockout: [
+    ['req', 'POST', '/api/pair/start', null, null],
+    ...Array.from({ length: 5 }, () => ['req', 'POST', '/api/pair/confirm', { code: 'wrong' }, null]),
+    ['req', 'POST', '/api/pair/confirm', { code: '$code' }, null],
+    ...[0, 1, 2].flatMap(() => [['req', 'POST', '/api/pair/start', null, null, 5], ...Array.from({ length: 5 }, () => ['req', 'POST', '/api/pair/confirm', { code: 'wrong' }, null])]),
+    ['req', 'POST', '/api/pair/start', null, null, 5],
+    ['req', 'POST', '/api/pair/start', null, null, 600],
+    ['req', 'POST', '/api/pair/start', null, null, 5],
+    ['req', 'GET', '/api/state', null, null],
+  ],
+  evict: [
+    ...Array.from({ length: 9 }, (_, i) => pairSteps(`dev${i}`, 10)).flat(),
+    ['req', 'GET', '/api/devices', null, 8],
+    ['req', 'GET', '/api/settings', null, 0],
+  ],
+  ap_mode: [
+    ['ap', true],
+    ['req', 'GET', '/api/state', null, null],
+    ['req', 'POST', '/api/alarms', alarm({}), null],
+    ['req', 'GET', '/api/settings', null, null],
+    ...pairSteps('ap'),
+    ['req', 'GET', '/api/settings', null, 0],
+    ['ap', false],
+    ['req', 'GET', '/api/settings', null, 0],
+  ],
+};
+
+const esc = (s) => JSON.stringify(s);
+const lines = ['// 由 gen_api_cases.js 自動產生', `static const char *API_SETTINGS0 = ${esc(JSON.stringify(SETTINGS0))};`, 'static const ApiStep API_CASES[] = {'];
+let n = 0;
+for (const [name, steps] of Object.entries(cases)) {
+  for (const r of run(steps)) {
+    lines.push(`  {${esc(name)}, ${esc(r.kind)}, ${esc(r.method)}, ${esc(r.path)}, ${esc(r.body)}, ${r.tok}, ${r.dt}, ${r.status}, ${esc(r.json)}},`);
+    n++;
+  }
+}
+lines.push('};');
+fs.mkdirSync(path.join(__dirname, 'build'), { recursive: true });
+fs.writeFileSync(path.join(__dirname, 'build', 'api_cases.inc'), lines.join('\n') + '\n');
+console.log(`gen_api_cases: ${Object.keys(cases).length} cases, ${n} steps`);

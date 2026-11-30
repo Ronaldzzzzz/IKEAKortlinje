@@ -8,14 +8,16 @@
  *   GET  /api/wifi/scan    { networks: [{ ssid, rssi, secure }] }   熱點模式不需配對
  *   GET  /api/wifi/status  { phase, error, ssid, ip }               熱點模式不需配對
  *   POST /api/wifi/connect { ssid, pass }                           第一次設定 (熱點 new) 不需配對
- * 其他 /api/*：熱點模式回 503 setup；連線模式下需要配對的路由回 401 pair (配對尚未移植)，其餘 404。
+ * 其他 /api/* 交給 apiHandler (DeviceApi.h)；更換 Wi-Fi 等需配對的地方用 authorizer 檢查 token。
  */
+#include <functional>
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WebServer.h>
 #include <DNSServer.h>
 #include <ESPmDNS.h>
 #include <Preferences.h>
+#include "esp_sntp.h"
 #include "NetSetup.h"
 #include "WebUiGz.h"
 
@@ -93,7 +95,20 @@ inline size_t utf8Len(const String &s) {
 class Portal {
 public:
   NetSetup::Logic logic;
+  // 主程式設定：其他 /api/* 的處理 (回傳 HTTP 狀態碼，json 為回應內容) 與 token 檢查
+  std::function<int(const String &method, const String &path, const String &body, const String &token, String &json)> apiHandler;
+  std::function<bool(const String &token)> authorizer;
+
+  // 設定頁「更換 Wi-Fi」：與熱點連線同一套流程 (失敗時回頭連原本的網路)
+  bool changeWifi(const String &s, const String &p) {
+    if (logic.phase == NetSetup::CONNECTING) return false;
+    pendingSsid = s; pendingPass = p;
+    return logic.requestConnect(millis());
+  }
+  int rssi() const { return WiFi.isConnected() ? WiFi.RSSI() : 0; }
   bool timeValid() const { return time(nullptr) > 1700000000; }
+  // NTP 真的校時成功過 (開機前的時間可能是軟體重開時保留下來的)
+  static bool &ntpSynced() { static bool v = false; return v; }
   const char *apSuffix() const { return suffix; }
   String ip() const { return logic.mode == NetSetup::AP && !logic.connected ? String("192.168.4.1") : WiFi.localIP().toString(); }
   String savedSsid() const { return ssid; }
@@ -183,7 +198,11 @@ private:
 
   void onOnline() {
     Serial.printf("[net] online %s  ip=%s\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str());
-    if (!ntpStarted) { configTzTime(tzInfo, "pool.ntp.org", "time.google.com", "time.cloudflare.com"); ntpStarted = true; }
+    if (!ntpStarted) {
+      sntp_set_time_sync_notification_cb([](struct timeval *) { ntpSynced() = true; });
+      configTzTime(tzInfo, "pool.ntp.org", "time.google.com", "time.cloudflare.com");
+      ntpStarted = true;
+    }
     if (!mdnsStarted && MDNS.begin(HOSTNAME)) { MDNS.addService("http", "tcp", 80); mdnsStarted = true; }
   }
 
@@ -249,7 +268,7 @@ private:
   }
 
   void handleScan() {
-    if (!apMode()) { sendError(401, "pair"); return; }  // 連線模式下更換 Wi-Fi 需配對 (配對尚未移植)
+    if (!apMode() && !authorized()) { sendError(401, "pair"); return; }  // 連線模式下更換 Wi-Fi 需配對
     const int n = WiFi.scanNetworks(false, false);
     // 同名合併取最強，依訊號排序
     struct Net { String ssid; int rssi; bool secure; };
@@ -276,7 +295,7 @@ private:
   }
 
   void handleStatus() {
-    if (!apMode()) { sendError(401, "pair"); return; }
+    if (!apMode() && !authorized()) { sendError(401, "pair"); return; }
     const char *phase[] = {"idle", "connecting", "ok", "fail"};
     String j = "{\"phase\":\"";
     j += phase[logic.phase];
@@ -293,21 +312,32 @@ private:
     String s, p;
     if (!jsonString(body, "ssid", s) || utf8Len(s) < 1 || utf8Len(s) > 32) { sendError(400, "ssid"); return; }
     if (!jsonString(body, "pass", p) || !(p.length() == 0 || (utf8Len(p) >= 8 && utf8Len(p) <= 63))) { sendError(400, "pass"); return; }
-    if (!wifiOpen()) { sendError(401, "pair"); return; }  // 連不上退回熱點、或平常更換 Wi-Fi：需配對 (尚未移植)
+    if (!wifiOpen() && !authorized()) { sendError(401, "pair"); return; }  // 連不上退回熱點、或平常更換 Wi-Fi：需配對
     if (logic.phase == NetSetup::CONNECTING) { sendError(409, "busy"); return; }
     pendingSsid = s; pendingPass = p;
     logic.requestConnect(millis());
     sendJson(200, "{\"ok\":true}");
   }
 
+  bool authorized() { return authorizer && authorizer(server.header(TOKEN_HEADER)); }
+
   void handleNotFound() {
     const String uri = server.uri();
     if (uri.startsWith("/api/")) {
-      if (apMode()) { sendError(503, "setup"); return; }
-      static const char *PROTECTED[] = {"/api/settings", "/api/system", "/api/log", "/api/test", "/api/devices",
-                                        "/api/update", "/api/display", "/api/works", "/api/tickers"};
-      for (const char *x : PROTECTED) if (uri == x || uri.startsWith(String(x) + "/")) { sendError(401, "pair"); return; }
-      sendError(404, "notfound");
+      if (!apiHandler) { sendError(503, "unavailable"); return; }
+      // 重組查詢字串 (例如 /api/log?since=12)
+      String full = uri, q;
+      for (int i = 0; i < server.args(); i++) {
+        if (server.argName(i) == "plain") continue;
+        q += q.length() ? '&' : '?';
+        q += server.argName(i) + "=" + server.arg(i);
+      }
+      full += q;
+      const HTTPMethod m = server.method();
+      const char *method = m == HTTP_GET ? "GET" : m == HTTP_POST ? "POST" : m == HTTP_PUT ? "PUT" : m == HTTP_DELETE ? "DELETE" : "OTHER";
+      String json;
+      const int code = apiHandler(method, full, server.hasArg("plain") ? server.arg("plain") : String(), server.header(TOKEN_HEADER), json);
+      sendJson(code, json);
       return;
     }
     if (apMode()) { redirectToPortal(); return; }
