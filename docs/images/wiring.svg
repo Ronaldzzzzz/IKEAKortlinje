@@ -134,21 +134,21 @@
 <line x1="270" y1="670" x2="385" y2="670" stroke="#222" stroke-width="3"/>
 <circle cx="385" cy="670" r="5" fill="#222"/>
 <rect x="30" y="708" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
-<text x="42" y="725" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">REAR  2</text>
+<text x="42" y="725" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">POWER P1  2</text>
 <circle cx="254" cy="720" r="7" fill="#222" stroke="#555"/>
 <line x1="270" y1="720" x2="770" y2="720" stroke="#2e6fd0" stroke-width="3"/>
 <rect x="30" y="738" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
-<text x="42" y="755" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">REAR  1</text>
+<text x="42" y="755" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">POWER P1  1</text>
 <circle cx="254" cy="750" r="7" fill="#2e6fd0" stroke="#555"/>
 <line x1="270" y1="750" x2="620" y2="750" stroke="#e05a9a" stroke-width="3"/>
 <circle cx="620" cy="750" r="5" fill="#e05a9a"/>
 <rect x="30" y="768" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
-<text x="42" y="785" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">REAR  3</text>
+<text x="42" y="785" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">POWER P1  3</text>
 <circle cx="254" cy="780" r="7" fill="#d22" stroke="#555"/>
 <line x1="270" y1="780" x2="385" y2="780" stroke="#222" stroke-width="3"/>
 <circle cx="385" cy="780" r="5" fill="#222"/>
 <rect x="30" y="798" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
-<text x="42" y="815" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">REAR  4  BAT+</text>
+<text x="42" y="815" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">POWER P1  4  BAT+</text>
 <circle cx="254" cy="810" r="7" fill="#fff" stroke="#555"/>
 <text x="288" y="815" font-family="Helvetica,Arial,sans-serif" font-size="20" font-weight="bold" fill="#d22" text-anchor="start">✗</text>
 <line x1="620" y1="840" x2="770" y2="840" stroke="#e05a9a" stroke-width="4"/>

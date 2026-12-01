@@ -112,7 +112,7 @@ My build (display lines and `U6` through level shifters). Points on the clock ar
 | `U3-3` – `U3-8`, `U3-19` | Pads left empty after removing `U3`; the number is the pin (steps 5 and 7) |
 | `U6 EN` / `U6 DATA` | Pins 9 / 10 of the temperature / humidity chip `U6`; it doesn't matter which is which, the hardware test firmware detects it |
 | `A` / `B` | The two 4-channel level shifters; `HV` faces the clock, `LV` faces the XIAO |
-| `TOP-KEY` / `REAR` + dot | Top / rear button ribbons; the number is the pin, the dot is the factory wire colour |
+| `TOP-KEY` / `POWER P1` + dot | Top / rear button ribbons (soldered to these two pad groups); the number is the pin, the dot is the factory wire colour |
 | `BAT+` ✗ | Cut short and insulate; not connected |
 | `P1 V` / `P1 G` | Factory programming pads; the XIAO takes 5V and GND from here (step 8) |
 | `Q3 B` | Light sensor: base of `Q3`, to `MTCK` on the back of the XIAO through the 470kΩ pull-up, 10kΩ protection resistor and 104 capacitor (step 7) |
@@ -132,7 +132,7 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
 | Buttons top | Top button ribbon **red wire** (pin 2) | **D0** (ADC) | |
 | +3.3 V | Top ribbon **black wire**, rear ribbon **blue wire** | **3V3** | The ESP32 powers the button divider lines |
 | 0 V | Top ribbon **white wire**, rear ribbon **red wire** | **GND** | |
-| Buttons rear | Rear button ribbon **black wire** (pin 2) | **D1** (ADC) | |
+| Buttons rear | Rear button ribbon (`POWER P1`) **black wire** (pin 2) | **D1** (ADC) | |
 | BAT+ | Rear ribbon **white wire** | Not connected | No battery backup; cut short and insulate |
 | Buzzer | Buzzer point next to `R31` on the right of the main board (I soldered to empty `U3` pad 19, the same net) | **D2** | Buzzer drive signal |
 | Enable | Enable point on the right of the main board (I used one of `U6` pins 9 / 10) | **D3** | Turns on the temperature / humidity chip `U6`; through the level shifter on my unit |
@@ -206,7 +206,7 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
    | Ribbon | Wire colour = signal | Later goes to the XIAO (step 6) |
    |:--|:--|:--|
    | **Top button ribbon** (3 wires) | red = Buttons top (pin 2) / black = +3.3 V / white = 0 V | red → **D0**, black → **3V3**, white → **GND** |
-   | **Rear button ribbon** (4 wires) | black = Buttons rear (pin 2) / blue = +3.3 V / red = 0 V / white = BAT+ | black → **D1**, blue → **3V3**, red → **GND**, white cut short and insulated |
+   | **Rear button ribbon** (`POWER P1`, 4 wires) | black = Buttons rear (pin 2) / blue = +3.3 V / red = 0 V / white = BAT+ | black → **D1**, blue → **3V3**, red → **GND**, white cut short and insulated |
 
    > [!CAUTION]
    > **The colours mean different things in the two ribbons: do not wire by colour!** Red is the signal on the top ribbon but 0 V on the rear one, and black is swapped the same way. A mix-up means the buttons are not read, or can even short 3V3 straight to GND when a button is pressed. Label the wires or take a photo before detaching them, and wire by this table:
@@ -242,7 +242,7 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
    |:--|:--|
    | `U3 · REMOVE` | Original MCU, removed in step 3 |
    | `TOP-KEY · REMOVE` | Top button ribbon, separated from the board (the ribbon is kept) |
-   | `REAR KEY · REMOVE` | Rear button ribbon, separated from the board (the ribbon is kept) |
+   | `REAR KEY · REMOVE` | Rear button ribbon (`POWER P1`), separated from the board (the ribbon is kept) |
    | `P2 · KEEP` | USB cable (`CC` / `GND` / `VDD`), leave as is |
    | `B1–B5 · KEEP` | 5-wire ribbon of the front-right leg, leave as is |
    | `U1` / `U2` / `U4` | The three `VK1640` display drivers |
@@ -386,7 +386,7 @@ Write the values down, unplug the USB cable and continue.
 ### Step 6: Button ribbons
 
 1. **Top ribbon**: red → **D0**, black → **3V3**, white → **GND**.
-2. **Rear ribbon**: black → **D1**, blue → **3V3**, red → **GND**; cut the white wire (BAT+) short and insulate it.
+2. **Rear ribbon** (`POWER P1`): black → **D1**, blue → **3V3**, red → **GND**; cut the white wire (BAT+) short and insulate it.
 3. If the ribbons are too short, extend them with thin wire and cover each splice with heat-shrink. When extending, you can switch to "red = 3V3, black = GND, white = signal" so the colours are harder to misread later (my approach).
 4. The 3V3 and GND wires of both ribbons don't all need to fit into the XIAO's holes: twist and solder the 3V3 wires together, do the same for GND, and run one wire from each splice to the XIAO, so every hole takes just one wire.
 5. Leave the rear button wires until last: they are short, and the space gets tight once the back cover is in place.
