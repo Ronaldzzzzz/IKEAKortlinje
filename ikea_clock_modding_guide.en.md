@@ -227,9 +227,9 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
 
    Both are electrically the same. The key point is that **the whole ribbon (including GND) goes to the ESP32**. The buttons are told apart by voltage level, so taking the divider's supply and ground directly from the ESP32 keeps the readings in step with the ESP32's analog reference and free from interference by other circuits on the main board.
 
-   <p><img src="docs/images/photos/s2-top-key-desoldered.webp" width="70%"></p>
+   <p><img src="docs/images/photos/s2-rear-key-desoldered.webp" width="70%"></p>
 
-   *The `TOP-KEY` pads (`K1` – `K3`) after desoldering the top ribbon with option A.*
+   *The 4 `POWER P1` pads (shared by the rear buttons and battery power) after desoldering the rear ribbon with option A. `P2` (where the USB cable lands) is on the left; the `B1` – `B5` ribbon on the right stays as it is.*
 2. Leave the 5-wire ribbon of the front-right leg (`B1`–`B5`) and the USB cable (white / black / green) **as they are**.
 3. Using the wiki's "LED panel diagram", find `U1` / `U2` / `U4` (display chips), `U3` (original controller), `U6` (temperature / humidity), `R31` / `R32` / `R33`, and the Buzzer, Enable, Data, Light, VDD and GND points on the right of the main board.
    <p><img src="docs/images/photos/s2-board-overview.webp" width="70%"></p>

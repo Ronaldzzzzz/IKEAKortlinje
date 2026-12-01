@@ -225,9 +225,9 @@ ESP32 版**不支援電池備援**：上游的電池備援需要 Pico 的 `VSYS`
 
    兩種做法電氣上一樣。重點是**整組排線（包含 GND）都改接 ESP32**。按鍵是用電壓高低分辨哪顆鍵，分壓線的電源與地都直接取自 ESP32，讀值才會跟 ESP32 的類比參考電壓同步，也不會被主機板上其他電路干擾。
 
-   <p><img src="docs/images/photos/s2-top-key-desoldered.webp" width="70%"></p>
+   <p><img src="docs/images/photos/s2-rear-key-desoldered.webp" width="70%"></p>
 
-   *頂部按鍵排線用做法 A 解焊後的 `TOP-KEY` 焊盤（`K1` ~ `K3`）。*
+   *背面按鍵排線用做法 A 解焊後，`POWER P1` 的 4 個焊盤（背面按鍵與電池電源共用）。左邊是 `P2`（USB 線落點），右邊是保持原樣的 `B1` ~ `B5` 排線。*
 
 2. 右前腳的 5 芯排線（`B1` ~ `B5`）與 USB 線（白 / 黑 / 綠）**保持原樣**。
 
