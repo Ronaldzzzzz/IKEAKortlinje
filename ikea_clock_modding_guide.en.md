@@ -371,7 +371,7 @@ Unplug the USB cable afterwards and continue.
 
    <p><img src="docs/images/photos/s5-u3-wires.webp" width="49%"> <img src="docs/images/photos/s5-u3-glued.webp" width="49%"></p>
 
-   *Left: 6 wires soldered to `U3` pins 3 – 8 (yellow = CLK, white = DA). Right: secured with hot glue. Check again afterwards that adjacent pins are not shorted.*
+   *Left: 6 wires soldered to `U3` pins 3 – 8 (yellow = CLK, white = DA). Right: secured with hot glue. Check again afterwards that adjacent pins are not shorted. Note: I left too much bare wire exposed on these joints; make sure yours are properly insulated.*
 
    <p><img src="docs/images/photos/s5-shifter.webp" width="49%"> <img src="docs/images/photos/s5-shifter-a-hv.webp" width="49%"></p>
 
@@ -401,7 +401,7 @@ Unplug the USB cable afterwards and continue.
 
    <p><img src="docs/images/photos/s6-gnd-twist.webp" width="49%"> <img src="docs/images/photos/s6-gnd-done.webp" width="49%"></p>
 
-   *Top left: rear ribbon extended; the white wire (BAT+) is cut and wrapped in Kapton. Top right: the 3V3 splice under heat shrink, with one red lead to the XIAO. Bottom left: the GND splice (black wires from board B, top and rear plus one lead), soldered but not yet shrunk. Bottom right: heat shrink done.*
+   *Top left: rear ribbon extended; the white wire (BAT+) is cut and wrapped in Kapton. Top right: the 3V3 splice under heat shrink, with one red lead to the XIAO; the resistor in the photo is the light sensor pull-up (step 7), so ignore it if you are not fitting the light sensor. Bottom left: the GND splice (black wires from board B, top and rear plus one lead), soldered but not yet shrunk. Bottom right: heat shrink done.*
 
 ### Step 7: Buzzer, temperature / humidity, light sensor
 
