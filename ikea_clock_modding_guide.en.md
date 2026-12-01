@@ -283,7 +283,7 @@ Common steps:
    | `C51 · CUT`, `C49 · CUT` | The lifted copper broke the traces to decoupling capacitors `C51` / `C49`; clean away any copper debris and check that neither capacitor is shorted |
 
 > [!NOTE]
-> **Can I keep `U3`?** kobebeefg's approach keeps `U3` and only removes 6 resistors to cut the display signals, and cuts the button and buzzer wires. That gives you display, buttons and sound, but **temperature / humidity and the light sensor cannot be used** (`U3` still controls those lines, so the ESP32 cannot be connected to them), and the buzzer can only be driven directly by the ESP32 (see the risk in step 7). This guide does not use that approach.
+> **Can I keep `U3`?** kobebeefg's approach keeps `U3` and only removes 6 resistors to cut the display signals, and cuts the button and buzzer wires. That gives you display, buttons and sound, but **temperature / humidity and the light sensor cannot be used** (`U3` still controls those lines, so the ESP32 cannot be connected to them), and the buzzer is driven directly by the ESP32 instead. This guide wants to keep temperature / humidity and the light sensor, so it removes `U3`.
 
 ### Step 4: Power-on measurements (before soldering the ESP32, required)
 
@@ -405,7 +405,7 @@ Unplug the USB cable afterwards and continue.
 
 ### Step 7: Buzzer, temperature / humidity, light sensor
 
-1. Buzzer point → **D2**. This point goes to the transistor on the main board that drives the buzzer, and the transistor supplies the buzzer current. **Do not** wire the buzzer directly to the ESP32 as kobebeefg did: the buzzer may need more current than an ESP32 pin can supply, and the back-EMF when the coil switches off can damage the pin.
+1. Buzzer point → **D2**. This point goes to the transistor on the main board that drives the buzzer, and the transistor supplies the buzzer current. This guide keeps that transistor, so the ESP32 only sends the signal and never drives the buzzer directly, which keeps the load on its pin minimal.
 2. Enable point → **D3**; Data point → **D4**. I route them through level shifter B (see step 5); without a shifter, use at least a 10kΩ / 20kΩ divider. It doesn't matter if you can't tell which wire is which: the hardware test firmware detects it and prints the result.
 3. (Optional) Light point → **MTCK** pad on the back of the XIAO. The back pads are tiny; tin them before soldering the fine wire, then tape the wire down with Kapton so a tug cannot rip the pad off.
 
