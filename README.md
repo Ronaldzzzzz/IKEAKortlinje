@@ -34,7 +34,7 @@
 
 完整步驟請看 **[改裝教學](ikea_clock_modding_guide.md)**（[English](ikea_clock_modding_guide.en.md)），每一步都附作者改裝時的實拍照片：
 
-<p><img src="docs/images/photos/s8-board-glued.jpg" width="70%"></p>
+<p><img src="docs/images/photos/s8-board-glued.webp" width="70%"></p>
 
 
 | 步驟                                                 | 內容                         |

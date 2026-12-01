@@ -46,7 +46,7 @@ The ESP32 version **does not support battery backup**: upstream battery backup n
 | **USB power adapter** | **5V, at least 1A** | 1 | — | After the mod the clock is powered through its original USB cable; with Wi-Fi plus all LEDs on, a weak adapter may be unstable. |
 | KORTLINJE (optional) | Same clock | — | 1 | A spare in case a pad on the main board gets torn off; also lets you compare original voltages and signals. |
 
-<p><img src="docs/images/photos/parts.jpg" width="70%"></p>
+<p><img src="docs/images/photos/parts.webp" width="70%"></p>
 
 *The author's parts: 30AWG wire in several colours, 10kΩ / 20kΩ resistors, BSS138 level shifters, XIAO ESP32-C6, solder.*
 
@@ -99,7 +99,7 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
 
 1. Undo the **2 screws** of the battery cover, lift it and slide it gently to the left to take it off; then undo the **5 screws** around the battery compartment. **Do not lift the back cover yet**; read item 2 first.
 
-   <p><img src="docs/images/photos/s1-battery-cover-screws.jpg" width="49%"> <img src="docs/images/photos/s1-back-screws.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s1-battery-cover-screws.webp" width="49%"> <img src="docs/images/photos/s1-back-screws.webp" width="49%"></p>
 
    *Left: the 2 battery cover screws. Right: the 5 back cover screws (red circles).*
 
@@ -127,7 +127,7 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
    | ✗ Left | Pulling the left side first (red arrow): the cover pivots near the red dot, loop 1 is pressed against barb 2 and gets tighter |
    | ✓ Right | **A** press the left side fully back → **B** insert the screwdriver into the right-hand seam and pry the right side outwards; loop 1 slips off barb 2 |
 
-   <p><img src="docs/images/photos/s1-clips-inside.jpg" width="49%"> <img src="docs/images/photos/s1-cover-hooks.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s1-clips-inside.webp" width="49%"> <img src="docs/images/photos/s1-cover-hooks.webp" width="49%"></p>
 
    *Left: the right-hand side once open; the blue boxes are the loop on the cover (top) and the barb on the frame (right). Right: the two loops at the right end of the back cover (red circles).*
 
@@ -154,14 +154,14 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
    | **C. Unplug** | If your ribbons are plugged into a connector (not soldered), unplug them and solder new wires to the ends or use Dupont adapters | Fully reversible; every unit seen by this project so far was soldered |
 
    All three are electrically the same. The key point is that **the whole ribbon (including GND) goes to the ESP32**; do not leave some wires on the main board as kobebeefg did. The buttons are told apart by voltage level, so taking the divider's supply and ground directly from the ESP32 keeps the readings in step with the ESP32's analog reference and free from interference by other circuits on the main board.
-   <p><img src="docs/images/photos/s2-top-key-desoldered.jpg" width="70%"></p>
+   <p><img src="docs/images/photos/s2-top-key-desoldered.webp" width="70%"></p>
 
    *The `TOP-KEY` holes (`K1` – `K3`) after desoldering the top ribbon with option A.*
 2. Leave the 5-wire ribbon of the front-right leg (`B1`–`B5`) and the USB cable (white / black / green) **as they are**.
 3. Using the wiki's "LED panel diagram", find `U1` / `U2` / `U4` (display chips), `U3` (original controller), `U6` (temperature / humidity), `R31` / `R32` / `R33`, and the Buzzer, Enable, Data, Light, VDD and GND points on the right of the main board.
-   <p><img src="docs/images/photos/s2-board-overview.jpg" width="70%"></p>
+   <p><img src="docs/images/photos/s2-board-overview.webp" width="70%"></p>
 
-   <p><img src="docs/images/photos/s2-board-left.jpg" width="49%"> <img src="docs/images/photos/s2-board-right.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s2-board-left.webp" width="49%"> <img src="docs/images/photos/s2-board-right.webp" width="49%"></p>
 
    *Red = remove, green = keep, blue = for reference. Top: full view; bottom left: left half; bottom right: right half.*
 
@@ -179,7 +179,7 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
    | `R1/R37` | Display signal resistors of `U1` (step 5) |
    | `R31/Q1` | Buzzer driver area |
 
-   <p><img src="docs/images/photos/s2-p2-usb.jpg" width="70%"></p>
+   <p><img src="docs/images/photos/s2-p2-usb.webp" width="70%"></p>
 
    *Close-up of the bottom right: `P2` is where the USB cable lands; the white connector next to it is the `B1` – `B5` ribbon of the front-right leg.*
 
@@ -201,7 +201,7 @@ Common steps:
 
 1. Apply flux to the pins first, then remove `U3` with the chosen method. **Do not yank it**: pulling before the solder is fully molten tears the pads off with it.
 2. Remove leftover solder with braid, and check with the multimeter that neighbouring pads are not shorted.
-   <p><img src="docs/images/photos/s3-u3-removed.jpg" width="49%"> <img src="docs/images/photos/s3-u3-lifted-pads.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s3-u3-removed.webp" width="49%"> <img src="docs/images/photos/s3-u3-lifted-pads.webp" width="49%"></p>
 
    *Left: the `U3` pads after removal and cleaning. Right: pads the author tore up while removing it.*
 
@@ -230,7 +230,7 @@ Write the values down, unplug the USB cable and continue.
 > [!NOTE]
 > **Measured on the author's unit (for reference only; batches may differ)**: `VDD` 5.03 V; `CLK1`–`CLK3`, `DA1`–`DA3` all 4.82 V (pull-ups on the board → all 6 lines go through the level shifter); `SDA` / `SCK` next to `U6` 0 V (`U6` not enabled yet, normal); one end of `R33` 4.05 V, unchanged by light (the Power line); the light point about 0–0.55 V, drifting slightly with light (powered from the ESP32 instead, see step 7).
 
-<p><img src="docs/images/photos/s4-measure-points.jpg" width="70%"></p>
+<p><img src="docs/images/photos/s4-measure-points.webp" width="70%"></p>
 
 | Label | Measurement point |
 |:--|:--|
@@ -279,17 +279,17 @@ Write the values down, unplug the USB cable and continue.
    | `GND` (both sides) | Main board GND | Daisy-chained from `GND` on A |
 
    Solder from far to near: module A → module B → XIAO. Insert all of a module's wires from the component side, flip once, solder them all, then trim. The power wires (5V, GND) can use thicker wire, daisy-chained main board → A → B → XIAO.
-   <p><img src="docs/images/photos/s5-u3-pins.jpg" width="70%"></p>
+   <p><img src="docs/images/photos/s5-u3-pins.webp" width="70%"></p>
 
    *Pins 3 – 8 of `U3`'s bottom row are `CLK1`, `DA1`, `CLK2`, `DA2`, `CLK3`, `DA3` in order.*
 
-   <p><img src="docs/images/photos/s5-u3-wires.jpg" width="49%"> <img src="docs/images/photos/s5-u3-glued.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s5-u3-wires.webp" width="49%"> <img src="docs/images/photos/s5-u3-glued.webp" width="49%"></p>
 
    *Left: 6 wires soldered to `U3` pins 3 – 8 (yellow = CLK, white = DA). Right: secured with hot glue. Check again afterwards that adjacent pins are not shorted.*
 
-   <p><img src="docs/images/photos/s5-shifter.jpg" width="49%"> <img src="docs/images/photos/s5-shifter-a-hv.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s5-shifter.webp" width="49%"> <img src="docs/images/photos/s5-shifter-a-hv.webp" width="49%"></p>
 
-   <p><img src="docs/images/photos/s5-shifter-a-done.jpg" width="49%"> <img src="docs/images/photos/s5-shifter-b-done.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s5-shifter-a-done.webp" width="49%"> <img src="docs/images/photos/s5-shifter-b-done.webp" width="49%"></p>
 
    *Top left: the level shifter; no header pins, wires go straight into the holes. Top right: board A, `HV` side. Bottom left: board A done. Bottom right: board B done (red `HV3` / `HV4` wires go to `U6`). The table above is authoritative for the connections.*
 
@@ -311,9 +311,9 @@ Write the values down, unplug the USB cable and continue.
 >
 > While Wi-Fi transmits, the readings jump by about ±300 mV, so the firmware must sample several times and debounce. Measuring the button boards with the multimeter's resistance range is not accurate; trust the firmware readings.
 
-   <p><img src="docs/images/photos/s6-rear-key-extend.jpg" width="49%"> <img src="docs/images/photos/s6-3v3-splice.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s6-rear-key-extend.webp" width="49%"> <img src="docs/images/photos/s6-3v3-splice.webp" width="49%"></p>
 
-   <p><img src="docs/images/photos/s6-gnd-twist.jpg" width="49%"> <img src="docs/images/photos/s6-gnd-done.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s6-gnd-twist.webp" width="49%"> <img src="docs/images/photos/s6-gnd-done.webp" width="49%"></p>
 
    *Top left: rear ribbon extended; the white wire (BAT+) is cut and wrapped in Kapton. Top right: the 3V3 splice under heat shrink, with one red lead to the XIAO. Bottom left: the GND splice (black wires from board B, top and rear plus one lead), soldered but not yet shrunk. Bottom right: heat shrink done.*
 
@@ -335,15 +335,15 @@ Write the values down, unplug the USB cable and continue.
    * **The pull-up must not be too small**: the author first used 10kΩ, and in light the phototransistor (about 30kΩ) could not pull it down, so the reading stayed at 0.6V. With no pull-up the point floats: about 0V in light, random readings in the dark (even negative when touched).
    * The phototransistor measured on the author's unit (meter on the 2MΩ range, red probe on the base): about 1.2MΩ dark, about 30kΩ lit; `OL` with the probes swapped.
    * The 470kΩ value is calculated from those readings and **has not yet been verified on the author's unit**; expect about 0.6V dark and about 0.2V lit.
-   <p><img src="docs/images/photos/s7-buzzer-u3-19.jpg" width="49%"> <img src="docs/images/photos/s7-u6-wires.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s7-buzzer-u3-19.webp" width="49%"> <img src="docs/images/photos/s7-u6-wires.webp" width="49%"></p>
 
    *Left: the yellow Buzzer wire soldered straight to the empty `U3` pad 19 (connected to the left end of `R31`). Right: red wires on `U6` pins 9 and 10 (Enable / Data); afterwards check that 9-10 and 10-11 are not shorted.*
 
-   <p><img src="docs/images/photos/s7-u6-test-pads.jpg" width="49%"> <img src="docs/images/photos/s7-light-q3.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s7-u6-test-pads.webp" width="49%"> <img src="docs/images/photos/s7-light-q3.webp" width="49%"></p>
 
    *Left: `U6` and the `SDA` / `SCK` / `CLK` / `VPP` programming pads next to it (do not solder). Right: the yellow light sensor wire on the top-left leg (base) of `Q3`.*
 
-   <p><img src="docs/images/photos/s7-light-splice.jpg" width="49%"> <img src="docs/images/photos/s7-xiao-mtck.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s7-light-splice.webp" width="49%"> <img src="docs/images/photos/s7-xiao-mtck.webp" width="49%"></p>
 
    *Left: the light sensor splice, with the pull-up and protection resistors in line and bare leads insulated with Kapton (the pull-up in the photo is still 10kΩ; it changes to 470kΩ). Right: back of the XIAO, the thin white wire on the `MTCK` pad (between the `3V3` and `GND` pads).*
 
@@ -359,19 +359,19 @@ Write the values down, unplug the USB cable and continue.
    Connect the level shifters' `HV` to the same supply point, so their high level matches the display chips.
 2. Place the XIAO on the main board (the author put it between the top right of `U3` and the top left of `U6`): insulate with Kapton first, then fix it with double-sided foam tape. Point the antenna end outwards and keep the USB-C port reachable.
 3. Before powering up, use the multimeter's continuity beeper to check that 5V, 3V3 and GND are not connected to each other and that neighbouring pins have no solder bridges.
-   <p><img src="docs/images/photos/s8-p1.jpg" width="49%"> <img src="docs/images/photos/s8-board-glued.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s8-p1.webp" width="49%"> <img src="docs/images/photos/s8-board-glued.webp" width="49%"></p>
 
    *Left: `G` (black) and `V` (brown) on `P1`. Solid-core wire takes solder poorly: tin it first and raise the temperature; the author's first `V` joint was cold and had to be redone. Right: every joint on the main board covered in hot glue.*
 
-   <p><img src="docs/images/photos/s8-xiao-left.jpg" width="49%"> <img src="docs/images/photos/s8-xiao-right.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s8-xiao-left.webp" width="49%"> <img src="docs/images/photos/s8-xiao-right.webp" width="49%"></p>
 
    *Both rows of the XIAO wired. Left row: `D0` top buttons, `D1` rear buttons, `D2` Buzzer, `D3` / `D4` `U6`, `D5` / `D6` display 3. Right row: `5V`, `GND`, `3V3`, `D7` – `D10` displays 1 and 2. The wiring table is authoritative.*
 
-   <p><img src="docs/images/photos/s8-board-mounted.jpg" width="49%"> <img src="docs/images/photos/s8-cover-clearance.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s8-board-mounted.webp" width="49%"> <img src="docs/images/photos/s8-cover-clearance.webp" width="49%"></p>
 
    *Left: the main board screwed back into the case; the wire bundle on the left gets tucked in later. Right: the back cover has posts on the inside; before placing the shifters and XIAO, press some modelling clay where they will go to check that nothing gets squeezed.*
 
-   <p><img src="docs/images/photos/s8-battery-bay.jpg" width="70%"></p>
+   <p><img src="docs/images/photos/s8-battery-bay.webp" width="70%"></p>
 
    *The wire opening of the battery compartment is too small, so the shifters and XIAO sit on the main board layer instead; the battery compartment is no longer used.*
 

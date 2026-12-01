@@ -36,7 +36,7 @@ The simulator page is currently in Chinese only.
 
 Full steps are in the **[modding guide](ikea_clock_modding_guide.en.md)**, with photos the author took at every step:
 
-<p><img src="docs/images/photos/s8-board-glued.jpg" width="70%"></p>
+<p><img src="docs/images/photos/s8-board-glued.webp" width="70%"></p>
 
 
 | Step | What it covers |

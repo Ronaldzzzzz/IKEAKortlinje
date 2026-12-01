@@ -46,7 +46,7 @@ ESP32 版**不支援電池備援**：上游的電池備援需要 Pico 的 `VSYS`
 | **USB 充電頭** | **5V、1A 以上** | 1 個 | — | 改裝後時鐘靠原機 USB 線供電；Wi-Fi 加上 LED 全亮，太弱的充電頭可能不穩。 |
 | KORTLINJE（選購） | 同款時鐘 | — | 1 台 | 主機板焊盤萬一扯壞時當備機，也能對照量測原廠電壓與訊號。 |
 
-<p><img src="docs/images/photos/parts.jpg" width="70%"></p>
+<p><img src="docs/images/photos/parts.webp" width="70%"></p>
 
 *作者準備的材料：各色 30AWG 線、10kΩ / 20kΩ 電阻、BSS138 電位轉換模組、XIAO ESP32-C6、焊錫。*
 
@@ -99,7 +99,7 @@ ESP32 版**不支援電池備援**：上游的電池備援需要 Pico 的 `VSYS`
 
 1. 卸下電池蓋的 **2 顆螺絲**，把蓋子抬起再輕輕往左拉就能取下；再卸下電池倉周圍的 **5 顆螺絲**。螺絲轉開後**先不要掀背蓋**，接著看第 2 點。
 
-   <p><img src="docs/images/photos/s1-battery-cover-screws.jpg" width="49%"> <img src="docs/images/photos/s1-back-screws.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s1-battery-cover-screws.webp" width="49%"> <img src="docs/images/photos/s1-back-screws.webp" width="49%"></p>
 
    *左：電池蓋的 2 顆螺絲。右：背蓋的 5 顆螺絲（紅圈）。*
 
@@ -127,7 +127,7 @@ ESP32 版**不支援電池備援**：上游的電池備援需要 Pico 的 `VSYS`
    | ✗ 左圖 | 先拉左側（紅箭頭）：背蓋繞紅點附近轉動，扣環 1 被壓向倒勾 2，越拉越緊                  |
    | ✓ 右圖 | **A** 先把左側完全壓回 → **B** 起子插入右側接縫，把背蓋右側向外撬，扣環 1 從倒勾 2 鬆脫 |
 
-   <p><img src="docs/images/photos/s1-clips-inside.jpg" width="49%"> <img src="docs/images/photos/s1-cover-hooks.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s1-clips-inside.webp" width="49%"> <img src="docs/images/photos/s1-cover-hooks.webp" width="49%"></p>
 
    *左：打開後的右側，藍框是背蓋上的扣環（上）與機身支架上的倒勾（右）。右：背蓋右端的兩個扣環（紅圈）。*
 
@@ -154,14 +154,14 @@ ESP32 版**不支援電池備援**：上游的電池備援需要 Pico 的 `VSYS`
    | **C. 拔接頭** | 若你的機器排線是插在接頭上（不是直接焊），直接拔下，在線端焊新線或用杜邦線轉接 | 完全可逆；本專案目前看到的都是直接焊 |
 
    三種做法電氣上一樣。重點是**整組排線（包含 GND）都改接 ESP32**，不要像 kobebeefg 那樣留著部分線在主機板上：按鍵是用電壓高低分辨哪顆鍵，分壓線的電源與地都直接取自 ESP32，讀值才會跟 ESP32 的類比參考電壓同步，也不會被主機板上其他電路干擾。
-   <p><img src="docs/images/photos/s2-top-key-desoldered.jpg" width="70%"></p>
+   <p><img src="docs/images/photos/s2-top-key-desoldered.webp" width="70%"></p>
 
    *頂部按鍵排線用做法 A 解焊後的 `TOP-KEY` 焊孔（`K1` ~ `K3`）。*
 2. 右前腳的 5 芯排線（`B1` ~ `B5`）與 USB 線（白 / 黑 / 綠）**保持原樣**。
 3. 對照 wiki 的「LED panel diagram」找出 `U1` / `U2` / `U4`（顯示晶片）、`U3`（原廠主控）、`U6`（溫濕度）、`R31` / `R32` / `R33`，以及主機板右側的 Buzzer、Enable、Data、Light、VDD、GND。
-   <p><img src="docs/images/photos/s2-board-overview.jpg" width="70%"></p>
+   <p><img src="docs/images/photos/s2-board-overview.webp" width="70%"></p>
 
-   <p><img src="docs/images/photos/s2-board-left.jpg" width="49%"> <img src="docs/images/photos/s2-board-right.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s2-board-left.webp" width="49%"> <img src="docs/images/photos/s2-board-right.webp" width="49%"></p>
 
    *紅 = 拆除、綠 = 保留、藍 = 參考位置。上：全景；左下：左半；右下：右半。*
 
@@ -179,7 +179,7 @@ ESP32 版**不支援電池備援**：上游的電池備援需要 Pico 的 `VSYS`
    | `R1/R37` | `U1` 的顯示訊號電阻（第五步） |
    | `R31/Q1` | 蜂鳴器驅動區 |
 
-   <p><img src="docs/images/photos/s2-p2-usb.jpg" width="70%"></p>
+   <p><img src="docs/images/photos/s2-p2-usb.webp" width="70%"></p>
 
    *右下角特寫：`P2` 是 USB 線的落點，旁邊白色接頭是右前腳的 `B1` ~ `B5` 排線。*
 
@@ -201,7 +201,7 @@ ESP32 版**不支援電池備援**：上游的電池備援需要 Pico 的 `VSYS`
 
 1. 先在腳位塗上助焊劑，再用選擇的做法取下 `U3`。**不要硬扯**：還沒完全融化就用力，焊盤會跟著被拔起。
 2. 用吸錫線清掉殘錫，用電表確認相鄰焊盤之間沒有短路。
-   <p><img src="docs/images/photos/s3-u3-removed.jpg" width="49%"> <img src="docs/images/photos/s3-u3-lifted-pads.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s3-u3-removed.webp" width="49%"> <img src="docs/images/photos/s3-u3-lifted-pads.webp" width="49%"></p>
 
    *左：`U3` 拆除、清理後的焊盤。右：作者拆的時候扯起的焊盤。*
 
@@ -230,7 +230,7 @@ ESP32-C6 的腳位不耐 5V，所以要先知道各訊號的電壓。此時 `U3`
 > [!NOTE]
 > **作者的機器實測（僅供參考，各批次可能不同）**：`VDD` 5.03 V；`CLK1` ~ `CLK3`、`DA1` ~ `DA3` 都是 4.82 V（板上有上拉 → 6 條都經電位轉換模組）；`U6` 旁的 `SDA` / `SCK` 0 V（`U6` 尚未被 Enable 啟動，正常）；`R33` 一端 4.05 V、照光不變（Power 線）；光感那一點約 0 ~ 0.55 V 隨光微變且會飄（改由 ESP32 供電，見第七步）。
 
-<p><img src="docs/images/photos/s4-measure-points.jpg" width="70%"></p>
+<p><img src="docs/images/photos/s4-measure-points.webp" width="70%"></p>
 
 | 標籤 | 量測點 |
 |:--|:--|
@@ -279,17 +279,17 @@ ESP32-C6 的腳位不耐 5V，所以要先知道各訊號的電壓。此時 `U3`
    | `GND`（兩側） | 主機板 GND | 從 A 片 `GND` 串接 |
 
    焊接順序建議由遠而近：A 片 → B 片 → XIAO。每片的線從零件面一次插好，翻面一次焊完再剪齊。電源線（5V、GND）可用較粗的線串接：主機板 → A → B → XIAO。
-   <p><img src="docs/images/photos/s5-u3-pins.jpg" width="70%"></p>
+   <p><img src="docs/images/photos/s5-u3-pins.webp" width="70%"></p>
 
    *`U3` 下排第 3 ~ 8 腳依序是 `CLK1`、`DA1`、`CLK2`、`DA2`、`CLK3`、`DA3`。*
 
-   <p><img src="docs/images/photos/s5-u3-wires.jpg" width="49%"> <img src="docs/images/photos/s5-u3-glued.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s5-u3-wires.webp" width="49%"> <img src="docs/images/photos/s5-u3-glued.webp" width="49%"></p>
 
    *左：6 條線焊在 `U3` 第 3 ~ 8 腳（黃 = CLK、白 = DA）。右：上熱熔膠固定。之後再量一次相鄰腳沒有短路。*
 
-   <p><img src="docs/images/photos/s5-shifter.jpg" width="49%"> <img src="docs/images/photos/s5-shifter-a-hv.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s5-shifter.webp" width="49%"> <img src="docs/images/photos/s5-shifter-a-hv.webp" width="49%"></p>
 
-   <p><img src="docs/images/photos/s5-shifter-a-done.jpg" width="49%"> <img src="docs/images/photos/s5-shifter-b-done.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s5-shifter-a-done.webp" width="49%"> <img src="docs/images/photos/s5-shifter-b-done.webp" width="49%"></p>
 
    *左上：電位轉換模組，不焊排針，線直接焊進孔。右上：A 片 `HV` 側。左下：A 片完成。右下：B 片完成（`HV3` / `HV4` 紅線接 `U6`）。接法以上方表格為準。*
 
@@ -311,9 +311,9 @@ ESP32-C6 的腳位不耐 5V，所以要先知道各訊號的電壓。此時 `U3`
 >
 > Wi-Fi 發射時讀值會跳動約 ±300 mV，韌體要多次取樣、防彈跳。用電表電阻檔量按鍵板的阻值並不準，以韌體讀值為準。
 
-   <p><img src="docs/images/photos/s6-rear-key-extend.jpg" width="49%"> <img src="docs/images/photos/s6-3v3-splice.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s6-rear-key-extend.webp" width="49%"> <img src="docs/images/photos/s6-3v3-splice.webp" width="49%"></p>
 
-   <p><img src="docs/images/photos/s6-gnd-twist.jpg" width="49%"> <img src="docs/images/photos/s6-gnd-done.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s6-gnd-twist.webp" width="49%"> <img src="docs/images/photos/s6-gnd-done.webp" width="49%"></p>
 
    *左上：背面排線延長，白線（BAT+）剪斷、用 Kapton 包住。右上：3V3 絞接點套熱縮後，拉一條紅線到 XIAO。左下：GND 絞接（模組 B 片、頂部、背面三條黑線加一條引線），焊好還沒縮。右下：熱縮完成。*
 
@@ -335,15 +335,15 @@ ESP32-C6 的腳位不耐 5V，所以要先知道各訊號的電壓。此時 `U3`
    * **上拉不能太小**：作者一開始用 10kΩ，照光時光電晶體（約 30kΩ）拉不動，讀值一直停在 0.6V。拿掉上拉時，這一點變成懸空，照光約 0V、遮光讀值亂飄（手一碰還會讀到負值）。
    * 作者量到的光電晶體阻值（電表 2MΩ 檔，紅棒接基極）：遮光約 1.2MΩ、照光約 30kΩ；對調表筆為 `OL`。
    * 470kΩ 這個值是依上面的阻值推算的，**尚待作者實機驗證**；預期遮光約 0.6V、照光約 0.2V。
-   <p><img src="docs/images/photos/s7-buzzer-u3-19.jpg" width="49%"> <img src="docs/images/photos/s7-u6-wires.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s7-buzzer-u3-19.webp" width="49%"> <img src="docs/images/photos/s7-u6-wires.webp" width="49%"></p>
 
    *左：Buzzer 黃線直接焊在 `U3` 空焊盤第 19 腳（通 `R31` 左端）。右：`U6` 第 9、10 腳的紅線（Enable / Data），焊完量 9-10、10-11 沒有短路。*
 
-   <p><img src="docs/images/photos/s7-u6-test-pads.jpg" width="49%"> <img src="docs/images/photos/s7-light-q3.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s7-u6-test-pads.webp" width="49%"> <img src="docs/images/photos/s7-light-q3.webp" width="49%"></p>
 
    *左：`U6` 與旁邊的 `SDA` / `SCK` / `CLK` / `VPP` 燒錄點（不要焊）。右：光感黃線焊在 `Q3` 左上腳（基極）。*
 
-   <p><img src="docs/images/photos/s7-light-splice.jpg" width="49%"> <img src="docs/images/photos/s7-xiao-mtck.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s7-light-splice.webp" width="49%"> <img src="docs/images/photos/s7-xiao-mtck.webp" width="49%"></p>
 
    *左：光感接點，上拉電阻與保護電阻串在線上，裸露的電阻腳用 Kapton 絕緣（照片中的上拉還是 10kΩ，之後改 470kΩ）。右：XIAO 背面，白色細線焊在 `MTCK` 焊點（`3V3` 與 `GND` 焊點中間）。*
 
@@ -359,19 +359,19 @@ ESP32-C6 的腳位不耐 5V，所以要先知道各訊號的電壓。此時 `U3`
    電位轉換模組的 `HV` 要接在同一個取電點，高電位才會和顯示晶片一致。
 2. XIAO 放在主機板上（作者放在 `U3` 右上與 `U6` 左上之間），先貼 Kapton 絕緣、再用雙面泡棉膠固定；天線那一端朝外，USB-C 留在拿得到的位置。
 3. 焊完先**不要通電**，用電表蜂鳴檔確認 5V、3V3、GND 三者之間互不相通，相鄰腳也沒有錫橋。
-   <p><img src="docs/images/photos/s8-p1.jpg" width="49%"> <img src="docs/images/photos/s8-board-glued.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s8-p1.webp" width="49%"> <img src="docs/images/photos/s8-board-glued.webp" width="49%"></p>
 
    *左：`P1` 的 `G`（黑）與 `V`（棕）。單芯線吃錫差，先上錫、溫度調高；作者第一次 `V` 冷焊，重焊才牢。右：主機板所有焊點上完熱熔膠。*
 
-   <p><img src="docs/images/photos/s8-xiao-left.jpg" width="49%"> <img src="docs/images/photos/s8-xiao-right.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s8-xiao-left.webp" width="49%"> <img src="docs/images/photos/s8-xiao-right.webp" width="49%"></p>
 
    *XIAO 兩排接線完成。左排：`D0` 頂部按鍵、`D1` 背面按鍵、`D2` Buzzer、`D3` / `D4` `U6`、`D5` / `D6` 顯示 3。右排：`5V`、`GND`、`3V3`、`D7` ~ `D10` 顯示 1、2。腳位以總表為準。*
 
-   <p><img src="docs/images/photos/s8-board-mounted.jpg" width="49%"> <img src="docs/images/photos/s8-cover-clearance.jpg" width="49%"></p>
+   <p><img src="docs/images/photos/s8-board-mounted.webp" width="49%"> <img src="docs/images/photos/s8-cover-clearance.webp" width="49%"></p>
 
    *左：主機板鎖回殼內，左側線束之後收進殼內。右：背蓋內側有柱子，放模組與 XIAO 前可先用黏土試壓，看裝回去會不會頂到。*
 
-   <p><img src="docs/images/photos/s8-battery-bay.jpg" width="70%"></p>
+   <p><img src="docs/images/photos/s8-battery-bay.webp" width="70%"></p>
 
    *電池倉的走線開口太小，模組與 XIAO 改放在主機板這一層，電池倉不再使用。*
 
