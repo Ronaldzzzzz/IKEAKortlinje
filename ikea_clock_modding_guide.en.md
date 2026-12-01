@@ -218,18 +218,18 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
    > | ⚪ White | 0 V → GND | BAT+ → cut short and insulate, **not connected** |
    > | 🔵 Blue | — | +3.3 V → 3V3 |
 
-   Separate them using one of these methods:
+   Apart from the light sensor, the ribbons and chips on the main board are all **surface-soldered** (onto pads on the board surface; no through-holes and no plug-in connectors), so they can only be desoldered or cut:
 
    | Method | How | Pros and cons |
    |:--|:--|:--|
-   | **A. Desolder** (recommended) | Apply flux to the joint, heat with the iron while pulling the wire out with tweezers; clear leftover solder from the hole with braid | Ribbons keep their full length and nothing is left on the main board: the tidiest. They can also be soldered back later |
+   | **A. Desolder** (recommended) | Apply flux to the joint, heat with the iron until the solder is fully molten, then lift the wire gently with tweezers; wipe the leftover solder flat with braid. **Do not pull hard**: surface pads lift off easily under force | Ribbons keep their full length and nothing is left on the main board: the tidiest. They can also be soldered back later |
    | **B. Cut** | Cut close to the main board, leaving the ribbon as long as possible; trim the stubs on the main board flat and insulate them with tape | No heating of the main board, fastest; stubs remain on the main board |
-   | **C. Unplug** | If your ribbons are plugged into a connector (not soldered), unplug them and solder new wires to the ends or use Dupont adapters | Fully reversible; every unit seen by this project so far was soldered |
 
-   All three are electrically the same. The key point is that **the whole ribbon (including GND) goes to the ESP32**. The buttons are told apart by voltage level, so taking the divider's supply and ground directly from the ESP32 keeps the readings in step with the ESP32's analog reference and free from interference by other circuits on the main board.
+   Both are electrically the same. The key point is that **the whole ribbon (including GND) goes to the ESP32**. The buttons are told apart by voltage level, so taking the divider's supply and ground directly from the ESP32 keeps the readings in step with the ESP32's analog reference and free from interference by other circuits on the main board.
+
    <p><img src="docs/images/photos/s2-top-key-desoldered.webp" width="70%"></p>
 
-   *The `TOP-KEY` holes (`K1` – `K3`) after desoldering the top ribbon with option A.*
+   *The `TOP-KEY` pads (`K1` – `K3`) after desoldering the top ribbon with option A.*
 2. Leave the 5-wire ribbon of the front-right leg (`B1`–`B5`) and the USB cable (white / black / green) **as they are**.
 3. Using the wiki's "LED panel diagram", find `U1` / `U2` / `U4` (display chips), `U3` (original controller), `U6` (temperature / humidity), `R31` / `R32` / `R33`, and the Buzzer, Enable, Data, Light, VDD and GND points on the right of the main board.
    <p><img src="docs/images/photos/s2-board-overview.webp" width="70%"></p>
@@ -254,7 +254,7 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
 
    <p><img src="docs/images/photos/s2-p2-usb.webp" width="70%"></p>
 
-   *Close-up of the bottom right: `P2` is where the USB cable lands; the white connector next to it is the `B1` – `B5` ribbon of the front-right leg.*
+   *Close-up of the bottom right: `P2` is where the USB cable lands; the white one next to it is the `B1` – `B5` ribbon of the front-right leg.*
 
 ### Step 3: Remove the original controller `U3`
 
