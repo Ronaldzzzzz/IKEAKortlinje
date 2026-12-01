@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 960">
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="960" viewBox="0 0 980 960">
 <!-- 無文字接線示意圖：說明與圖例寫在 ikea_clock_modding_guide.md -->
 <rect width="980" height="960" fill="#ffffff"/>
 <rect x="770" y="40" width="170" height="880" rx="10" fill="#2b2b2b"/>

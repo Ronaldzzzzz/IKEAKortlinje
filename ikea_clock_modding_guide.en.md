@@ -176,7 +176,7 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
      1. If the left side has already been pulled open, press it **fully back** until the whole cover sits flat.
      2. Insert a flat screwdriver or plastic pry tool into the **right-hand seam** and push the right end of the cover **outwards**. This releases the pressure on the barb correctly and the cover comes free.
 
-   ![Cross-section of the case clip: wrong way on the left, right way on the right](docs/images/case-clip.svg)
+   <p><img src="docs/images/case-clip.svg" width="100%"></p>
 
    *Cross-section diagram, not to scale or exact shape; back cover at the top, front at the bottom.*
 
