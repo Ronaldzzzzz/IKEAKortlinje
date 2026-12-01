@@ -209,7 +209,7 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
    | **Rear button ribbon** (4 wires) | black = Buttons rear (pin 2) / blue = +3.3 V / red = 0 V / white = BAT+ | black → **D1**, blue → **3V3**, red → **GND**, white cut short and insulated |
 
    > [!CAUTION]
-   > **The colours mean different things in the two ribbons: do not wire by colour!** Red is the signal on the top ribbon but 0 V on the rear one, and black is swapped the same way. A mix-up means the buttons are not read, or even shorts 3V3 straight to GND. Label the wires or take a photo before detaching them, and wire by this table:
+   > **The colours mean different things in the two ribbons: do not wire by colour!** Red is the signal on the top ribbon but 0 V on the rear one, and black is swapped the same way. A mix-up means the buttons are not read, or can even short 3V3 straight to GND when a button is pressed. Label the wires or take a photo before detaching them, and wire by this table:
    >
    > | Colour | Top (3 wires) | Rear (4 wires) |
    > |:--|:--|:--|
