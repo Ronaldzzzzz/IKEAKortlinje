@@ -307,7 +307,6 @@ Unplug the USB cable afterwards and continue.
 > * Any point above `VDD`: the measurement is wrong; recheck the probe position and the meter range.
 > * Display lines near 0V: your unit may have no pull-ups and can be wired directly (step 5); but first make sure you measured the two ends of the resistor and the probe did not touch a neighbouring part.
 > * The light point changes a lot with light and goes above 3.3V: your light circuit differs from mine; use a divider (10kΩ in series, 20kΩ to ground) before connecting the ESP32.
-> * Neighbouring `U3` pads showing the same unusual voltage: go back to step 3 and check for solder bridges.
 
 ### Step 5: Solder the 6 display signal wires
 
