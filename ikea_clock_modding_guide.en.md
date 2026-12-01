@@ -27,16 +27,16 @@ The ESP32 version **does not support battery backup**: upstream battery backup n
 
 ## 2. Parts and tools (BOM)
 
-### 1. Parts (including suggested spares)
+### 1. Parts
 
-"Spares" are insurance: the parts most easily damaged or lost during the mod. Having one extra means you never have to stop and wait for a delivery.
+Parts that are easily damaged or lost during the mod, such as the controller board, the modules and the resistors / capacitors, are worth buying a spare of. Apart from the controller board they are all cheap, so a spare is good insurance against waiting for another order after a mistake. For resistors, consider a large assorted pack: it costs little more and is there whenever you need it.
 
-| Item | Suggested spec / model | Needed | Spares | Purpose / notes |
-|:--|:--|:-:|:-:|:--|
-| **Controller board** | **Seeed Studio XIAO ESP32-C6** (the version without soldered headers is best) | 1 | **+1** | About NT$ 345–450 in Taiwan. About 21×17.5 mm, fits inside the case; the 11 pins on the front are exactly enough for the required signals, and a pad on the back takes the optional light sensor. **The pins are not 5V tolerant**: one wrong measurement or wire can destroy it. |
-| **Level shifter** | **BSS138 bidirectional level shifter module** (often sold as "I2C level converter 3.3V-5V", with 10kΩ pull-ups on board) | 2 of the 4-channel version, or 1 of the 8-channel version | **+1** | Translates 8 lines between 3.3V and 5V: the 6 display signals plus Enable / Data of the temperature / humidity chip `U6`. **Recommended if step 4 measures a 5V pull-up**; the display lines can also be wired directly, with risks (see step 5). On my unit all 6 display lines measured a pull-up, and all 8 channels are used. |
-| **Resistors** | One 10kΩ, one 470kΩ (1/4W) | 1 of each | An assorted pack | Light sensor (optional): 470kΩ pull-up and 10kΩ protection (see step 7). If you use dividers instead of the level shifter, you also need 10kΩ / 20kΩ. Small parts are easy to lose. |
-| **Capacitor** | 104 (0.1µF) ceramic capacitor | 1 | A small pack | Light sensor (optional): filters between `MTCK` and GND so the ADC reading is stable (see step 7). |
+| Item | Suggested spec / model | Needed | Purpose / notes |
+|:--|:--|:-:|:--|
+| **Controller board** | **Seeed Studio XIAO ESP32-C6** (the version without soldered headers is best) | 1 | About 21×17.5 mm, fits inside the case; the 11 pins on the front are exactly enough for the required signals, and a pad on the back takes the optional light sensor. **The pins are not 5V tolerant**: one wrong measurement or wire can destroy it. |
+| **Level shifter** | **BSS138 bidirectional level shifter module** (often sold as "I2C level converter 3.3V-5V", with 10kΩ pull-ups on board) | 2 of the 4-channel version, or 1 of the 8-channel version | Translates 8 lines between 3.3V and 5V: the 6 display signals plus Enable / Data of the temperature / humidity chip `U6`. **Recommended if step 4 measures a 5V pull-up**; the display lines can also be wired directly, with risks (see step 5). On my unit all 6 display lines measured a pull-up, and all 8 channels are used. |
+| **Resistors** | One 10kΩ, one 470kΩ (1/4W) | 1 of each | Light sensor (optional): 470kΩ pull-up and 10kΩ protection (see step 7). If you use dividers instead of the level shifter, you also need 10kΩ / 20kΩ. |
+| **Capacitor** | 104 (0.1µF) ceramic capacitor | 1 | Light sensor (optional): filters between `MTCK` and GND so the ADC reading is stable (see step 7). |
 
 <p><img src="docs/images/photos/parts.webp" width="70%"></p>
 
@@ -53,7 +53,7 @@ Everyday soldering tools and supplies; use whatever you already have.
 | Item | Suggested spec | Notes |
 |:--|:--|:--|
 | **Temperature-controlled soldering iron** | Fine conical or chisel / knife tip | |
-| **Multimeter** | | Voltages must be measured before the ESP32 is soldered on (step 4); also used to check continuity. |
+| **Multimeter** | | Measure after every soldering step. |
 | **Hand tools** | Precision tweezers, flush cutters, precision Phillips screwdriver, plastic pry tool | |
 | **For removing `U3`** (pick one) | Low-melt desoldering alloy (e.g. Chip Quik SMD1), a hobby knife / fine needle, or a hot-air station | Depends on the method chosen in step 3; a hot-air station is not required. One kit of low-melt alloy usually removes several chips. |
 
@@ -78,9 +78,8 @@ Everyday soldering tools and supplies; use whatever you already have.
 
 | Item | Suggested spec | Notes |
 |:--|:--|:--|
-| **USB-C cable** | Must be a **data** cable | For the first flash of the XIAO; with a charge-only cable the computer will not see the board. |
+| **USB-C cable** | Must be a **data** cable | |
 | **USB power adapter** | **5V, at least 1A** | After the mod the clock is powered through its original USB cable; with Wi-Fi plus all LEDs on, a weak adapter may be unstable. |
-| KORTLINJE (optional) | Same clock | A spare in case a pad on the main board gets torn off; also lets you compare original voltages and signals. |
 
 ---
 
@@ -146,7 +145,9 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
 > * The clock's 5V may only go to the XIAO's **5V pin**; connecting it to the **3V3 pin** destroys the ESP32.
 > * **The ESP32-C6 pins are not 5V tolerant** (the upstream RP2350 is). Any signal that might carry 5V (Data, Light) must be measured before soldering; see step 4.
 > * Plugging in both USB cables needs the right **order** (with the XIAO powered from `P1`, step 8): **first the computer → XIAO USB-C, then the clock's USB**; unplug in reverse, clock's USB first. The XIAO's USB VBUS is tied directly to its 5V pin, so **plugging the computer in while the clock is already powered puts the clock's supply onto the computer's USB port (backfeed)**; my Mac disabled the port and could not see the XIAO. In the right order the computer's voltage is higher and `D46` blocks the clock's side, so nothing flows back. If you power the XIAO from VDD on `P2`, never plug in both.
-> * With only the XIAO's USB-C plugged in, power only reaches the `P1` side (`U6`, the level shifters). **The display chips' VDD is on the other side of `D46` and stays unpowered, so the display stays dark**; this is normal. Use the clock's USB to test the display.
+> * With only the XIAO's USB-C plugged in, power only reaches the `P1` side (`U6`, the level shifters). **The display chips' VDD is on the other side of `D46` and stays unpowered, so the display does not work properly.** Use the clock's USB to test the display.
+>   * You may see a **very faint image** on the display. That is not low voltage but "back-powering through the signal lines": the 10kΩ pull-ups on the level shifters' `HV` side go to 5V on `P1` and pull the display lines high; with the display chips unpowered, current flows through their input protection diodes into their VDD and lights the LEDs dimly. It is only a fraction of a mA per line, so a short while (e.g. while flashing) does no harm, but don't leave it like that for long. (My inference, not yet measured: with only the XIAO plugged in, the display VDD after `D44` should be just 1–2V.)
+>   * With both plugged in, **unplugging the clock's USB first** gives the same faint image for the same reason; it disappears once the XIAO's USB is unplugged too.
 > * **MTMS / MTDI** (GPIO4 / 5) on the back of the XIAO are boot strapping pins; do not use them. D6 / D7 send serial output at boot, so the display may flicker briefly; this is normal.
 
 ---
