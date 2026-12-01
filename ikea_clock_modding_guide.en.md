@@ -144,7 +144,7 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
 
 > [!CAUTION]
 > * The clock's 5V may only go to the XIAO's **5V pin**; connecting it to the **3V3 pin** destroys the ESP32.
-> * **The ESP32-C6 pins are not 5V tolerant** (the upstream RP2350 is). Any signal that might carry 5V (Data, Light) must be measured before soldering; see step 4.
+> * **The ESP32-C6 pins are not 5V tolerant** (the upstream RP2350 is). Any signal that might carry 5V must be measured before soldering; see step 4. The Data line of `U6` is driven by `U6` itself at close to 5V and must not be wired directly.
 > * Plugging in both USB cables needs the right **order** (with the XIAO powered from `P1`, step 8): **first the computer → XIAO USB-C, then the clock's USB**; unplug in reverse, clock's USB first. The XIAO's USB VBUS is tied directly to its 5V pin, so **plugging the computer in while the clock is already powered puts the clock's supply onto the computer's USB port (backfeed)**; my Mac disabled the port and could not see the XIAO. In the right order the computer's voltage is higher and `D46` blocks the clock's side, so nothing flows back. If you power the XIAO from VDD on `P2`, never plug in both.
 > * With only the XIAO's USB-C plugged in, power only reaches the `P1` side (`U6`, the level shifters). **The display chips' VDD is on the other side of `D46` and stays unpowered, so the display does not work properly.** Use the clock's USB to test the display.
 >   * You may see a **very faint image** on the display. That is not low voltage but "back-powering through the signal lines": the 10kΩ pull-ups on the level shifters' `HV` side go to 5V on `P1` and pull the display lines high; with the display chips unpowered, current flows through their input protection diodes into their VDD and lights the LEDs dimly. It is only a fraction of a mA per line, so a short while (e.g. while flashing) does no harm, but don't leave it like that for long. (My inference, not yet measured: with only the XIAO plugged in, the display VDD after `D44` should be just 1–2V.)
@@ -257,7 +257,7 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
 
 `U3` controls the display, the buzzer, the temperature / humidity chip `U6` and the light sensor. For the ESP32 to take over all the hardware, `U3` has to go; if it stays, both would drive the same lines at once, which can damage the chips.
 
-The removed `U3` is not reused, so it does not matter if it breaks; just **protect the pads on the main board**. Pick one of the following methods depending on your tools; the result is the same:
+The removed `U3` is not reused, so it does not matter if it breaks; just **protect the pads on the main board**. Through my own lack of experience and skill I tore pads off while removing it (see the photo below), so please don't copy that. Pick one of the following methods depending on your tools; the result is the same:
 
 | Method | Tools needed | Advantages | Watch out |
 |:--|:--|:--|:--|
@@ -287,28 +287,27 @@ Common steps:
 
 ### Step 4: Power-on measurements (before soldering the ESP32, required)
 
-The ESP32-C6 pins are not 5V tolerant, so you need to know the voltage of each signal first. With `U3` removed and the ESP32 not yet connected, power the clock through its original USB cable:
-
-| Measure (against GND) | How | Result → what to do |
-|:--|:--|:--|
-| `CLK1`–`CLK3`, `DA1`–`DA3` | Measure directly | About 0 V (floating) → connect directly. **4 V or more → there is a pull-up on the board; the level shifter is recommended** (for the risks of a direct connection see step 5) |
-| Light | Find the light sensor (a phototransistor on my unit) and measure **both legs** against GND; shine a torch on it, then cover it with a **card** (not your hand: touching the circuit picks up noise) | One leg 0 V (ground) and the other clearly following the light: highest reading below 3.6 V → connect directly; about 4.5–5 V → put 10kΩ in series and 20kΩ to ground as a divider. **Other leg near 0 V and jumping around (even negative when touched) → the light circuit was powered by `U3`; power it from the ESP32 instead** (step 7) |
-| Data | First connect only the XIAO's 5V / GND (step 8), then briefly connect the Enable point to the XIAO's 3V3 with a wire and read the highest value on Data | Same as above |
-| VDD | Measure directly | About 5 V; confirms the supply point is correct |
-
-Write the values down, unplug the USB cable and continue.
-
-> [!NOTE]
-> **Measured on my unit (for reference only; batches may differ)**: `VDD` 5.03 V; `CLK1`–`CLK3`, `DA1`–`DA3` all 4.82 V (pull-ups on the board → all 6 lines go through the level shifter); `SDA` / `SCK` next to `U6` 0 V (`U6` not enabled yet, normal); one end of `R33` 4.05 V, unchanged by light (the Power line); the light point about 0–0.55 V, drifting slightly with light (powered from the ESP32 instead, see step 7).
+The ESP32-C6 pins are not 5V tolerant, so check the voltages on the main board before soldering it on. With `U3` removed and the ESP32 not yet connected, power the clock through its original USB cable, clip the black probe to `GND` on `P2`, measure the numbered points in the photo and compare with my values:
 
 <p><img src="docs/images/photos/s4-measure-points.webp" width="70%"></p>
 
-| Label | Measurement point |
-|:--|:--|
-| `1 P2 · VDD / GND` | Power; clip the black probe to `GND` |
-| `2 U1 · R1 / R37`, `3 U2 · R4 / R12`, `4 U4 · R77 / R78` | The two resistors next to each display driver → `CLK` / `DA` (measure both ends, note the higher value) |
-| `5 U6 · SDA / SCK` | Test pads next to `U6` |
-| `6 R32 / R33` | I first took this for the light sensor; it turned out to be the Power line (see the measurements above) |
+| No. | Measurement point | My value | What it means |
+|:-:|:--|:--|:--|
+| 1 | `VDD` on `P2` | 5.03 V | Main board supply is fine |
+| 2–4 | The two resistors next to each display driver: `R1` / `R37` for `U1`, `R4` / `R12` for `U2`, `R77` / `R78` for `U4` (measure both ends, note the higher value) | All 6 at 4.82 V | The display lines have 5V pull-ups → level shifter recommended (step 5) |
+| 5 | `SDA` / `SCK` next to `U6` | 0 V | `U6` not enabled yet, normal; **do not solder** to these |
+| 6 | One end of `R32` / `R33` | 4.05 V, unchanged by light | The Power line, not the light sensor; **not connected** |
+| — | Light (base of `Q3`, see step 7) | 0–0.55 V, drifting slightly with light | No bias once `U3` is gone, normal; powered from the ESP32 instead (step 7) |
+
+Unplug the USB cable afterwards and continue.
+
+> [!WARNING]
+> **If your readings are far from the table, stop and check before soldering the ESP32:**
+> * `VDD` clearly below 5V: try another USB cable or power adapter, and make sure the black probe is on `GND`.
+> * Any point above `VDD`: the measurement is wrong; recheck the probe position and the meter range.
+> * Display lines near 0V: your unit may have no pull-ups and can be wired directly (step 5); but first make sure you measured the two ends of the resistor and the probe did not touch a neighbouring part.
+> * The light point changes a lot with light and goes above 3.3V: your light circuit differs from mine; use a divider (10kΩ in series, 20kΩ to ground) before connecting the ESP32.
+> * Neighbouring `U3` pads showing the same unusual voltage: go back to step 3 and check for solder bridges.
 
 ### Step 5: Solder the 6 display signal wires
 
@@ -408,7 +407,7 @@ Write the values down, unplug the USB cable and continue.
 ### Step 7: Buzzer, temperature / humidity, light sensor
 
 1. Buzzer point → **D2**. This point goes to the transistor on the main board that drives the buzzer, and the transistor supplies the buzzer current. **Do not** wire the buzzer directly to the ESP32 as kobebeefg did: the buzzer may need more current than an ESP32 pin can supply, and the back-EMF when the coil switches off can damage the pin.
-2. Enable point → **D3**; Data point → **D4**. I route them through level shifter B (see step 5); without a shifter, decide on a divider based on step 4. It doesn't matter if you can't tell which wire is which: the hardware test firmware detects it and prints the result.
+2. Enable point → **D3**; Data point → **D4**. I route them through level shifter B (see step 5); without a shifter, use at least a 10kΩ / 20kΩ divider. It doesn't matter if you can't tell which wire is which: the hardware test firmware detects it and prints the result.
 3. (Optional) Light point → **MTCK** pad on the back of the XIAO. The back pads are tiny; tin them before soldering the fine wire, then tape the wire down with Kapton so a tug cannot rip the pad off.
 
    On my unit the light sensor is a **phototransistor** (it conducts in one direction only), connected between the base of `Q3` and GND. `U3` used to bias it; with `U3` removed, the ESP32 has to power it:
