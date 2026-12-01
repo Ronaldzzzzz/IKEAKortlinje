@@ -461,7 +461,7 @@ Unplug the USB cable afterwards and continue.
 
    <p><img src="docs/images/photos/s8-battery-bay.webp" width="70%"></p>
 
-   *The wire opening of the battery compartment is too small, so the shifters and XIAO sit on the main board layer instead; the battery compartment is no longer used.*
+   *The opening into the battery compartment is small, so the shifters and XIAO may not fit in there; the XIAO's wires are also soldered in from the top, so there may not be enough height either. I placed the shifters and XIAO on the main board layer.*
 
 ---
 
