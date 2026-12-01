@@ -2,7 +2,9 @@
 
 **中文** | [English](README.en.md)
 
-幫 IKEA 的 KORTLINJE 點陣 LED 鬧鐘加裝一塊小小的 **Seeed XIAO ESP32-C6**，依照對應腳位焊好線，就能變成會自動校時、可以用手機設定的復古點陣智慧時鐘。鬧鐘響起時會隨機播放 13 款向經典遊戲致敬的像素小動畫，平常還能養一隻原創的像素怪獸。
+幫 IKEA 的 KORTLINJE 點陣 LED 鬧鐘加裝一塊小小的 **Seeed XIAO ESP32-C6**，依照對應腳位焊好線，就能變成會自動校時、可以用手機設定的復古點陣智慧時鐘。
+
+這個專案受到 kobebeefg 黃老師的 [`ikea-clock-lab`](https://github.com/kobebeefg/ikea-clock-lab) 啟發，又參考了 [`VIPnytt/Kortlinje`](https://github.com/VIPnytt/Kortlinje) 的硬體研究，最後決定用自己的方式重新實作一次。
 
 > **目前進度**：全部功能都可以先在瀏覽器裡試玩。實機已改裝完成，正式韌體逐步移植中：
 >
@@ -11,7 +13,7 @@
 > | ✅ 實機可用 | 時鐘樣式、亮度、8 顆按鍵、蜂鳴器、溫濕度、配網熱點與自動對時、手機設定頁與配對、鬧鐘（主題動畫、貪睡、反轉彩蛋、錯過提示）、穿插動畫 |
 > | 🚧 移植中 | 像素怪獸、塗鴉與自訂動畫、跑馬燈、無線更新、環境光自動調暗 |
 
-這個專案受到 kobebeefg 黃老師的 [`ikea-clock-lab`](https://github.com/kobebeefg/ikea-clock-lab) 啟發，又參考了 [`VIPnytt/Kortlinje`](https://github.com/VIPnytt/Kortlinje) 的硬體研究，最後決定用自己的方式重新實作一次。
+除了時鐘本身，還加入了許多情境動畫與特效：鬧鐘響起時會隨機播放 13 款向經典遊戲致敬的像素小動畫，平常還能養一隻原創的像素怪獸。
 
 > [!NOTE]
 > 我不是電子科系出身，部分焊接手法與電路做法未必標準。動手前請先評估自己的能力，但也不用太害怕；萬一失手，先別慌，確認影響範圍再找替代方案。

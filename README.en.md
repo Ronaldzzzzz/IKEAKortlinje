@@ -2,7 +2,9 @@
 
 [中文](README.md) | **English**
 
-Add a tiny **Seeed XIAO ESP32-C6** to IKEA's KORTLINJE dot-matrix LED alarm clock, solder a few wires to the matching pads, and it becomes a retro smart clock that sets its own time and is configured from your phone. When the alarm goes off it plays one of 13 pixel animations paying tribute to classic games, and the rest of the time it is home to an original pixel monster you can raise.
+Add a tiny **Seeed XIAO ESP32-C6** to IKEA's KORTLINJE dot-matrix LED alarm clock, solder a few wires to the matching pads, and it becomes a retro smart clock that sets its own time and is configured from your phone.
+
+This project was inspired by kobebeefg's [`ikea-clock-lab`](https://github.com/kobebeefg/ikea-clock-lab) and draws on the hardware research in [`VIPnytt/Kortlinje`](https://github.com/VIPnytt/Kortlinje); in the end I decided to build it again my own way.
 
 > **Status**: every feature can already be tried in the browser first. The clock has been fully modded, and the main firmware is being ported step by step:
 >
@@ -11,7 +13,7 @@ Add a tiny **Seeed XIAO ESP32-C6** to IKEA's KORTLINJE dot-matrix LED alarm cloc
 > | ✅ Works on the clock | Clock styles, brightness, all 8 buttons, buzzer, temperature / humidity, Wi-Fi setup hotspot and automatic time sync, phone settings page and pairing, alarms (themed animations, snooze, twist ending, missed-alarm hint), interlude animations |
 > | 🚧 Being ported | Pixel monster, doodles and custom animations, tickers, wireless updates, automatic dimming by ambient light |
 
-This project was inspired by kobebeefg's [`ikea-clock-lab`](https://github.com/kobebeefg/ikea-clock-lab) and draws on the hardware research in [`VIPnytt/Kortlinje`](https://github.com/VIPnytt/Kortlinje); in the end I decided to build it again my own way.
+Beyond the clock itself, it adds plenty of animations and effects: when the alarm goes off it plays one of 13 pixel animations paying tribute to classic games, and the rest of the time it is home to an original pixel monster you can raise.
 
 > [!NOTE]
 > I don't have an electronics background, so some of my soldering and circuit choices may not be textbook. Judge your own skills before you start, but don't be too afraid either: if something goes wrong, stay calm, work out what is affected and look for a workaround.
