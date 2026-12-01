@@ -19,7 +19,7 @@ This project was inspired by kobebeefg's [`ikea-clock-lab`](https://github.com/k
 ## How this build differs
 
 * **Reuses the original parts**: the KORTLINJE already has a buzzer, a temperature / humidity sensor and an ambient light sensor. After replacing the original controller with the ESP32-C6, this project wires all of them back in. The buzzer and temperature / humidity already work; the light sensor will be verified once the remaining parts arrive.
-* **Leaves the original circuit mostly alone**: the only part removed from the board is the controller `U3`; every resistor and diode stays. Connections use the pads freed up by `U3` or existing test points wherever possible, and any added resistors (such as the light sensor pull-up) sit inline on the wires, so the board's original circuit logic is unchanged.
+* **Leaves the original circuit mostly alone**: the only part removed from the board is the controller `U3`; every resistor and diode stays. Connections use the pads freed up by `U3`, or points the original board leaves unused such as `P2`, wherever possible, and any added resistors (such as the light sensor pull-up) sit inline on the wires, so the board's original circuit logic is unchanged.
 * **Protects the ESP32 for long-term use**: the XIAO ESP32-C6 pins only tolerate 3.3V, while the clock's display and temperature / humidity signal lines measure close to 5V. To be safe, this project recommends BSS138 level-shifter modules on those lines; it means more wiring, but less worry about slowly damaging the ESP32. The direct-wiring option and its risks are covered in [step 5 of the guide](ikea_clock_modding_guide.en.md#step-5-solder-the-6-display-signal-wires).
 
 ## What it does
