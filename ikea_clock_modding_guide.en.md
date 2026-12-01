@@ -162,9 +162,9 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
 
 1. Undo the **2 screws** of the battery cover, lift it and slide it gently to the left to take it off; then undo the **5 screws** around the battery compartment. **Do not lift the back cover yet**; read item 2 first.
 
-   <p><img src="docs/images/photos/s1-battery-cover-screws.webp" width="49%"> <img src="docs/images/photos/s1-back-screws.webp" width="49%"></p>
+   <p><img src="docs/images/photos/s1-battery-cover-screws.webp" width="32%"> <img src="docs/images/photos/s1-cover-hooks.webp" width="32%"> <img src="docs/images/photos/s1-back-screws.webp" width="32%"></p>
 
-   *Left: the 2 battery cover screws. Right: the 5 back cover screws (red circles).*
+   *Image 1: the 2 battery cover screws. Image 2: the two small loops at the right end of the battery cover (red circles). Image 3: the 5 back cover screws (red circles).*
 
 2. Remove the back cover: **first press the left side back into place, then pry outwards from the right**.
 
@@ -190,9 +190,9 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
    | ✗ Left | Pulling the left side first (red arrow): the cover pivots near the red dot, loop 1 is pressed against barb 2 and gets tighter |
    | ✓ Right | **A** press the left side fully back → **B** insert the screwdriver into the right-hand seam and pry the right side outwards; loop 1 slips off barb 2 |
 
-   <p><img src="docs/images/photos/s1-clips-inside.webp" width="49%"> <img src="docs/images/photos/s1-cover-hooks.webp" width="49%"></p>
+   <p><img src="docs/images/photos/s1-clips-inside.webp" width="70%"></p>
 
-   *Left: the right-hand side once open; the blue boxes are the loop on the cover (top) and the barb on the frame (right). Right: the two loops at the right end of the back cover (red circles).*
+   *The right-hand side once open; the blue boxes are the loop on the cover (top) and the barb on the frame (right).*
 
    > 📷 **Photo to be added**: the right-hand seam seen from outside and where the screwdriver goes in.
 
@@ -208,7 +208,17 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
    | **Top button ribbon** (3 wires) | red = Buttons top (pin 2) / black = +3.3 V / white = 0 V | red → **D0**, black → **3V3**, white → **GND** |
    | **Rear button ribbon** (4 wires) | black = Buttons rear (pin 2) / blue = +3.3 V / red = 0 V / white = BAT+ | black → **D1**, blue → **3V3**, red → **GND**, white cut short and insulated |
 
-   Note that the colours mean different things in the two ribbons (red is the signal on the top ribbon but 0 V on the rear one). Separate them using one of these methods:
+   > [!CAUTION]
+   > **The colours mean different things in the two ribbons: do not wire by colour!** Red is the signal on the top ribbon but 0 V on the rear one, and black is swapped the same way. A mix-up means the buttons are not read, or even shorts 3V3 straight to GND. Label the wires or take a photo before detaching them, and wire by this table:
+   >
+   > | Colour | Top (3 wires) | Rear (4 wires) |
+   > |:--|:--|:--|
+   > | 🔴 Red | **Signal** → D0 | **0 V** → GND |
+   > | ⚫ Black | +3.3 V → 3V3 | **Signal** → D1 |
+   > | ⚪ White | 0 V → GND | BAT+ → cut short and insulate, **not connected** |
+   > | 🔵 Blue | — | +3.3 V → 3V3 |
+
+   Separate them using one of these methods:
 
    | Method | How | Pros and cons |
    |:--|:--|:--|
@@ -216,7 +226,7 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
    | **B. Cut** | Cut close to the main board, leaving the ribbon as long as possible; trim the stubs on the main board flat and insulate them with tape | No heating of the main board, fastest; stubs remain on the main board |
    | **C. Unplug** | If your ribbons are plugged into a connector (not soldered), unplug them and solder new wires to the ends or use Dupont adapters | Fully reversible; every unit seen by this project so far was soldered |
 
-   All three are electrically the same. The key point is that **the whole ribbon (including GND) goes to the ESP32**; do not leave some wires on the main board as kobebeefg did. The buttons are told apart by voltage level, so taking the divider's supply and ground directly from the ESP32 keeps the readings in step with the ESP32's analog reference and free from interference by other circuits on the main board.
+   All three are electrically the same. The key point is that **the whole ribbon (including GND) goes to the ESP32**. The buttons are told apart by voltage level, so taking the divider's supply and ground directly from the ESP32 keeps the readings in step with the ESP32's analog reference and free from interference by other circuits on the main board.
    <p><img src="docs/images/photos/s2-top-key-desoldered.webp" width="70%"></p>
 
    *The `TOP-KEY` holes (`K1` – `K3`) after desoldering the top ribbon with option A.*
