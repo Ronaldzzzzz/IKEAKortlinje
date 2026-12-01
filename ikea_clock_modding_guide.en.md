@@ -101,6 +101,25 @@ The original brain is `U3`, which controls everything else over a few lines. The
 
 The one catch is **the voltage difference**: the main board is a 5V system, the ESP32 runs at 3.3V and its pins are not 5V tolerant. So measure every line first (step 4), then decide between a direct wire, a resistor divider or the level shifter.
 
+### Wiring diagram
+
+My build (display lines and `U6` through level shifters). Points on the clock are on the left, XIAO pins on the right; one straight line is one wire.
+
+<p><img src="docs/images/wiring.svg" width="100%"></p>
+
+| Label in the diagram | Meaning |
+|:--|:--|
+| `U3-3` – `U3-8`, `U3-19` | Pads left empty after removing `U3`; the number is the pin (steps 5 and 7) |
+| `U6 EN` / `U6 DATA` | Pins 9 / 10 of the temperature / humidity chip `U6`; it doesn't matter which is which, the hardware test firmware detects it |
+| `A` / `B` | The two 4-channel level shifters; `HV` faces the clock, `LV` faces the XIAO |
+| `TOP-KEY` / `REAR` + dot | Top / rear button ribbons; the number is the pin, the dot is the factory wire colour |
+| `BAT+` ✗ | Cut short and insulate; not connected |
+| `P1 V` / `P1 G` | Factory programming pads; the XIAO takes 5V and GND from here (step 8) |
+| `Q3 B` | Light sensor: base of `Q3`, to `MTCK` on the back of the XIAO through the 470kΩ pull-up, 10kΩ protection resistor and 104 capacitor (step 7) |
+| Line colours | Orange = display, purple = temperature / humidity, green = buzzer, blue = button signals, teal = light, red = 5V, pink = 3V3, black = GND; a dot = joined |
+
+Without level shifters, drop `A` / `B` and join each `HV` end directly to the `LV` end with the same number (risks in step 5).
+
 ### Wiring table
 
 Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](https://github.com/VIPnytt/Kortlinje/wiki) ("LED panel diagram", "Buttons top / rear diagram", "USB cable diagram"). The firmware pin assignment is in `firmware/ikea_clock/PinSettings.h`.
