@@ -4,12 +4,23 @@
 
 Add a tiny **Seeed XIAO ESP32-C6** to IKEA's KORTLINJE dot-matrix LED alarm clock, solder a few wires to the matching pads, and it becomes a retro smart clock that sets its own time and is configured from your phone. When the alarm goes off it plays one of 13 pixel animations paying tribute to classic games, and the rest of the time it is home to an original pixel monster you can raise.
 
-> **Status**: every feature can already be tried in the browser first. The author's clock has been fully modded, and the main firmware is being ported step by step:
+> **Status**: every feature can already be tried in the browser first. The clock has been fully modded, and the main firmware is being ported step by step:
 >
 > | Status | Features |
 > |:--|:--|
 > | ✅ Works on the clock | Clock styles, brightness, all 8 buttons, buzzer, temperature / humidity, Wi-Fi setup hotspot and automatic time sync, phone settings page and pairing, alarms (themed animations, snooze, twist ending, missed-alarm hint), interlude animations |
 > | 🚧 Being ported | Pixel monster, doodles and custom animations, tickers, wireless updates, automatic dimming by ambient light |
+
+This project was inspired by kobebeefg's [`ikea-clock-lab`](https://github.com/kobebeefg/ikea-clock-lab) and draws on the hardware research in [`VIPnytt/Kortlinje`](https://github.com/VIPnytt/Kortlinje); in the end I decided to build it again my own way.
+
+> [!NOTE]
+> I don't have an electronics background, so some of my soldering and circuit choices may not be textbook. Judge your own skills before you start, but don't be too afraid either: if something goes wrong, stay calm, work out what is affected and look for a workaround.
+
+## How this build differs
+
+* **Reuses the original parts**: the KORTLINJE already has a buzzer, a temperature / humidity sensor and an ambient light sensor. After replacing the original controller with the ESP32-C6, this project wires all of them back in. The buzzer and temperature / humidity already work; the light sensor will be verified once the remaining parts arrive.
+* **Leaves the original circuit mostly alone**: the only part removed from the board is the controller `U3`; every resistor and diode stays. Connections use the pads freed up by `U3`, or points the original board leaves unused such as `P2`, wherever possible, and any added resistors (such as the light sensor pull-up) sit inline on the wires, so the board's original circuit logic is unchanged.
+* **Protects the ESP32 for long-term use**: the XIAO ESP32-C6 pins only tolerate 3.3V, while the clock's display and temperature / humidity signal lines measure close to 5V. To be safe, this project recommends BSS138 level-shifter modules on those lines; it means more wiring, but less worry about slowly damaging the ESP32. The direct-wiring option and its risks are covered in [step 5 of the guide](ikea_clock_modding_guide.en.md#step-5-solder-the-6-display-signal-wires).
 
 ## What it does
 
@@ -34,10 +45,9 @@ The simulator page is currently in Chinese only.
 
 ## Build it yourself
 
-Full steps are in the **[modding guide](ikea_clock_modding_guide.en.md)**, with photos the author took at every step:
+Full steps are in the **[modding guide](ikea_clock_modding_guide.en.md)**, with photos from my own build at every step, plus notes and warnings:
 
 <p><img src="docs/images/photos/s8-board-glued.webp" width="70%"></p>
-
 
 | Step | What it covers |
 | --- | --- |
