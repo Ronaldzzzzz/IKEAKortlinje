@@ -4,6 +4,8 @@
 
 The hardware reverse-engineering data in this guide follows the [wiki](https://github.com/VIPnytt/Kortlinje/wiki) of [`VIPnytt/Kortlinje`](https://github.com/VIPnytt/Kortlinje) (its author has completed the mod, using an RP2350 / Raspberry Pi Pico 2 W), with reference to [`kobebeefg/ikea-clock-lab`](https://github.com/kobebeefg/ikea-clock-lab). This project moves the same wiring to a **Seeed Studio XIAO ESP32-C6**.
 
+For the approach with the fewest wires, see [`Pixel-Propeller/FLYGLINJE`](https://github.com/Pixel-Propeller/FLYGLINJE) (ESP32 DevKit, [wiring notes](https://github.com/Pixel-Propeller/FLYGLINJE/blob/main/docs/wiring.md)): it keeps `U3`, wires the display lines straight to the ESP32, uses an external temperature / humidity module and has no light sensor. How it differs from this guide is covered in step 5, "Level shifter or not?".
+
 > [!IMPORTANT]
 > **Hardware verification status**: the author has finished soldering their own unit and used the hardware test firmware (`firmware/hwtest/`) to confirm that the display, all 8 buttons, the buzzer, temperature / humidity and Wi-Fi work. The light sensor's pull-up resistor is still to be fitted and verified. In the main firmware, the clock, Wi-Fi setup, alarms and the phone settings page already run on the real clock; the monster mode, artworks / tickers and wireless updates are still being ported. Values marked "measured on the author's unit" are for reference only; batches may differ. The photos were taken by the author during the mod; the numbers and labels in them are explained in the table under each photo. For the upstream wiring diagrams, refer directly to the [VIPnytt wiki](https://github.com/VIPnytt/Kortlinje/wiki). For the risks of the mod, see the disclaimer in `README.en.md`.
 
@@ -32,7 +34,7 @@ The ESP32 version **does not support battery backup**: upstream battery backup n
 | Item | Suggested spec / model | Needed | Spares | Purpose / notes |
 |:--|:--|:-:|:-:|:--|
 | **Controller board** | **Seeed Studio XIAO ESP32-C6** (the version without soldered headers is best) | 1 | **+1** | About NT$ 345–450 in Taiwan. About 21×17.5 mm, fits inside the case; the 11 pins on the front are exactly enough for the required signals, and a pad on the back takes the optional light sensor. **The pins are not 5V tolerant**: one wrong measurement or wire can destroy it. |
-| **Level shifter** | **BSS138 bidirectional level shifter module** (often sold as "I2C level converter 3.3V-5V", with 10kΩ pull-ups on board) | 2 of the 4-channel version, or 1 of the 8-channel version | **+1** | Translates 8 lines between 3.3V and 5V: the 6 display signals plus Enable / Data of the temperature / humidity chip `U6`. **Required if step 4 measures a 5V pull-up** (see step 4). On the author's unit all 6 display lines measured a pull-up, and all 8 channels are used. |
+| **Level shifter** | **BSS138 bidirectional level shifter module** (often sold as "I2C level converter 3.3V-5V", with 10kΩ pull-ups on board) | 2 of the 4-channel version, or 1 of the 8-channel version | **+1** | Translates 8 lines between 3.3V and 5V: the 6 display signals plus Enable / Data of the temperature / humidity chip `U6`. **Recommended if step 4 measures a 5V pull-up**; the display lines can also be wired directly, with risks (see step 5). On the author's unit all 6 display lines measured a pull-up, and all 8 channels are used. |
 | **Resistors** | One 10kΩ, one 470kΩ (1/4W) | 1 of each | An assorted pack | Light sensor (optional): 470kΩ pull-up and 10kΩ protection (see step 7). If you use dividers instead of the level shifter, you also need 10kΩ / 20kΩ. Small parts are easy to lose. |
 | **Jumper wire** | **30AWG Kynar (wire-wrap) wire** or **30AWG extra-soft silicone wire** | 1 roll | **1–2 extra colours** | For jumpers to small pads; flexible, so it is less likely to tear pads off. Different colours help tell the 6 display wires and the button wires apart. |
 | **Insulating tape** | **Kapton high-temperature tape** | 1 roll | — | Holds jumper wires in place and insulates the back of the ESP32. |
@@ -61,11 +63,28 @@ The ESP32 version **does not support battery backup**: upstream battery backup n
 
 ## 3. Complete wiring table
 
+### How the wiring works
+
+The original brain is `U3`, which controls everything else over a few lines. The mod removes `U3` and lets the ESP32 drive **the same lines**:
+
+| Function | How it works | What the ESP32 does |
+|:--|:--|:--|
+| Display | 3 `VK1640` display chips, 14 columns each, each fed serial data over 2 lines (`CLK` clock, `DA` data) | 6 output pins reproduce the original signals |
+| Buttons | Each group of 4 buttons uses different resistors to form a divider, so each button gives its own voltage | 2 analog inputs read the voltage; the ESP32 supplies the 3.3V |
+| Buzzer | A transistor on the board drives the buzzer | 1 output pin sends the tone to the transistor |
+| Temperature / humidity | `U6` is switched on by Enable and returns readings on Data | 1 output + 1 bidirectional pin |
+| Light | A phototransistor changes the voltage with light | 1 analog input |
+| Power | 5V from the clock's USB cable | Goes to the XIAO's 5V pin; the XIAO makes its own 3.3V |
+
+The one catch is **the voltage difference**: the main board is a 5V system, the ESP32 runs at 3.3V and its pins are not 5V tolerant. So measure every line first (step 4), then decide between a direct wire, a resistor divider or the level shifter.
+
+### Wiring table
+
 Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](https://github.com/VIPnytt/Kortlinje/wiki) ("LED panel diagram", "Buttons top / rear diagram", "USB cable diagram"). The firmware pin assignment is in `firmware/ikea_clock/PinSettings.h`.
 
 | Original signal (wiki name) | Location on the clock | XIAO ESP32-C6 | Notes |
 |:--|:--|:--|:--|
-| `CLK1` / `DA1` | Clock / data of display chip `U1` | **D7** / **D8** | Per step 4: floating → direct connection; **5V pull-up → through the level shifter** (the case on the author's unit) |
+| `CLK1` / `DA1` | Clock / data of display chip `U1` | **D7** / **D8** | Per step 4: floating → direct connection; **5V pull-up → through the level shifter recommended** (the case on the author's unit; for the risks of a direct connection see step 5) |
 | `CLK2` / `DA2` | Display chip `U2` | **D9** / **D10** | Same as above |
 | `CLK3` / `DA3` | Display chip `U4` | **D5** / **D6** | Same as above |
 | Buttons top | Top button ribbon **red wire** (pin 2) | **D0** (ADC) | |
@@ -220,7 +239,7 @@ The ESP32-C6 pins are not 5V tolerant, so you need to know the voltage of each s
 
 | Measure (against GND) | How | Result → what to do |
 |:--|:--|:--|
-| `CLK1`–`CLK3`, `DA1`–`DA3` | Measure directly | About 0 V (floating) → connect directly. **4 V or more → there is a pull-up on the board; use the level shifter** (step 5) |
+| `CLK1`–`CLK3`, `DA1`–`DA3` | Measure directly | About 0 V (floating) → connect directly. **4 V or more → there is a pull-up on the board; the level shifter is recommended** (for the risks of a direct connection see step 5) |
 | Light | Find the light sensor (a phototransistor on the author's unit) and measure **both legs** against GND; shine a torch on it, then cover it with a **card** (not your hand: touching the circuit picks up noise) | One leg 0 V (ground) and the other clearly following the light: highest reading below 3.6 V → connect directly; about 4.5–5 V → put 10kΩ in series and 20kΩ to ground as a divider. **Other leg near 0 V and jumping around (even negative when touched) → the light circuit was powered by `U3`; power it from the ESP32 instead** (step 7) |
 | Data | First connect only the XIAO's 5V / GND (step 8), then briefly connect the Enable point to the XIAO's 3V3 with a wire and read the highest value on Data | Same as above |
 | VDD | Measure directly | About 5 V; confirms the supply point is correct |
@@ -264,7 +283,24 @@ Write the values down, unplug the USB cable and continue.
    > | `R77` | `U4` pin 8 | pin 7 | `CLK3` | D5 |
    > | `R78` | `U4` pin 7 | pin 8 | `DA3` | D6 |
 3. Secure the wires right after soldering so nothing pulls on the joints. With hot glue: first wipe the flux residue off with isopropyl alcohol and warm the board with a hair dryer; the glue must reach the board surface, and add a second anchor 2–3 cm away. The first time, the author did not clean off the flux, the glue never bonded to the board, and one tug pulled a wire off together with its joint.
-4. If step 4 measured them floating → connect them directly to the XIAO (pins in the wiring table); **if it measured a 5V pull-up → connect them to the `HV` side of the level shifter, and the shifter's `LV` side to the XIAO** (see "Level shifters" below). With a pull-up, **never connect them directly to the XIAO**.
+4. If step 4 measured them floating → connect them directly to the XIAO (pins in the wiring table). **If it measured a 5V pull-up → it is recommended to connect them to the `HV` side of the level shifter, and the shifter's `LV` side to the XIAO** (see "Level shifters" below); a direct connection also works, with the risks below.
+
+   > [!WARNING]
+   > **Level shifter or not?**
+   >
+   > kobebeefg and [FLYGLINJE](https://github.com/Pixel-Propeller/FLYGLINJE/blob/main/docs/wiring.md) both use an ESP32 **without level shifters**: they remove `R1` / `R37` / `R4` / `R12` / `R77` / `R78`, solder the wire to the pad on the display-chip side of each resistor and run it to the ESP32. Upstream VIPnytt uses an RP2350, whose pins are 5V tolerant, so it needs no shifter.
+   >
+   > | | Through level shifters (this guide) | Direct |
+   > |:--|:--|:--|
+   > | Parts / effort | 2 extra modules, about 20 more wires | Minimal |
+   > | 5V pull-up | The shifter isolates it; the ESP32 pins only see 3.3V | The pull-up current flows through the ESP32 pin's internal protection diode into 3.3V. With a weak pull-up the current is tiny and **usually causes no immediate damage**, but it is outside the ESP32 spec, and long-term wear is not guaranteed |
+   > | Is the high level high enough? | The shifter outputs the main board's voltage | `VK1640` needs about 0.7 × its supply voltage to see a high: about 3.5V at 5V, and the ESP32 only outputs 3.3V, **slightly below the threshold**. It usually works, but may glitch occasionally at some temperatures or with some batches |
+   > | Tested by the author | ✅ Works | Not tried |
+   >
+   > * If you wire directly, use **pad option B** (remove the resistor, solder on the chip side) and follow FLYGLINJE: after soldering each wire, check with a meter that it is **not** connected to `VDD` or `GND` on `P2`.
+   > * The 5V pull-up is not necessarily on the chip side: if it sits on the `U3` side of the resistor, removing the resistor disconnects it too. After soldering and before connecting the ESP32, measure the line against GND again: near 0V means no 5V pull-up to worry about.
+   > * This choice applies only to the 6 display lines (the ESP32 only outputs on them). Data from the temperature / humidity chip `U6` is driven by `U6` itself at about 4.7V and **must not be wired directly**: use at least a 10kΩ / 20kΩ divider, or keep one shifter for Enable / Data. FLYGLINJE avoids this by using an external 3.3V sensor module instead.
+   > * When powered from `P1`, the display chips run at about 4.3–4.7V, which lowers the threshold to about 3.0–3.3V. Direct wiring has a bit more margin than at 5V, but it is still borderline.
 
    **Level shifters** (the author used two 4-channel modules: A for displays 1 and 2, B for display 3 and `U6`):
 

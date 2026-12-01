@@ -47,6 +47,8 @@
 
 需要基本的焊接經驗。動手前請先看文末的免責聲明。
 
+想要接線更少、功能較精簡的做法（保留原廠主控、不用電位轉換模組），可以參考 [`Pixel-Propeller/FLYGLINJE`](https://github.com/Pixel-Propeller/FLYGLINJE)；兩種做法的差異寫在改裝教學第五步。
+
 ## 參與開發
 
 修改畫面、鬧鐘主題或韌體的方法，請看 [開發說明](docs/DEVELOPMENT.md)。
