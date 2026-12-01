@@ -33,6 +33,7 @@ Parts that are easily damaged or lost during the mod, such as the controller boa
 
 | Item | Suggested spec / model | Needed | Purpose / notes |
 |:--|:--|:-:|:--|
+| ~~KORTLINJE~~ | (obviously) | 1 | |
 | **Controller board** | **Seeed Studio XIAO ESP32-C6** (the version without soldered headers is best) | 1 | About 21×17.5 mm, fits inside the case; the 11 pins on the front are exactly enough for the required signals, and a pad on the back takes the optional light sensor. **The pins are not 5V tolerant**: one wrong measurement or wire can destroy it. |
 | **Level shifter** | **BSS138 bidirectional level shifter module** (often sold as "I2C level converter 3.3V-5V", with 10kΩ pull-ups on board) | 2 of the 4-channel version, or 1 of the 8-channel version | Translates 8 lines between 3.3V and 5V: the 6 display signals plus Enable / Data of the temperature / humidity chip `U6`. **Recommended if step 4 measures a 5V pull-up**; the display lines can also be wired directly, with risks (see step 5). On my unit all 6 display lines measured a pull-up, and all 8 channels are used. |
 | **Resistors** | One 10kΩ, one 470kΩ (1/4W) | 1 of each | Light sensor (optional): 470kΩ pull-up and 10kΩ protection (see step 7). If you use dividers instead of the level shifter, you also need 10kΩ / 20kΩ. |
