@@ -10,7 +10,7 @@
 ```
 ├── ikea_clock_modding_guide.md      硬體改裝指南 (材料、接線、燒錄、OTA)
 ├── retro_clock_features_spec.md     功能規格書 (13 大主題、像素怪獸、軟體架構、延後事項)
-├── docs/images/                     教學圖片與示意圖
+├── docs/images/                     教學圖片與示意圖（photos/ = 改裝實拍）
 ├── CHANGELOG.md                     版本變更
 ├── CLAUDE.md                        給 AI 協作者的專案約定
 ├── docs/DEVELOPMENT.md              開發說明 (本文件)

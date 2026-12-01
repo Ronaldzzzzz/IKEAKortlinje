@@ -4,7 +4,12 @@
 
 Add a tiny **Seeed XIAO ESP32-C6** to IKEA's KORTLINJE dot-matrix LED alarm clock, solder a few wires to the matching pads, and it becomes a retro smart clock that sets its own time and is configured from your phone. When the alarm goes off it plays one of 13 pixel animations paying tribute to classic games, and the rest of the time it is home to an original pixel monster you can raise.
 
-> **Status**: every feature can already be tried in the browser. The author's clock has been fully soldered, and the hardware test firmware confirmed that the display, buttons, buzzer, temperature / humidity and Wi-Fi work; the main firmware is still being integrated and has not been verified on a real clock yet. Teardown and soldering photos will be added along the way.
+> **Status**: every feature can already be tried in the browser first. The author's clock has been fully modded, and the main firmware is being ported step by step:
+>
+> | Status | Features |
+> |:--|:--|
+> | ✅ Works on the clock | Clock styles, brightness, all 8 buttons, buzzer, temperature / humidity, Wi-Fi setup hotspot and automatic time sync, phone settings page and pairing, alarms (themed animations, snooze, twist ending, missed-alarm hint), interlude animations |
+> | 🚧 Being ported | Pixel monster, doodles and custom animations, tickers, wireless updates, automatic dimming by ambient light |
 
 ## What it does
 
@@ -16,7 +21,7 @@ Add a tiny **Seeed XIAO ESP32-C6** to IKEA's KORTLINJE dot-matrix LED alarm cloc
 * **As many alarms as you like**: each alarm has its own repeat days, style (random theme / a chosen theme / simple flashing) and snooze time. An alarm nobody stops snoozes by itself; one missed during a power cut or while you were out leaves a small mark in the corner of the clock.
 * **Pixel monster**: an original little monster lives in the clock. Feed it, train it, clean up after it and battle; it grows up in about two weeks. 12 species hatch at random and are collected in a monster book. It never dies or runs away, so forgetting it for a while is fine; if it needs care while the clock face is showing, it walks out to tell you.
 * **Phone settings page**: open it in any browser on the same Wi-Fi to manage alarms, check on the monster, and set brightness and time zone. No app to install. The first time, pair by typing the 6-digit code shown on the clock; there is no password.
-* **Wireless updates**: once the case is closed, later updates go over Wi-Fi, so you never open it again.
+* **Wireless updates** (in development): once the case is closed, later updates go over Wi-Fi, so you never open it again.
 
 ## Try it in the browser (no hardware needed)
 
@@ -29,7 +34,10 @@ The simulator page is currently in Chinese only.
 
 ## Build it yourself
 
-Full steps are in the **[modding guide](ikea_clock_modding_guide.en.md)**:
+Full steps are in the **[modding guide](ikea_clock_modding_guide.en.md)**, with photos the author took at every step:
+
+<p><img src="docs/images/photos/s8-board-glued.jpg" width="70%"></p>
+
 
 | Step | What it covers |
 | --- | --- |
@@ -65,7 +73,7 @@ This project is developed with the help of AI (Anthropic Claude): the spec discu
 * **Unofficial project**: this project is not affiliated with, endorsed or sponsored by IKEA. KORTLINJE is the name of an IKEA product.
 * **Game tributes**: the alarm themes are original 42×9 dot-matrix tributes to classic games and use no original assets. Game names mentioned here (such as Pac-Man, Super Mario, Pokémon, Space Invaders, Tetris, Flappy Bird and the Chrome offline dinosaur game) and related trademarks belong to their respective owners, who are not connected to this project. The pixel monsters are entirely original.
 * **Modify at your own risk**: opening the case and soldering voids the warranty and can damage the device or cause electric shock, short circuits or burns. Work with the power disconnected and judge your own skills and the risks. The author accepts no liability for any loss resulting from following this project.
-* The v0.1 firmware has not been verified on real hardware.
+* The firmware is still in development; no release has been published yet.
 
 ## License
 
