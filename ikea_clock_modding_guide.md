@@ -465,7 +465,7 @@ ESP32-C6 的腳位不耐 5V，焊上前先確認主機板各點的電壓。此�
    
    <p><img src="docs/images/photos/s8-p1.webp" width="49%"> <img src="docs/images/photos/s8-board-glued.webp" width="49%"></p>
    
-   *左：`P1` 的 `G`（黑）與 `V`（棕）。單芯線吃錫差，先上錫、溫度調高；我第一次 `V` 冷焊，重焊才牢。右：主機板所有焊點上完熱熔膠。*
+   *左：`P1` 的 `G`（黑）與 `V`（棕）。單芯線吃錫差，先上錫、溫度調高；我第一次 `V` 冷焊，重焊才牢；這張是不良示範，請勿模仿。右：主機板所有焊點上完熱熔膠。*
    
    <p><img src="docs/images/photos/s8-xiao-left.webp" width="49%"> <img src="docs/images/photos/s8-xiao-right.webp" width="49%"></p>
    
@@ -477,7 +477,7 @@ ESP32-C6 的腳位不耐 5V，焊上前先確認主機板各點的電壓。此�
    
    <p><img src="docs/images/photos/s8-battery-bay.webp" width="70%"></p>
    
-   *電池倉預留的孔洞很小，模組與 XIAO 不一定放得進去；XIAO 的線又是從上方插入焊接，高度也不一定夠。我把模組與 XIAO 放在主機板這一層。*
+   *電池倉預留的孔洞很小，模組與 XIAO 不一定放得進去；XIAO 的線又是從上方插入焊接，高度也不一定夠。我暫定把模組與 XIAO 放在主機板這一層，因為目前不想破壞外殼；如果之後決定把孔洞挖大，也可以考慮改放進電池倉。*
 
 ---
 

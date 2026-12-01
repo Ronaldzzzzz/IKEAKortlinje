@@ -449,7 +449,7 @@ Unplug the USB cable afterwards and continue.
 3. Before powering up, use the multimeter's continuity beeper to check that 5V, 3V3 and GND are not connected to each other and that neighbouring pins have no solder bridges.
    <p><img src="docs/images/photos/s8-p1.webp" width="49%"> <img src="docs/images/photos/s8-board-glued.webp" width="49%"></p>
 
-   *Left: `G` (black) and `V` (brown) on `P1`. Solid-core wire takes solder poorly: tin it first and raise the temperature; my first `V` joint was cold and had to be redone. Right: every joint on the main board covered in hot glue.*
+   *Left: `G` (black) and `V` (brown) on `P1`. Solid-core wire takes solder poorly: tin it first and raise the temperature; my first `V` joint was cold and had to be redone; this photo shows what not to do. Right: every joint on the main board covered in hot glue.*
 
    <p><img src="docs/images/photos/s8-xiao-left.webp" width="49%"> <img src="docs/images/photos/s8-xiao-right.webp" width="49%"></p>
 
@@ -461,7 +461,7 @@ Unplug the USB cable afterwards and continue.
 
    <p><img src="docs/images/photos/s8-battery-bay.webp" width="70%"></p>
 
-   *The opening into the battery compartment is small, so the shifters and XIAO may not fit in there; the XIAO's wires are also soldered in from the top, so there may not be enough height either. I placed the shifters and XIAO on the main board layer.*
+   *The opening into the battery compartment is small, so the shifters and XIAO may not fit in there; the XIAO's wires are also soldered in from the top, so there may not be enough height either. For now I've placed the shifters and XIAO on the main board layer, because I don't want to cut the case yet; if I later decide to enlarge the opening, the battery compartment is an option.*
 
 ---
 
