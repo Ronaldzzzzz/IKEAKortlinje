@@ -36,28 +36,51 @@ The ESP32 version **does not support battery backup**: upstream battery backup n
 | **Controller board** | **Seeed Studio XIAO ESP32-C6** (the version without soldered headers is best) | 1 | **+1** | About NT$ 345–450 in Taiwan. About 21×17.5 mm, fits inside the case; the 11 pins on the front are exactly enough for the required signals, and a pad on the back takes the optional light sensor. **The pins are not 5V tolerant**: one wrong measurement or wire can destroy it. |
 | **Level shifter** | **BSS138 bidirectional level shifter module** (often sold as "I2C level converter 3.3V-5V", with 10kΩ pull-ups on board) | 2 of the 4-channel version, or 1 of the 8-channel version | **+1** | Translates 8 lines between 3.3V and 5V: the 6 display signals plus Enable / Data of the temperature / humidity chip `U6`. **Recommended if step 4 measures a 5V pull-up**; the display lines can also be wired directly, with risks (see step 5). On my unit all 6 display lines measured a pull-up, and all 8 channels are used. |
 | **Resistors** | One 10kΩ, one 470kΩ (1/4W) | 1 of each | An assorted pack | Light sensor (optional): 470kΩ pull-up and 10kΩ protection (see step 7). If you use dividers instead of the level shifter, you also need 10kΩ / 20kΩ. Small parts are easy to lose. |
-| **Jumper wire** | **30AWG Kynar (wire-wrap) wire** or **30AWG extra-soft silicone wire** | 1 roll | **1–2 extra colours** | For jumpers to small pads; flexible, so it is less likely to tear pads off. Different colours help tell the 6 display wires and the button wires apart. |
-| **Insulating tape** | **Kapton high-temperature tape** | 1 roll | — | Holds jumper wires in place and insulates the back of the ESP32. |
-| **Heat-shrink tubing** | Small diameter, 1.5–2 mm | — | 1 small pack | Covers splices and resistors spliced into wires to prevent shorts. **Slide it onto the wire before twisting.** |
-| **Mounting tape / glue** | Thin double-sided foam tape, hot glue | A little | — | Foam tape sticks the ESP32 onto the main board (insulate with Kapton first); hot glue secures the jumper joints (see the note in step 5). |
-| **USB-C cable** | Must be a **data** cable | 1 | — | For the first flash of the XIAO; with a charge-only cable the computer will not see the board. |
-| **Low-melt desoldering alloy** | e.g. Chip Quik SMD1 | 1 kit | — | Only needed for method A of removing `U3` (no hot-air station); other methods need a hot-air station or a hobby knife instead (see step 3). One kit usually removes several chips. |
-| **Flux** | Paste or pen | 1 | — | Essential for removing chips and soldering fine wires. |
-| **Desoldering braid** | 2–3 mm wide | 1 roll | — | Cleans the pads after removal and removes leftover low-melt alloy. |
-| **Solder wire** | 0.6 mm or 0.8 mm | 1 roll | — | |
-| **USB power adapter** | **5V, at least 1A** | 1 | — | After the mod the clock is powered through its original USB cable; with Wi-Fi plus all LEDs on, a weak adapter may be unstable. |
-| KORTLINJE (optional) | Same clock | — | 1 | A spare in case a pad on the main board gets torn off; also lets you compare original voltages and signals. |
+| **Capacitor** | 104 (0.1µF) ceramic capacitor | 1 | A small pack | Light sensor (optional): filters between `MTCK` and GND so the ADC reading is stable (see step 7). |
 
 <p><img src="docs/images/photos/parts.webp" width="70%"></p>
 
-*My parts: 30AWG wire in several colours, 10kΩ / 20kΩ resistors, BSS138 level shifters, XIAO ESP32-C6, solder.*
+*My parts: XIAO ESP32-C6, BSS138 level shifters, 10kΩ / 20kΩ resistors, plus 30AWG wire in several colours and solder for the wiring. The 470kΩ resistor and 104 capacitor for the light sensor are not in the photo yet; the table above is authoritative for quantities.*
 
-### 2. Required tools (skip the ones you have)
+📷 **Photo to add**: once the 470kΩ resistor and 104 capacitor arrive, retake a full parts photo (per the table above).
 
-* **Temperature-controlled soldering iron** (fine conical or chisel/knife tip).
-* **Multimeter**: voltages must be measured before the ESP32 is soldered on (step 4); also used to check continuity.
-* **Precision tweezers**, **flush cutters**, **precision Phillips screwdriver**, plastic pry tool.
-* For removal methods C / D of `U3`, also a **hobby knife / fine needle** or a **hot-air station** (see step 3; a hot-air station is not required).
+### 2. Required tools and supplies (skip the ones you have)
+
+Everyday soldering tools and supplies; use whatever you already have.
+
+**Tools**
+
+| Item | Suggested spec | Notes |
+|:--|:--|:--|
+| **Temperature-controlled soldering iron** | Fine conical or chisel / knife tip | |
+| **Multimeter** | | Voltages must be measured before the ESP32 is soldered on (step 4); also used to check continuity. |
+| **Hand tools** | Precision tweezers, flush cutters, precision Phillips screwdriver, plastic pry tool | |
+| **For removing `U3`** (pick one) | Low-melt desoldering alloy (e.g. Chip Quik SMD1), a hobby knife / fine needle, or a hot-air station | Depends on the method chosen in step 3; a hot-air station is not required. One kit of low-melt alloy usually removes several chips. |
+
+**Soldering supplies**
+
+| Item | Suggested spec | Notes |
+|:--|:--|:--|
+| **Solder wire** | 0.6 mm or 0.8 mm | |
+| **Flux** | Paste or pen | Essential for removing chips and soldering fine wires. |
+| **Desoldering braid** | 2–3 mm wide | Cleans the pads after removal and removes leftover low-melt alloy. |
+
+**Wiring and mounting**
+
+| Item | Suggested spec | Notes |
+|:--|:--|:--|
+| **Jumper wire** | **30AWG Kynar (wire-wrap) wire** or **30AWG extra-soft silicone wire**, plus 1–2 extra colours | For jumpers to small pads; flexible, so it is less likely to tear pads off. Different colours help tell the 6 display wires and the button wires apart. |
+| **Insulating tape** | **Kapton high-temperature tape** | Holds jumper wires in place and insulates the back of the ESP32. |
+| **Heat-shrink tubing** | Small diameter, 1.5–2 mm | Covers splices and resistors spliced into wires to prevent shorts. **Slide it onto the wire before twisting.** |
+| **Mounting tape / glue** | Thin double-sided foam tape, hot glue | Foam tape sticks the ESP32 onto the main board (insulate with Kapton first); hot glue secures the jumper joints (see the note in step 5). |
+
+**Other**
+
+| Item | Suggested spec | Notes |
+|:--|:--|:--|
+| **USB-C cable** | Must be a **data** cable | For the first flash of the XIAO; with a charge-only cable the computer will not see the board. |
+| **USB power adapter** | **5V, at least 1A** | After the mod the clock is powered through its original USB cable; with Wi-Fi plus all LEDs on, a weak adapter may be unstable. |
+| KORTLINJE (optional) | Same clock | A spare in case a pad on the main board gets torn off; also lets you compare original voltages and signals. |
 
 ---
 
@@ -363,11 +386,13 @@ Write the values down, unplug the USB cable and continue.
 
    ```
    XIAO 3V3 ──[470kΩ]──┬── Light (base of Q3)
-                       └──[10kΩ]── XIAO MTCK
+                       └──[10kΩ]──┬── XIAO MTCK
+                                  └──[104]── GND
    ```
 
    * The 470kΩ is the pull-up. In light the phototransistor conducts and pulls the voltage down; in the dark the base of `Q3` clamps it at about 0.6V. The firmware reads it with the lowest ADC range (0 dB).
    * The 10kΩ is protection: it limits the current into the ESP32.
+   * The 104 (0.1µF) capacitor sits between `MTCK` and GND: with such a large pull-up, the ADC sampling easily disturbs the voltage, and the capacitor keeps the reading stable. **Not yet verified on my unit.**
    * **The pull-up must not be too small**: I first used 10kΩ, and in light the phototransistor (about 30kΩ) could not pull it down, so the reading stayed at 0.6V. With no pull-up the point floats: about 0V in light, random readings in the dark (even negative when touched).
    * The phototransistor measured on my unit (meter on the 2MΩ range, red probe on the base): about 1.2MΩ dark, about 30kΩ lit; `OL` with the probes swapped.
    * The 470kΩ value is calculated from those readings and **has not yet been verified on my unit**; expect about 0.6V dark and about 0.2V lit.
