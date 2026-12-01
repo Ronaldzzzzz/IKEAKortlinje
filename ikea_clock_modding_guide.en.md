@@ -252,9 +252,6 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
    | `R1/R37` | Display signal resistors of `U1` (step 5) |
    | `R31/Q1` | Buzzer driver area |
 
-   <p><img src="docs/images/photos/s2-p2-usb.webp" width="70%"></p>
-
-   *Close-up of the bottom right: `P2` is where the USB cable lands; the white one next to it is the `B1` – `B5` ribbon of the front-right leg.*
 
 ### Step 3: Remove the original controller `U3`
 
@@ -273,6 +270,10 @@ The removed `U3` is not reused, so it does not matter if it breaks; just **prote
 Common steps:
 
 1. Apply flux to the pins first, then remove `U3` with the chosen method. **Do not yank it**: pulling before the solder is fully molten tears the pads off with it.
+
+   <p><img src="docs/images/photos/s3-u3-desoldered.webp" width="70%"></p>
+
+   *The `U3` pads right after the chip came off, before cleaning: leftover solder and flux on both rows. The crystal `Y1` is above, `C51` and `C52` to the upper left, `C49` to the lower right.*
 2. Remove leftover solder with braid, and check with the multimeter that neighbouring pads are not shorted.
    <p><img src="docs/images/photos/s3-u3-removed.webp" width="49%"> <img src="docs/images/photos/s3-u3-lifted-pads.webp" width="49%"></p>
 
