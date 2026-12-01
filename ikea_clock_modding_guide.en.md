@@ -118,7 +118,7 @@ My build (display lines and `U6` through level shifters). Points on the clock ar
 | `Q3 B` | Light sensor: base of `Q3`, to `MTCK` on the back of the XIAO through the 470kΩ pull-up, 10kΩ protection resistor and 104 capacitor (step 7) |
 | Line colours | Orange = display, purple = temperature / humidity, green = buzzer, blue = button signals, teal = light, red = 5V, pink = 3V3, black = GND; a dot = joined |
 
-Without level shifters, drop `A` / `B` and join each `HV` end directly to the `LV` end with the same number (risks in step 5).
+Without level shifters, drop `A` / `B` and join each `HV` end directly to the `LV` end with the same number (risks in step 5); `U6 DATA` must not be wired directly, use at least a 10kΩ / 20kΩ divider.
 
 ### Wiring table
 
