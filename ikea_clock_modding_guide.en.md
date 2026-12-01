@@ -271,13 +271,10 @@ Common steps:
 
 1. Apply flux to the pins first, then remove `U3` with the chosen method. **Do not yank it**: pulling before the solder is fully molten tears the pads off with it.
 
-   <p><img src="docs/images/photos/s3-u3-desoldered.webp" width="70%"></p>
-
-   *The `U3` pads right after the chip came off, before cleaning: leftover solder and flux on both rows. The crystal `Y1` is above, `C51` and `C52` to the upper left, `C49` to the lower right.*
 2. Remove leftover solder with braid, and check with the multimeter that neighbouring pads are not shorted.
    <p><img src="docs/images/photos/s3-u3-removed.webp" width="49%"> <img src="docs/images/photos/s3-u3-lifted-pads.webp" width="49%"></p>
 
-   *Left: the `U3` pads after removal and cleaning. Right: pads I tore up while removing it.*
+   *Left: the `U3` pads after removal and cleaning (crystal `Y1` above, `C51` and `C52` to the upper left, `C49` to the lower right). Right: pads I tore up while removing it.*
 
    | Label | Meaning |
    |:--|:--|
