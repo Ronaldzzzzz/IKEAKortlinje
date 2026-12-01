@@ -288,7 +288,7 @@ Write the values down, unplug the USB cable and continue.
    > [!WARNING]
    > **Level shifter or not?**
    >
-   > kobebeefg and [FLYGLINJE](https://github.com/Pixel-Propeller/FLYGLINJE/blob/main/docs/wiring.md) both use an ESP32 **without level shifters**: they remove `R1` / `R37` / `R4` / `R12` / `R77` / `R78`, solder the wire to the pad on the display-chip side of each resistor and run it to the ESP32. Upstream VIPnytt uses an RP2350, whose pins are 5V tolerant, so it needs no shifter.
+   > [kobebeefg](https://github.com/kobebeefg/ikea-clock-lab/blob/main/tutorial/README.md) (the same XIAO ESP32-C6 as this project) and [FLYGLINJE](https://github.com/Pixel-Propeller/FLYGLINJE/blob/main/docs/wiring.md) (ESP32 DevKit) both work **without level shifters**: they remove `R1` / `R37` / `R4` / `R12` / `R77` / `R78`, solder the wire to the pad on the display-chip side of each resistor (the left-hand pad in kobebeefg's photo) and run it to the ESP32. Upstream VIPnytt uses an RP2350, and its wiki says the display lines and Data need "5 V tolerant" GPIO pins, so it needs no shifter either.
    >
    > | | Through level shifters (this guide) | Direct |
    > |:--|:--|:--|
@@ -300,7 +300,7 @@ Write the values down, unplug the USB cable and continue.
    > * If you wire directly, use **pad option B** (remove the resistor, solder on the chip side) and follow FLYGLINJE: after soldering each wire, check with a meter that it is **not** connected to `VDD` or `GND` on `P2`.
    > * The 5V pull-up is not necessarily on the chip side: if it sits on the `U3` side of the resistor, removing the resistor disconnects it too. After soldering and before connecting the ESP32, measure the line against GND again: near 0V means no 5V pull-up to worry about.
    > * This choice applies only to the 6 display lines (the ESP32 only outputs on them). Data from the temperature / humidity chip `U6` is driven by `U6` itself at about 4.7V and **must not be wired directly**: use at least a 10kΩ / 20kΩ divider, or keep one shifter for Enable / Data. FLYGLINJE avoids this by using an external 3.3V sensor module instead.
-   > * When powered from `P1`, the display chips run at about 4.3–4.7V, which lowers the threshold to about 3.0–3.3V. Direct wiring has a bit more margin than at 5V, but it is still borderline.
+   > * The display chips are supplied after `D44` (the author's display lines measured about 4.8V), regardless of where the XIAO takes its power. kobebeefg actually ran into **display flicker** and replaced `D44` with a `1N5408`, which drops more voltage; with the display chips at about 4.3V (threshold about 3.0V) the flicker stopped. FLYGLINJE suggests the same swap if the display flickers. That is exactly what a 3.3V signal sitting on the threshold looks like. When wiring directly, try it first and swap `D44` if it flickers.
 
    **Level shifters** (the author used two 4-channel modules: A for displays 1 and 2, B for display 3 and `U6`):
 

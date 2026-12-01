@@ -288,7 +288,7 @@ ESP32-C6 的腳位不耐 5V，所以要先知道各訊號的電壓。此時 `U3`
    > [!WARNING]
    > **要不要用電位轉換模組？**
    >
-   > kobebeefg 與 [FLYGLINJE](https://github.com/Pixel-Propeller/FLYGLINJE/blob/main/docs/wiring.md) 都是 ESP32 而且**沒有用模組**：拆掉 `R1` / `R37` / `R4` / `R12` / `R77` / `R78`，線直接焊在電阻靠顯示晶片那一側的焊盤，接到 ESP32。上游 VIPnytt 用的 RP2350 腳位本身耐 5V，不需要模組。
+   > [kobebeefg](https://github.com/kobebeefg/ikea-clock-lab/blob/main/tutorial/README.md)（和本專案同樣是 XIAO ESP32-C6）與 [FLYGLINJE](https://github.com/Pixel-Propeller/FLYGLINJE/blob/main/docs/wiring.md)（ESP32 DevKit）都**沒有用模組**：拆掉 `R1` / `R37` / `R4` / `R12` / `R77` / `R78`，線直接焊在電阻靠顯示晶片那一側的焊盤（kobebeefg 照片中的左側焊盤），接到 ESP32。上游 VIPnytt 用 RP2350，wiki 寫明顯示線與 Data 要接「耐 5V」的腳位，所以也不需要模組。
    >
    > | | 經電位轉換模組（本指南） | 直接接 |
    > |:--|:--|:--|
@@ -300,7 +300,7 @@ ESP32-C6 的腳位不耐 5V，所以要先知道各訊號的電壓。此時 `U3`
    > * 直接接時建議採**焊點 B**（拆電阻、焊晶片側），並照 FLYGLINJE 的做法：每條線焊好後，用電表確認它和 `P2` 的 `VDD`、`GND` 都**不通**。
    > * 5V 上拉不一定在晶片側：若上拉電阻在 `U3` 那一側，拆掉電阻就連上拉一起斷開。焊好後、接 ESP32 前，再量一次那條線對 GND 的電壓：接近 0V 就沒有 5V 上拉的問題。
    > * 這個選擇只適用於 6 條顯示線（ESP32 只輸出）。溫濕度 `U6` 的 Data 是 `U6` 主動送出約 4.7V，**不能直接接**，至少要用 10kΩ / 20kΩ 分壓，或保留一片模組給 Enable / Data。FLYGLINJE 改用外接的 3.3V 溫濕度模組，避開了這個問題。
-   > * 從 `P1` 取電時顯示晶片供電約 4.3 ~ 4.7V，門檻降到約 3.0 ~ 3.3V，直接接比 5V 時更有餘裕，但仍在邊緣。
+   > * 顯示晶片的供電在 `D44` 之後（作者的機器顯示線量到約 4.8V），和 XIAO 從哪裡取電無關。kobebeefg 實際遇到**畫面閃爍**，把 `D44` 換成壓降較大的 `1N5408`，顯示晶片供電降到約 4.3V（門檻約 3.0V）後就不閃了；FLYGLINJE 也建議閃爍時這樣換。這正是 3.3V 訊號卡在門檻邊緣的表現。直接接時可以先試，閃爍再換 `D44`。
 
    **電位轉換模組**（作者用兩片 4 通道版，A 片接顯示 1、2，B 片接顯示 3 與 `U6`）：
 

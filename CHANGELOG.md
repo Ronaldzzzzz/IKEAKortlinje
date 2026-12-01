@@ -3,7 +3,7 @@
 ## 未發佈
 
 ### 文件：直接接線選項
-* 改裝指南第三節新增「接線邏輯」說明；第五步新增「要不要用電位轉換模組」：比較直接接（kobebeefg、FLYGLINJE 的做法）與經模組的風險，並導向 [`Pixel-Propeller/FLYGLINJE`](https://github.com/Pixel-Propeller/FLYGLINJE)。電位轉換模組由「必裝」改為「建議」。
+* 改裝指南第三節新增「接線邏輯」說明；第五步新增「要不要用電位轉換模組」：比較直接接（kobebeefg、FLYGLINJE 的做法）與經模組的風險，並導向 [`Pixel-Propeller/FLYGLINJE`](https://github.com/Pixel-Propeller/FLYGLINJE)。電位轉換模組由「必裝」改為「建議」。已對照三個上游的說明：kobebeefg（同為 XIAO ESP32-C6）與 FLYGLINJE 直接接，皆提到閃爍時把 `D44` 換成 `1N5408` 降低顯示供電；VIPnytt wiki 要求顯示線與 Data 接耐 5V 的腳位。
 
 ### 文件：改裝實拍照片
 * `docs/images/photos/`：作者改裝時拍的 37 張照片（WebP、長邊 1024 px、移除 EXIF），放進改裝指南中英文版第一～八步，取代對應的「待補照片」；仍缺：右側接縫撬殼位置、自檢畫面、裝殼前全景。
