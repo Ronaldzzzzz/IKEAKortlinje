@@ -49,6 +49,8 @@ Full steps are in the **[modding guide](ikea_clock_modding_guide.en.md)**, with 
 
 Basic soldering experience is required. Please read the disclaimer at the end before you start.
 
+For a leaner build with fewer wires (keeping the original controller, no level shifters), see [`Pixel-Propeller/FLYGLINJE`](https://github.com/Pixel-Propeller/FLYGLINJE); step 5 of the guide explains how the two approaches differ.
+
 ## Contributing
 
 How to change the screens, alarm themes or firmware is described in the [development notes](docs/DEVELOPMENT.md) (Chinese).
