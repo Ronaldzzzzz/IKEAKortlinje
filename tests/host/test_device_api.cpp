@@ -33,6 +33,10 @@ struct TestHost : DeviceApi::Host {
   Value logSince(uint32_t n) override { return logBuf.since(n); }
   void randomBytes(uint8_t *out, size_t n) override { for (size_t i = 0; i < n; i++) out[i] = nextByte(); }
   bool apMode() override { return ap; }
+  std::map<std::string, std::string> files;
+  std::string fileGet(const char *p) override { auto it = files.find(p); return it == files.end() ? "" : it->second; }
+  bool fileSet(const char *p, const std::string &v) override { files[p] = v; return true; }
+  void fileRemove(const char *p) override { files.erase(p); }
 };
 
 static std::string replaceAll(std::string s, const std::string &from, const std::string &to) {
@@ -74,6 +78,17 @@ int main() {
         fails++;
         printf("✗ %s #%zu %s %s %s\n    expect %d %s\n    got    %d %s\n", name.c_str(), i, s.method, s.path, s.body,
                s.status, s.json, r.status, MiniJson::dump(r.json).c_str());
+      }
+    }
+    // 重開機：從檔案區 / NVS 重新載入，作品與跑馬燈清單要一模一樣 (含每件作品的畫格)
+    if (!toks.empty() && !host.ap) {
+      DeviceApi::Api again(host, alarms);
+      again.begin();
+      const std::vector<std::string> paths = {"/api/display", "/api/works/1", "/api/works/2", "/api/works/3", "/api/tickers/1", "/api/tickers/3"};
+      for (const std::string &p : paths) {
+        const DeviceApi::Response a = api.handle("GET", p, "", toks[0]), b = again.handle("GET", p, "", toks[0]);
+        total++;
+        if (a.status != b.status || !MiniJson::equal(a.json, b.json)) { fails++; printf("✗ %s reload GET %s differs\n", name.c_str(), p.c_str()); }
       }
     }
   }

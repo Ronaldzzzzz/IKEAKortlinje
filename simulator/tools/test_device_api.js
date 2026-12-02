@@ -228,7 +228,7 @@ test('updateRejects', () => {
   h.onUpdated = () => {};
   const tok = pair(h, api);
   const up = (b) => call(api, 'POST', '/api/update', b, tok);
-  assert.equal(up({ name: 'x.bin', size: 1920 * 1024 + 1 }).json.error, 'size');
+  assert.equal(up({ name: 'x.bin', size: 1728 * 1024 + 1 }).json.error, 'size');
   assert.equal(up({ name: 'x.bin', size: 0 }).json.error, 'size');
   assert.equal(up({ name: 'x.hex', size: 1000 }).json.error, 'type');
   ringing = true;
@@ -353,7 +353,7 @@ test('displayGet', () => {
   assert.ok(d.anims.every((a) => a.name));
   assert.deepEqual(d.styles, DeviceApi.CLOCK_STYLES);
   assert.deepEqual(d.works, []);
-  assert.deepEqual(d.limits, { works: 32, frames: 300, nameBytes: 24, tickers: 5, tickerBytes: 300, tickerWidth: 1200 });
+  assert.deepEqual(d.limits, { works: 32, frames: 300, totalFrames: 7000, nameBytes: 24, tickers: 5, tickerBytes: 300, tickerWidth: 1200 });
   assert.deepEqual(d.tickers, []);
 });
 
@@ -435,6 +435,18 @@ test('worksValidate', () => {
   assert.equal(post({ name: 'full', frames: [f], delays: [1000] }).json.error, 'full');
   assert.equal(call(api, 'PUT', '/api/works/1', { name: '' }, tok).json.error, 'name');
   assert.equal(call(api, 'PUT', '/api/works/1', { interlude: 'yes' }, tok).json.error, 'interlude');
+});
+
+test('worksTotalFrames', () => {
+  const { api, tok } = mkDisplay();
+  const post = (n) => call(api, 'POST', '/api/works', { name: 'w', frames: Array(n).fill(frameB64(0)), delays: Array(n).fill(100) }, tok);
+  assert.equal(call(api, 'GET', '/api/display', null, tok).json.limits.totalFrames, 7000);
+  for (let i = 0; i < 23; i++) assert.equal(post(300).status, 200);          // 6900 格
+  assert.equal(post(101).json.error, 'space', 'over the 7000-frame total');
+  assert.equal(post(100).status, 200, 'exactly 7000 frames fits');
+  assert.equal(post(1).json.error, 'space');
+  assert.equal(call(api, 'DELETE', '/api/works/1', null, tok).status, 200);
+  assert.equal(post(300).status, 200, 'deleting frees frames');
 });
 
 test('displayTestCommands', () => {

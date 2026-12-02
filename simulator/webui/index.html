@@ -323,7 +323,7 @@ const STR = {
     title: '更新韌體', current: '目前版本', built: '編譯時間', pick: '選擇電腦編譯好的 .bin 檔', start: '開始更新', hint: '更新失敗時會繼續使用目前版本。鬧鐘響鈴中無法更新。',
     phases: { idle: '', upload: '上傳中…', verify: '驗證中…', reboot: '重新開機中…', done: '更新完成', error: '更新失敗' },
     newVersion: (v) => `已更新為 ${v}`,
-    errors: { size: '檔案大小不符（需小於 1920 KB）', type: '請選擇 .bin 韌體檔', ringing: '鬧鐘響鈴中，請稍後再更新', busy: '已有更新正在進行' },
+    errors: { size: '檔案大小不符（需小於 1728 KB）', type: '請選擇 .bin 韌體檔', ringing: '鬧鐘響鈴中，請稍後再更新', busy: '已有更新正在進行' },
   },
   disp: {
     panes: { clock: '時鐘', interlude: '穿插動畫', works: '作品', tickers: '跑馬燈' },
@@ -344,13 +344,13 @@ const STR = {
     hourly: '整點播一段', nightQuiet: '夜間調暗時段不播', list: (n) => `播放清單（已選 ${n} 種）`, all: '全選 / 全不選', play: '試播',
     ilHint: '時鐘畫面每隔一段時間插播一段動畫（整個畫面），播完回到時鐘；播放中按任一鍵回到時鐘。',
     pet: '怪獸提醒', petHint: '怪獸需要照顧時走出來提醒（之後每 15 分鐘一次），野生挑戰上門時也會出現；按任一鍵進入怪獸模式。不受上面的開關影響。', workPrefix: '作品：',
-    newDraw: '＋ 塗鴉', newConv: '＋ 轉換 GIF / 圖片 / 影片', count: (n, max) => `${n} / ${max} 件`, frames: (n) => (n > 1 ? `${n} 格動畫` : '靜態圖'),
+    newDraw: '＋ 塗鴉', newConv: '＋ 轉換 GIF / 圖片 / 影片', count: (n, max, f, fmax) => `${n} / ${max} 件・已用 ${f} / ${fmax} 格`, frames: (n) => (n > 1 ? `${n} 格動畫` : '靜態圖'),
     inIl: '穿插', setMain: '設為主畫面', unsetMain: '取消主畫面', isMain: '主畫面', del: '刪除', delSure: '再按一次確認', empty: '還沒有作品',
     draw: '塗鴉', rotate: '請把手機橫過來拿，畫布才會出現', rotateSub: '如果畫面沒有跟著轉，請關閉手機的螢幕方向鎖定。', pen: '畫筆', erase: '橡皮擦', invert: '反相', clear: '清除', name: '名稱', drawName: (n) => `塗鴉 ${n}`,
     conv: '轉換成點陣', pick: '選擇 GIF、圖片或影片', fit: '縮放', fits: { cover: '填滿（裁切）', contain: '完整顯示', stretch: '拉伸' },
     off: '位置', th: '亮度門檻', dither: '抖動（照片適用）', inv: '反相', speed: '播放速度', fps: '每秒擷取',
     info2: (n, ms, cut) => `${n} 格・一輪 ${(ms / 1000).toFixed(1)} 秒${cut ? `（超過 ${cut} 格，只取前段）` : ''}`, loading: '讀取中…',
-    errors: { name: '請輸入名稱（最多 24 bytes，約 8 個中文字）', frames: '畫面資料不正確', delays: '每格時間不正確', full: '作品已滿（最多 32 件）',
+    errors: { name: '請輸入名稱（最多 24 bytes，約 8 個中文字）', frames: '畫面資料不正確', delays: '每格時間不正確', full: '作品已滿（最多 32 件）', space: '空間不足（全部作品合計最多 7000 格）',
       file: '無法讀取這個檔案', clockStyle: '時鐘樣式不正確', info: '輪播設定不正確', interlude: '穿插動畫設定不正確', main: '主畫面設定不正確', petAlert: '怪獸提醒設定不正確', digitFont: '數字字型不正確',
       text: '文字不正確（最多 300 bytes，約 100 個中文字）', bitmap: '點陣資料不正確', breaks: '分頁資料不正確', at: '時刻不正確', px: '字高不正確', mode: '播放方式不正確', speed: '速度不正確' },
   },
@@ -1140,9 +1140,9 @@ function renderDisplay() {
     <div class="btns"><button class="btn" data-act="ilAll">${T.all}</button></div>
     <div class="actions"><button class="btn primary block" data-act="saveIl">${STR.save}</button><div class="ok" data-msg="il"></div></div>`)}
     ${pane('works', `
-    <div class="btns" style="padding-top:8px"><button class="btn primary" data-act="newDraw" ${D.works.length >= D.limits.works ? 'disabled' : ''}>${T.newDraw}</button>
-      <button class="btn primary" data-act="newConv" ${D.works.length >= D.limits.works ? 'disabled' : ''}>${T.newConv}</button></div>
-    <p class="foot">${T.count(D.works.length, D.limits.works)}</p>
+    <div class="btns" style="padding-top:8px"><button class="btn primary" data-act="newDraw" ${D.works.length >= D.limits.works || framesLeft() < 1 ? 'disabled' : ''}>${T.newDraw}</button>
+      <button class="btn primary" data-act="newConv" ${D.works.length >= D.limits.works || framesLeft() < 1 ? 'disabled' : ''}>${T.newConv}</button></div>
+    <p class="foot">${T.count(D.works.length, D.limits.works, D.limits.totalFrames - framesLeft(), D.limits.totalFrames)}</p>
     ${D.works.length ? '' : `<div class="placeholder">${T.empty}</div>`}
     <div class="works-grid">${D.works.map((w) => { const isMain = m.mode === 'work' && m.work === w.id; return `
       <div class="card work ${isMain ? 'main' : ''}">${frameSvg(w.thumb)}
@@ -1168,6 +1168,9 @@ function renderDisplay() {
     <div class="ok actions" data-msg="tickers"></div>`)}`;
 }
 const dflash = (k, text) => { const el = $('displayBox').querySelector(`[data-msg="${k}"]`); if (el) { el.textContent = text; setTimeout(() => { el.textContent = ''; }, 2500); } };
+// 這次還能放幾格：單件上限與全部作品剩餘格數取小的
+const framesLeft = () => D.limits.totalFrames - D.works.reduce((s, w) => s + w.frames, 0);
+const framesMax = () => Math.max(1, Math.min(D.limits.frames, framesLeft()));
 const dispErr = (r) => STR.disp.errors[r.json && r.json.error] || errText(r.json && r.json.error);
 async function postDisplay(body, msgKey) {
   const r = await api('POST', '/api/display', body);
@@ -1446,7 +1449,7 @@ $('cvFile').onchange = async () => {
   } catch (err) { $('cvErr').textContent = STR.disp.errors.file; $('cvInfo').textContent = ''; }
 };
 function loadGif(bytes) {
-  const g = decodeGif(bytes), max = D.limits.frames;
+  const g = decodeGif(bytes), max = framesMax();
   const full = document.createElement('canvas'); full.width = g.width; full.height = g.height;
   const fg = full.getContext('2d'), src = [];
   for (const f of g.frames.slice(0, max)) {
@@ -1470,7 +1473,7 @@ function loadVideo(file) {
     vid.onerror = () => reject(new Error('video'));
     vid.onloadeddata = async () => {
       if (!isFinite(vid.duration) || !vid.videoWidth) { reject(new Error('video')); return; }   // 讀不到長度 / 尺寸的影片
-      const fps = cvOpt.fps, max = D.limits.frames, total = Math.max(1, Math.floor(vid.duration * fps)), n = Math.min(total, max), src = [];
+      const fps = cvOpt.fps, max = framesMax(), total = Math.max(1, Math.floor(vid.duration * fps)), n = Math.min(total, max), src = [];
       for (let k = 0; k < n; k++) {
         await new Promise((ok) => { vid.onseeked = ok; vid.currentTime = Math.min(vid.duration - 0.001, k / fps); });
         const c = smallCanvas(vid.videoWidth, vid.videoHeight); c.getContext('2d').drawImage(vid, 0, 0, c.width, c.height); src.push(c);
