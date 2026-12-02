@@ -2,6 +2,15 @@
 
 ## 未發佈
 
+### 正式韌體第六階段：作品與跑馬燈
+* 分區表 `firmware/ikea_clock/partitions.csv`：韌體 A / B 各 1728 KB、檔案區（LittleFS）576 KB；`setup_ide_partition.py` 改為「IKEA Clock (2 x 1728 KB OTA)」並取代舊設定；改裝指南的編譯指令同步更新。韌體 1.62 MB（91%）。
+* 作品改為限制總容量（模擬器先改）：全部作品合計最多 7000 格，超過回 `space`；網頁顯示已用格數，轉換 GIF / 影片只取剩餘格數。OTA 檔案上限改為 1728 KB。
+* `DeviceApi.h`：移植 `/api/works`、`/api/tickers`，畫面設定與遠端測試改用實際的作品 / 跑馬燈清單；比對測試 494 步（含重開機後重新載入）。
+* 主程式：穿插清單可播作品與跑馬燈、跑馬燈固定時刻、主畫面設為作品（時間依設定短暫出現，按任一鍵顯示時間）；`/api/system` 多回報檔案區用量。
+
+### 文件：畫面預覽
+* `docs/GALLERY.md`（含英文版）：實機已運作畫面的 GIF，由 `simulator/tools/export_gallery.js` 從模擬器產生。
+
 ### 文件：直接接線選項
 * 改裝指南第三節新增「接線邏輯」說明；第五步新增「要不要用電位轉換模組」：比較直接接（kobebeefg、FLYGLINJE 的做法）與經模組的風險，並導向 [`Pixel-Propeller/FLYGLINJE`](https://github.com/Pixel-Propeller/FLYGLINJE)。電位轉換模組由「必裝」改為「建議」。已對照三個上游的說明：kobebeefg（同為 XIAO ESP32-C6）與 FLYGLINJE 直接接，皆提到閃爍時把 `D44` 換成 `1N5408` 降低顯示供電；VIPnytt wiki 要求顯示線與 Data 接耐 5V 的腳位。
 

@@ -512,7 +512,7 @@ arduino-cli upload  --fqbn esp32:esp32:XIAO_ESP32C6 -p /dev/cu.usbmodemXXXX firm
 
 ### 2. 配置自訂分區表（關鍵步驟）
 
-由於專案包含中英文字型、網頁 UI 與動畫彩蛋，體積超過預設大小，必須使用自訂分區：
+由於專案包含中英文字型、網頁 UI 與動畫彩蛋，體積超過預設大小，必須使用自訂分區。分區表已放在 `firmware/ikea_clock/partitions.csv`（韌體 A / B 各 1728 KB 供無線更新、檔案區 576 KB 存作品與跑馬燈），Arduino 會自動使用；只需要讓 IDE 知道韌體的大小上限：
 
 * 執行專案隨附的 Python 腳本：
   
@@ -521,7 +521,10 @@ arduino-cli upload  --fqbn esp32:esp32:XIAO_ESP32C6 -p /dev/cu.usbmodemXXXX firm
   ```
 
 * 重新打開 Arduino IDE，在選單 **「工具」$\rightarrow$「Partition Scheme」** 中勾選：
-  `IKEA Clock (2 x 1920 KB OTA)`。
+  `IKEA Clock (2 x 1728 KB OTA)`。
+
+> [!NOTE]
+> 從舊版分區（2 x 1920 KB）更新時，第一次開機會自動格式化檔案區；Wi-Fi、鬧鐘與設定存在另一區，不受影響。
 
 ### 3. 硬體測試韌體
 
@@ -549,7 +552,7 @@ arduino-cli upload  --fqbn esp32:esp32:XIAO_ESP32C6 -p /dev/cu.usbmodemXXXX firm
 ### 4. 正式韌體
 
 1. 用 USB-C 連接線將 XIAO ESP32-C6 接上電腦（要同時插時鐘 USB，先插電腦、後插時鐘，見總表下方的注意事項）。
-2. 打開 `firmware/ikea_clock/ikea_clock.ino`，按下上傳燒錄（Arduino IDE 要選分區「IKEA Clock (2 x 1920 KB OTA)」；命令列：`arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32C6 --build-property build.partitions=min_spiffs --build-property upload.maximum_size=1966080 firmware/ikea_clock`，上傳同上）。目前完成：時鐘畫面與樣式、按鍵、蜂鳴器、溫濕度、配網熱點與 NTP 對時、鬧鐘（含主題動畫、貪睡、錯過提示）、穿插動畫、手機設定頁；怪獸模式、作品 / 跑馬燈與無線更新還在移植。
+2. 打開 `firmware/ikea_clock/ikea_clock.ino`，按下上傳燒錄（Arduino IDE 要選分區「IKEA Clock (2 x 1728 KB OTA)」；命令列：`arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32C6 --build-property upload.maximum_size=1769472 firmware/ikea_clock`，上傳同上）。目前完成：時鐘畫面與樣式、按鍵、蜂鳴器、溫濕度、配網熱點與 NTP 對時、鬧鐘（含主題動畫、貪睡、錯過提示）、穿插動畫、手機設定頁、作品與跑馬燈；怪獸模式與無線更新還在移植。
 3. 插上時鐘的 USB，確認時鐘畫面、8 顆按鍵與溫濕度。
 
 ### 5. 首次配網與日常使用

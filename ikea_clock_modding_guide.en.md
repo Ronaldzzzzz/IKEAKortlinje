@@ -496,7 +496,7 @@ arduino-cli upload  --fqbn esp32:esp32:XIAO_ESP32C6 -p /dev/cu.usbmodemXXXX firm
 
 ### 2. Custom partition table (important)
 
-The project includes fonts, the web UI and the alarm animations, which are larger than the default partition allows, so a custom partition scheme is required:
+The project includes fonts, the web UI and the alarm animations, which are larger than the default partition allows, so a custom partition scheme is required. The partition table is already in `firmware/ikea_clock/partitions.csv` (two 1728 KB firmware slots for wireless updates and a 576 KB file area for artworks and tickers), and Arduino uses it automatically; the IDE only needs to know the firmware size limit:
 
 * Run the Python script that comes with the project:
 
@@ -504,7 +504,10 @@ The project includes fonts, the web UI and the alarm animations, which are large
   python3 firmware/setup_ide_partition.py
   ```
 * Reopen Arduino IDE and select under **Tools → Partition Scheme**:
-  `IKEA Clock (2 x 1920 KB OTA)`.
+  `IKEA Clock (2 x 1728 KB OTA)`.
+
+> [!NOTE]
+> When updating from the old partition layout (2 x 1920 KB), the file area is formatted automatically on the first boot. Wi-Fi, alarms and settings are stored in a separate area and are kept.
 
 ### 3. Hardware test firmware
 
@@ -530,7 +533,7 @@ After soldering, flash `firmware/hwtest/hwtest.ino` first. It needs no Wi-Fi cre
 ### 4. Main firmware
 
 1. Connect the XIAO ESP32-C6 to the computer with a USB-C cable (to have the clock's USB in as well, plug the computer in first and the clock second; see the note below the wiring table).
-2. Open `firmware/ikea_clock/ikea_clock.ino` and click Upload (in Arduino IDE pick the partition scheme "IKEA Clock (2 x 1920 KB OTA)"; command line: `arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32C6 --build-property build.partitions=min_spiffs --build-property upload.maximum_size=1966080 firmware/ikea_clock`, upload as above). Done so far: clock face and styles, buttons, buzzer, temperature / humidity, Wi-Fi setup hotspot and NTP time sync, alarms (with themed animations, snooze and the missed-alarm hint), interlude animations and the phone settings page; the monster mode, artworks / tickers and wireless updates are still being ported.
+2. Open `firmware/ikea_clock/ikea_clock.ino` and click Upload (in Arduino IDE pick the partition scheme "IKEA Clock (2 x 1728 KB OTA)"; command line: `arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32C6 --build-property upload.maximum_size=1769472 firmware/ikea_clock`, upload as above). Done so far: clock face and styles, buttons, buzzer, temperature / humidity, Wi-Fi setup hotspot and NTP time sync, alarms (with themed animations, snooze and the missed-alarm hint), interlude animations, the phone settings page, and artworks and tickers; the monster mode and wireless updates are still being ported.
 3. Plug in the clock's USB and check the clock face, all 8 buttons and the temperature / humidity.
 
 ### 5. First Wi-Fi setup and everyday use

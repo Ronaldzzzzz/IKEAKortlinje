@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-IKEA KORTLINJE 時鐘專用：自動安裝 2 x 1920 KB OTA 分區表至 Arduino IDE ESP32 開發板設定中。
+IKEA KORTLINJE 時鐘專用：在 Arduino IDE 的 Partition Scheme 選單加入「IKEA Clock (2 x 1728 KB OTA)」。
+分區表本身放在 firmware/ikea_clock/partitions.csv (Arduino 會自動使用)，這個選項只是讓 IDE 知道韌體上限 1728 KB。
 支援 macOS, Windows 與 Linux 之 Arduino 15 路徑自動偵測。
 """
 import os
@@ -34,24 +35,25 @@ def install_partition(core_dir: Path):
     content = boards_local.read_text(encoding='utf-8') if boards_local.exists() else ''
 
     snippet = '''
-# BEGIN IKEA PIXEL CLOCK (2 x 1920 KB OTA)
-XIAO_ESP32C6.menu.PartitionScheme.ikea_clock=IKEA Clock (2 x 1920 KB OTA)
+# BEGIN IKEA PIXEL CLOCK (2 x 1728 KB OTA)
+XIAO_ESP32C6.menu.PartitionScheme.ikea_clock=IKEA Clock (2 x 1728 KB OTA)
 XIAO_ESP32C6.menu.PartitionScheme.ikea_clock.build.partitions=min_spiffs
-XIAO_ESP32C6.menu.PartitionScheme.ikea_clock.upload.maximum_size=1966080
-
-esp32c3.menu.PartitionScheme.ikea_clock=IKEA Clock (2 x 1920 KB OTA)
-esp32c3.menu.PartitionScheme.ikea_clock.build.partitions=min_spiffs
-esp32c3.menu.PartitionScheme.ikea_clock.upload.maximum_size=1966080
+XIAO_ESP32C6.menu.PartitionScheme.ikea_clock.upload.maximum_size=1769472
 # END IKEA PIXEL CLOCK
 '''
-    if '# BEGIN IKEA PIXEL CLOCK' in content:
-        print(f"已安裝過分區表設定：{boards_local}")
-        return True
+    # 舊版 (2 x 1920 KB) 的設定整段換掉
+    start, end = content.find('# BEGIN IKEA PIXEL CLOCK'), content.find('# END IKEA PIXEL CLOCK')
+    if start >= 0 and end > start:
+        if '1769472' in content[start:end]:
+            print(f"已安裝過分區表設定：{boards_local}")
+            return True
+        content = content[:start].rstrip('\n') + content[end + len('# END IKEA PIXEL CLOCK'):]
+        print("已移除舊版 (2 x 1920 KB) 設定")
 
     content += snippet
     boards_local.write_text(content, encoding='utf-8')
     print(f"成功安裝自訂分區表至：{boards_local}")
-    print("請重新啟動 Arduino IDE，並在「工具」->「Partition Scheme」中選取「IKEA Clock (2 x 1920 KB OTA)」。")
+    print("請重新啟動 Arduino IDE，並在「工具」->「Partition Scheme」中選取「IKEA Clock (2 x 1728 KB OTA)」。")
     return True
 
 if __name__ == '__main__':

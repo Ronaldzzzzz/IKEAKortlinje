@@ -6,7 +6,9 @@
  * 階段 3：網頁 API (DeviceApi.h，移植自 simulator/device_api.js)：鬧鐘清單、配對、設定、系統資訊、Log。
  * 階段 4：畫面設定 (/api/display)：時鐘樣式、數字字型、日期 / 星期輪播、穿插動畫排程；夜間調暗；AM / PM 指示燈。
  * 階段 5：鬧鐘響鈴 (13 主題 / 隨機 / 簡單響法)、貪睡、解除反轉彩蛋、錯過提示；遠端測試 (/api/test)。
- * 尚未包含：作品 / 跑馬燈、OTA、怪獸模式 (依規格書第八節逐步加入)。
+ * 階段 6：作品 / 跑馬燈 (/api/works、/api/tickers，存在檔案區 LittleFS)：穿插播放、跑馬燈固定時刻、主畫面作品。
+ *   分區表 partitions.csv：韌體 A / B 各 1728 KB、檔案區 576 KB。
+ * 尚未包含：OTA、怪獸模式 (依規格書第八節逐步加入)。
  *
  * 時間來源：NTP (規格書第五節 3-1：校時前不顯示時間，改顯示連線中 / 熱點畫面)。
  * 序列埠指令：f = 清除存的 Wi-Fi 並重開機。
@@ -15,6 +17,7 @@
  *   CYCLE 切換時鐘樣式、BRIGHTNESS 亮度 1~8 循環 (都會存進設定)，其他鍵只嗶一聲並在序列埠顯示鍵名。
  *   配對驗證碼顯示中按任一鍵 = 作廢驗證碼 (規格書第五節第 4 點)。
  *   穿插動畫播放中、日期 / 星期輪播中：任一鍵回到時鐘 (吃掉這次按鍵，與模擬器相同)。
+ *   主畫面為作品、正在播作品：任一鍵顯示時間 showSec 秒。
  *   鬧鐘響鈴中：SNOOZE (頂部最左) = 貪睡，其他任一鍵 = 解除 (作者 2026-11-30)。
  *   時鐘上有錯過提示：任一鍵確認 (吃掉這次按鍵)。
  *
@@ -28,6 +31,7 @@
 #include "esp_ota_ops.h"
 #include "nvs.h"
 #include <Preferences.h>
+#include <LittleFS.h>
 
 #include "PinSettings.h"
 #include "KortlinjeHardware.h"
@@ -74,6 +78,19 @@ static const char *DEFAULT_SETTINGS =
 static ClockFace::InfoConfig infoCfg = ClockFace::INFO_DEFAULT;
 static ClockFace::DigitFont digitFont = ClockFace::FONT_DEFAULT;
 static Interlude::SchedConfig schedCfg;
+static ClockFace::MainConfig mainCfg = {false, 0, true, 5, 10};
+static int mainLoadedId = -1;                  // 主畫面作品已載入的 id (-1 = 要重新載入)
+static int64_t mainKeyUntil = 0;               // 主畫面為作品時：按鍵後顯示時間到幾點 (當地秒)
+static int mainFailedId = -1;                  // 讀不到畫格的作品，不要每一格都重讀
+
+// 穿插清單的字串 → 排程代碼：動畫 Id、WORK_BASE + 作品 id、TICKER_BASE + 跑馬燈 id
+static int interludeCode(const std::string &s) {
+  const bool work = s.rfind("work:", 0) == 0, ticker = s.rfind("ticker:", 0) == 0;
+  if (!work && !ticker) return Interlude::idFromName(s.c_str());
+  const long n = atol(s.c_str() + (work ? 5 : 7));
+  if (n < 1 || n >= 1000) return -1;
+  return (work ? Interlude::WORK_BASE : Interlude::TICKER_BASE) + (int)n;
+}
 static bool nightOn = false;
 static int nightFrom = 23 * 60, nightTo = 7 * 60, nightLevel = 0, dayLevel = 5;
 
@@ -124,10 +141,25 @@ static void applyEffects() {
     schedCfg.nIds = 0;
     if (const Value *ids = c->get("ids"))
       for (const Value &x : ids->arr) {
-        const int id = x.isStr() ? Interlude::idFromName(x.s.c_str()) : -1;   // 作品 / 跑馬燈尚未移植
+        const int id = x.isStr() ? interludeCode(x.s) : -1;
         if (id >= 0 && schedCfg.nIds < 64) schedCfg.ids[schedCfg.nIds++] = (int16_t)id;
       }
   }
+  // 主畫面：時鐘或作品 (時間短暫出現)
+  mainCfg = {false, 0, true, 5, 10};
+  if (const Value *m = settings.get("main")) {
+    const Value *mode = m->get("mode"), *w = m->get("work"), *ts = m->get("timeShow"), *e = m->get("everyMin"), *s = m->get("showSec");
+    if (mode && mode->isStr() && mode->s == "work" && w && w->isNum()) {
+      mainCfg.work = true;
+      mainCfg.workId = (int)w->asInt();
+      mainCfg.timeShowInterval = !(ts && ts->isStr() && ts->s == "key");
+      if (e && e->isNum()) mainCfg.everyMin = (int)e->asInt();
+      if (s && s->isNum()) mainCfg.showSec = (int)s->asInt();
+    }
+  }
+  mainLoadedId = -1;
+  mainFailedId = -1;
+  mainKeyUntil = 0;
 }
 
 // 當地時間的 epoch 秒 (= 模擬器的 nowSec - getTimezoneOffset()*60)：輪播與排程都以它對齊
@@ -179,7 +211,20 @@ static bool renderPairCode(uint32_t ms) {
 }
 
 // ---------- 穿插動畫與日期 / 星期輪播 ----------
+// 穿插可以是內建動畫 (player)、作品 (ilWork) 或跑馬燈 (ilTicker)，同時只會播一個
 static Interlude::Player player;
+static Interlude::WorkPlayer ilWork, mainWork;
+static Interlude::TickerPlayer ilTicker;
+enum IlKind : uint8_t { IL_NONE, IL_ANIM, IL_WORK, IL_TICKER };
+static IlKind ilKind = IL_NONE;
+static std::vector<uint8_t> ilFrames, mainFrames, tickerBits;
+static std::vector<uint16_t> ilDelays, mainDelays, tickerBreaks;
+static Interlude::TickerClock tickerClock;
+static bool mainShowingWork = false;           // 主畫面作品正在畫面上 (按鍵 = 顯示時間)
+static int64_t screenLocalSec = 0;             // 最近一次畫面的當地秒 (按鍵顯示時間用)
+static bool ilActive() { return ilKind != IL_NONE; }
+static void ilStop() { player.stop(); ilKind = IL_NONE; }
+static bool ilStartCode(int code, const char *why);   // 定義在 api 之後
 static Interlude::Schedule sched;
 static Interlude::Rng ilRng(esp_random());
 static ClockFace::InfoResult info = {ClockFace::PAGE_CLOCK, -1};
@@ -224,7 +269,7 @@ static void handleAlarmEvents(const AlarmSchedule::Event *ev, uint8_t n) {
     if (e.type == AlarmSchedule::EV_RING) {
       const AlarmSchedule::Alarm *a = static_cast<const AlarmSchedule::Scheduler &>(alarms).find(e.id);
       ringingId = e.id;
-      player.stop();
+      ilStop();
       if (a && a->style == AlarmSchedule::STYLE_SIMPLE) startSimple();
       else startTheme(a && a->style == AlarmSchedule::STYLE_THEME ? a->theme : -1);
     } else if (e.type != AlarmSchedule::EV_DISMISSED && ringingId == e.id) {
@@ -260,6 +305,28 @@ struct ClockHost : DeviceApi::Host {
   void log(const std::string &text) override { logLine(text); }
   void showPairCode(const std::string &code, int sec) override { pairCode = code; pairTotal = sec * 1000u; pairUntil = millis() + pairTotal; }
   void hidePairCode() override { pairCode.clear(); releasePairLamps(); }
+  // 作品 / 跑馬燈：檔案區 (LittleFS)。先寫暫存檔再改名，空間不足時舊檔不會被截斷
+  std::string fileGet(const char *p) override {
+    if (!LittleFS.exists(p)) return "";
+    File f = LittleFS.open(p, "r");
+    if (!f) return "";
+    std::string s;
+    s.resize(f.size());
+    const size_t n = f.read((uint8_t *)&s[0], s.size());
+    f.close();
+    s.resize(n);
+    return s;
+  }
+  bool fileSet(const char *p, const std::string &v) override {
+    const std::string tmp = std::string(p) + ".tmp";
+    File f = LittleFS.open(tmp.c_str(), "w");
+    if (!f) return false;
+    const size_t n = f.write((const uint8_t *)v.data(), v.size());
+    f.close();
+    if (n != v.size()) { LittleFS.remove(tmp.c_str()); return false; }
+    return LittleFS.rename(tmp.c_str(), p);
+  }
+  void fileRemove(const char *p) override { if (LittleFS.exists(p)) LittleFS.remove(p); }
   // NVS 鍵長上限 15 字元：DEVICES_KEY 對應到 "dev"
   std::string storageGet(const char *) override { return std::string(prefs.getString("dev", "").c_str()); }
   void storageSet(const char *, const std::string &v) override { prefs.putString("dev", v.c_str()); }
@@ -304,6 +371,8 @@ struct ClockHost : DeviceApi::Host {
     ntp.set("last", Value::num(ntpLast));
     o.set("ntp", ntp);
     o.set("mode", Value::str("CLOCK"));
+    o.set("fsUsed", Value::num(LittleFS.usedBytes()));
+    o.set("fsTotal", Value::num(LittleFS.totalBytes()));
     nvs_stats_t st;
     if (nvs_get_stats(nullptr, &st) == ESP_OK) {
       o.set("nvsUsed", Value::num(st.used_entries * 32));
@@ -316,15 +385,15 @@ struct ClockHost : DeviceApi::Host {
   bool apMode() override { return net.logic.mode == NetSetup::AP; }
   // 遠端測試 (模擬器 runRemoteTest)；怪獸指令要等怪獸模式移植
   bool runTest(const std::string &cmd) override {
-    if (cmd.rfind("theme:", 0) == 0) { player.stop(); ringingId = 0; startTheme(atoi(cmd.c_str() + 6)); return true; }
-    if (cmd == "simple") { player.stop(); ringingId = 0; startSimple(); return true; }
+    if (cmd.rfind("theme:", 0) == 0) { ilStop(); ringingId = 0; startTheme(atoi(cmd.c_str() + 6)); return true; }
+    if (cmd == "simple") { ilStop(); ringingId = 0; startSimple(); return true; }
     if (cmd == "missed") { alarms.testMissed(now()); return true; }
     if (cmd.rfind("interlude:", 0) == 0) {
       if (mode != M_CLOCK) return false;
-      const int id = Interlude::idFromName(cmd.c_str() + 10);
-      if (id < 0 || !player.start(id, ilRng.next(), nullptr)) return false;   // 怪獸串場需要怪獸
-      logLine(std::string("穿插動畫：") + DisplayData::ANIM_NAMES[id] + "（遠端試播）");
-      return true;
+      const int code = interludeCode(cmd.substr(10));
+      if (code < 0) return false;
+      ilStop();
+      return ilStartCode(code, "遠端試播");      // 怪獸串場需要怪獸 (目前回 false)
     }
     return false;
   }
@@ -332,6 +401,47 @@ struct ClockHost : DeviceApi::Host {
 static void logLine(const std::string &text) { logBuf.add((uint32_t)time(nullptr), text); Serial.printf("[log] %s\n", text.c_str()); }
 static ClockHost apiHost;
 static DeviceApi::Api api(apiHost, alarms);
+
+// 開始一段穿插：code = 動畫 Id / WORK_BASE + 作品 id / TICKER_BASE + 跑馬燈 id (模擬器 startInterlude)
+static bool ilStartCode(int code, const char *why) {
+  std::string name;
+  if (code >= Interlude::TICKER_BASE) {
+    const Value *t = api.findTicker(code - Interlude::TICKER_BASE);
+    if (!t) return false;
+    tickerBits = DeviceApi::b64Decode(t->get("b64")->s);
+    tickerBreaks.clear();
+    for (const Value &b : t->get("breaks")->arr) tickerBreaks.push_back((uint16_t)b.asInt());
+    const std::string &sp = t->get("speed")->s;
+    ilTicker.start(tickerBits.data(), (int)t->get("w")->asInt(), (int)t->get("h")->asInt(), tickerBreaks.data(), (int)tickerBreaks.size(),
+                   t->get("mode")->s == "scroll", sp == "slow" ? Interlude::TICKER_SLOW : sp == "fast" ? Interlude::TICKER_FAST : Interlude::TICKER_MID);
+    player.stop();
+    ilKind = IL_TICKER;
+    name = "跑馬燈「" + t->get("text")->s + "」";
+  } else if (code >= Interlude::WORK_BASE) {
+    const DeviceApi::Api::WorkMeta *w = api.findWork(code - Interlude::WORK_BASE);
+    if (!w || !api.loadWork(w->id, ilFrames, ilDelays)) return false;
+    ilWork.start(ilFrames.data(), ilDelays.data(), (int)ilDelays.size());
+    player.stop();
+    ilKind = IL_WORK;
+    name = "作品「" + w->name + "」";
+  } else {
+    if (code >= Interlude::ID_COUNT || !player.start(code, ilRng.next(), nullptr)) return false;
+    ilKind = IL_ANIM;
+    name = DisplayData::ANIM_NAMES[code];
+  }
+  apiHost.log("穿插動畫：" + name + "（" + why + "）");
+  return true;
+}
+
+// 主畫面作品：需要時才從檔案區載入畫格
+static bool mainWorkReady() {
+  if (mainLoadedId == mainCfg.workId) return true;
+  if (mainFailedId == mainCfg.workId || !api.findWork(mainCfg.workId)) return false;
+  if (!api.loadWork(mainCfg.workId, mainFrames, mainDelays)) { mainFailedId = mainCfg.workId; return false; }
+  mainWork.start(mainFrames.data(), mainDelays.data(), (int)mainDelays.size());
+  mainLoadedId = mainCfg.workId;
+  return true;
+}
 
 static const char *keyName(Key k) {
   static const char *N[] = {"NONE", "SNOOZE", "ALARM_TOP", "BRIGHTNESS", "CYCLE", "SET", "ALARM_REAR", "PLUS", "MINUS"};
@@ -410,20 +520,36 @@ static void renderScreen(uint32_t ms) {
   const ClockFace::Time t = now();
   display.setIndicator(IND_AM, t.h < 12);
   display.setIndicator(IND_PM, t.h >= 12);
-  if (player.active()) {
-    // 穿插動畫：整個畫面換成動畫 (時鐘畫面只給數字崩解當素材)
-    static uint8_t ilClock[ClockFace::N];
-    memset(ilClock, 0, sizeof(ilClock));
-    ClockFace::render(ilClock, style, t, digitFont);
-    const Interlude::Input in{ilClock, t.h * 60 + t.m};
-    static uint32_t lastMs = 0;
-    const uint32_t dt = lastMs ? (ms - lastMs < 250 ? ms - lastMs : 250) : 0;
-    lastMs = ms;
-    player.advance(dt, in);
-    player.render(frame, in);
-    if (player.done()) { player.stop(); lastMs = 0; apiHost.log("穿插動畫結束（播完）"); }
+  static uint32_t lastMs = 0;
+  const uint32_t dt = lastMs ? (ms - lastMs < 250 ? ms - lastMs : 250) : 0;
+  lastMs = ms;
+  screenLocalSec = localSec;
+  if (ilActive()) {
+    // 穿插動畫：整個畫面換成動畫 / 作品 / 跑馬燈 (時鐘畫面只給數字崩解當素材)
+    bool done;
+    if (ilKind == IL_ANIM) {
+      static uint8_t ilClock[ClockFace::N];
+      memset(ilClock, 0, sizeof(ilClock));
+      ClockFace::render(ilClock, style, t, digitFont);
+      const Interlude::Input in{ilClock, t.h * 60 + t.m};
+      player.advance(dt, in);
+      player.render(frame, in);
+      done = player.done();
+    } else if (ilKind == IL_WORK) { ilWork.advance(dt); ilWork.render(frame); done = ilWork.done(); }
+    else { ilTicker.advance(dt); ilTicker.render(frame); done = ilTicker.done(); }
+    if (done) { ilStop(); apiHost.log("穿插動畫結束（播完）"); }
     return;
   }
+  if (mainCfg.work && !ClockFace::mainShowsTime(mainCfg, localSec, mainKeyUntil) && mainWorkReady()) {
+    // 主畫面為作品：循環播放；時間只在 mainShowsTime 為真時出現
+    if (mainWork.done()) mainWork.start(mainFrames.data(), mainDelays.data(), (int)mainDelays.size());
+    mainWork.advance(dt);
+    mainWork.render(frame);
+    info = {ClockFace::PAGE_CLOCK, -1};
+    mainShowingWork = true;
+    return;
+  }
+  mainShowingWork = false;
   info = ClockFace::infoPage(infoCfg, localSec, infoDismissedCycle);
   if (info.page == ClockFace::PAGE_DATE) ClockFace::renderDate(frame, t, infoCfg.dateFormat);
   else if (info.page == ClockFace::PAGE_WEEKDAY) ClockFace::renderWeekday(frame, t, infoCfg.weekdayFormat);
@@ -460,6 +586,7 @@ void setup() {
   net.begin(tzSetting());
   alarms.begin();
   apiHost.begin();
+  if (!LittleFS.begin(true)) Serial.println("LittleFS mount failed");   // 第一次 (或分區變更後) 會自動格式化
   api.begin();
   net.authorizer = [](const String &token) { return api.authorize(token.c_str()) >= 0; };
   net.apiHandler = [](const String &method, const String &path, const String &body, const String &token, String &json) {
@@ -485,7 +612,8 @@ void loop() {
     else if (mode == M_ALARM) {}                                       // 反轉彩蛋播放中：不理會
     else if (api.pairShowing()) api.cancelPair("時鐘按鍵");             // 這次按鍵不做其他事
     else if (alarms.missedCount()) { alarms.ackAllMissed(); logLine("錯過鬧鐘提示已在時鐘上確認"); }
-    else if (player.active()) { player.stop(); apiHost.log("穿插動畫結束（按鍵）"); }
+    else if (ilActive()) { ilStop(); apiHost.log("穿插動畫結束（按鍵）"); }
+    else if (mainShowingWork) { mainKeyUntil = screenLocalSec + mainCfg.showSec; mainShowingWork = false; }   // 主畫面作品：按鍵顯示時間
     else if (info.page != ClockFace::PAGE_CLOCK) infoDismissedCycle = info.cycle;
     else if (k == KEY_CYCLE) {
       style = (ClockFace::Style)((style + 1) % ClockFace::STYLE_COUNT);
@@ -542,10 +670,26 @@ void loop() {
       handleAlarmEvents(ev, alarms.tick((uint32_t)nowSec, ev, 8));
     }
     if (!net.logic.setupNoTime() && mode == M_CLOCK) {
-      const Interlude::SchedContext ctx{!player.active() && !api.pairShowing(), isNightDim(localSec), false, nullptr, 0};
-      const int id = Interlude::scheduleTick(schedCfg, sched, localSec, ctx, ilRng);
-      if (id >= 0 && id < Interlude::ID_COUNT && player.start(id, ilRng.next(), nullptr)) {
-        apiHost.log(std::string("穿插動畫：") + DisplayData::ANIM_NAMES[id] + (lt.tm_min == 0 && lt.tm_sec < 2 ? "（整點）" : "（排程）"));
+      // 跑馬燈固定時刻 (優先於一般排程；主畫面是作品時照樣播)
+      const bool pairing = api.pairShowing(), night = isNightDim(localSec);
+      Interlude::TickerTime tt[DeviceApi::MAX_TICKERS];
+      uint16_t tids[DeviceApi::MAX_TICKERS], wids[DeviceApi::MAX_WORKS];
+      int nt = 0, nw = 0;
+      for (const Value &t : api.tickers().arr) {
+        if (nt >= DeviceApi::MAX_TICKERS) break;
+        const Value *at = t.get("at");
+        const int id = (int)t.get("id")->asInt();
+        tt[nt] = {(uint16_t)id, (int16_t)(at && at->isStr() ? hhmmMin(at) : -1)};
+        tids[nt++] = (uint16_t)id;
+      }
+      for (const DeviceApi::Api::WorkMeta &w : api.works()) if (nw < DeviceApi::MAX_WORKS) wids[nw++] = (uint16_t)w.id;
+      const int tid = Interlude::tickerTimeTick(tt, nt, tickerClock, localSec, {!ilActive() && !pairing, night, schedCfg.nightQuiet});
+      if (tid >= 0) ilStartCode(tid, "固定時刻");
+      else {
+        // 主畫面是作品時不穿插 (主次對調)
+        const Interlude::SchedContext ctx{!(ilActive() || pairing || mainCfg.work), night, false, wids, nw, tids, nt};
+        const int id = Interlude::scheduleTick(schedCfg, sched, localSec, ctx, ilRng);
+        if (id >= 0) ilStartCode(id, lt.tm_min == 0 && lt.tm_sec < 2 ? "整點" : "排程");
       }
     }
   }
