@@ -1,0 +1,182 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="960" viewBox="0 0 980 960">
+<!-- 無文字接線示意圖：說明與圖例寫在 ikea_clock_modding_guide.md -->
+<rect width="980" height="960" fill="#ffffff"/>
+<rect x="770" y="40" width="170" height="880" rx="10" fill="#2b2b2b"/>
+<text x="855" y="65" font-family="Menlo,Consolas,monospace" font-size="18" font-weight="bold" fill="#fff" text-anchor="middle">XIAO</text>
+<text x="855" y="85" font-family="Menlo,Consolas,monospace" font-size="13" font-weight="normal" fill="#ccc" text-anchor="middle">ESP32-C6</text>
+<circle cx="770" cy="90" r="6" fill="#d9a400"/>
+<text x="784" y="95" font-family="Menlo,Consolas,monospace" font-size="15" font-weight="bold" fill="#fff" text-anchor="start">D7</text>
+<circle cx="770" cy="120" r="6" fill="#d9a400"/>
+<text x="784" y="125" font-family="Menlo,Consolas,monospace" font-size="15" font-weight="bold" fill="#fff" text-anchor="start">D8</text>
+<circle cx="770" cy="150" r="6" fill="#d9a400"/>
+<text x="784" y="155" font-family="Menlo,Consolas,monospace" font-size="15" font-weight="bold" fill="#fff" text-anchor="start">D9</text>
+<circle cx="770" cy="180" r="6" fill="#d9a400"/>
+<text x="784" y="185" font-family="Menlo,Consolas,monospace" font-size="15" font-weight="bold" fill="#fff" text-anchor="start">D10</text>
+<circle cx="770" cy="285" r="6" fill="#d9a400"/>
+<text x="784" y="290" font-family="Menlo,Consolas,monospace" font-size="15" font-weight="bold" fill="#fff" text-anchor="start">5V</text>
+<circle cx="770" cy="330" r="6" fill="#d9a400"/>
+<text x="784" y="335" font-family="Menlo,Consolas,monospace" font-size="15" font-weight="bold" fill="#fff" text-anchor="start">D5</text>
+<circle cx="770" cy="360" r="6" fill="#d9a400"/>
+<text x="784" y="365" font-family="Menlo,Consolas,monospace" font-size="15" font-weight="bold" fill="#fff" text-anchor="start">D6</text>
+<circle cx="770" cy="390" r="6" fill="#d9a400"/>
+<text x="784" y="395" font-family="Menlo,Consolas,monospace" font-size="15" font-weight="bold" fill="#fff" text-anchor="start">D3</text>
+<circle cx="770" cy="420" r="6" fill="#d9a400"/>
+<text x="784" y="425" font-family="Menlo,Consolas,monospace" font-size="15" font-weight="bold" fill="#fff" text-anchor="start">D4</text>
+<circle cx="770" cy="525" r="6" fill="#d9a400"/>
+<text x="784" y="530" font-family="Menlo,Consolas,monospace" font-size="15" font-weight="bold" fill="#fff" text-anchor="start">GND</text>
+<circle cx="770" cy="560" r="6" fill="#d9a400"/>
+<text x="784" y="565" font-family="Menlo,Consolas,monospace" font-size="15" font-weight="bold" fill="#fff" text-anchor="start">D2</text>
+<circle cx="770" cy="610" r="6" fill="#d9a400"/>
+<text x="784" y="615" font-family="Menlo,Consolas,monospace" font-size="15" font-weight="bold" fill="#fff" text-anchor="start">D0</text>
+<circle cx="770" cy="720" r="6" fill="#d9a400"/>
+<text x="784" y="725" font-family="Menlo,Consolas,monospace" font-size="15" font-weight="bold" fill="#fff" text-anchor="start">D1</text>
+<circle cx="770" cy="840" r="6" fill="#d9a400"/>
+<text x="784" y="845" font-family="Menlo,Consolas,monospace" font-size="15" font-weight="bold" fill="#fff" text-anchor="start">3V3</text>
+<circle cx="770" cy="890" r="6" fill="#d9a400"/>
+<text x="784" y="895" font-family="Menlo,Consolas,monospace" font-size="15" font-weight="bold" fill="#fff" text-anchor="start">MTCK</text>
+<line x1="360" y1="215" x2="360" y2="455" stroke="#d22" stroke-width="4"/>
+<line x1="360" y1="215" x2="360" y2="455" stroke="#d22" stroke-width="4"/>
+<line x1="385" y1="245" x2="385" y2="800" stroke="#222" stroke-width="4"/>
+<line x1="620" y1="215" x2="620" y2="840" stroke="#e05a9a" stroke-width="4"/>
+<rect x="30" y="78" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
+<text x="42" y="95" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">U3-3  CLK1</text>
+<line x1="270" y1="90" x2="440" y2="90" stroke="#e08a00" stroke-width="3"/>
+<line x1="560" y1="90" x2="770" y2="90" stroke="#e08a00" stroke-width="3"/>
+<rect x="30" y="108" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
+<text x="42" y="125" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">U3-4  DA1</text>
+<line x1="270" y1="120" x2="440" y2="120" stroke="#e08a00" stroke-width="3"/>
+<line x1="560" y1="120" x2="770" y2="120" stroke="#e08a00" stroke-width="3"/>
+<rect x="30" y="138" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
+<text x="42" y="155" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">U3-5  CLK2</text>
+<line x1="270" y1="150" x2="440" y2="150" stroke="#e08a00" stroke-width="3"/>
+<line x1="560" y1="150" x2="770" y2="150" stroke="#e08a00" stroke-width="3"/>
+<rect x="30" y="168" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
+<text x="42" y="185" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">U3-6  DA2</text>
+<line x1="270" y1="180" x2="440" y2="180" stroke="#e08a00" stroke-width="3"/>
+<line x1="560" y1="180" x2="770" y2="180" stroke="#e08a00" stroke-width="3"/>
+<rect x="30" y="318" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
+<text x="42" y="335" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">U3-7  CLK3</text>
+<line x1="270" y1="330" x2="440" y2="330" stroke="#e08a00" stroke-width="3"/>
+<line x1="560" y1="330" x2="770" y2="330" stroke="#e08a00" stroke-width="3"/>
+<rect x="30" y="348" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
+<text x="42" y="365" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">U3-8  DA3</text>
+<line x1="270" y1="360" x2="440" y2="360" stroke="#e08a00" stroke-width="3"/>
+<line x1="560" y1="360" x2="770" y2="360" stroke="#e08a00" stroke-width="3"/>
+<rect x="30" y="378" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
+<text x="42" y="395" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">U6  EN</text>
+<line x1="270" y1="390" x2="440" y2="390" stroke="#8e44ad" stroke-width="3"/>
+<line x1="560" y1="390" x2="770" y2="390" stroke="#8e44ad" stroke-width="3"/>
+<rect x="30" y="408" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
+<text x="42" y="425" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">U6  DATA</text>
+<line x1="270" y1="420" x2="440" y2="420" stroke="#8e44ad" stroke-width="3"/>
+<line x1="560" y1="420" x2="770" y2="420" stroke="#8e44ad" stroke-width="3"/>
+<line x1="360" y1="215" x2="440" y2="215" stroke="#d22" stroke-width="3"/>
+<circle cx="360" cy="215" r="5" fill="#d22"/>
+<line x1="385" y1="245" x2="440" y2="245" stroke="#222" stroke-width="3"/>
+<circle cx="385" cy="245" r="5" fill="#222"/>
+<line x1="560" y1="215" x2="620" y2="215" stroke="#e05a9a" stroke-width="3"/>
+<circle cx="620" cy="215" r="5" fill="#e05a9a"/>
+<line x1="360" y1="455" x2="440" y2="455" stroke="#d22" stroke-width="3"/>
+<circle cx="360" cy="455" r="5" fill="#d22"/>
+<line x1="385" y1="485" x2="440" y2="485" stroke="#222" stroke-width="3"/>
+<circle cx="385" cy="485" r="5" fill="#222"/>
+<line x1="560" y1="455" x2="620" y2="455" stroke="#e05a9a" stroke-width="3"/>
+<circle cx="620" cy="455" r="5" fill="#e05a9a"/>
+<rect x="440" y="62" width="120" height="196" rx="6" fill="#e9f1fb" stroke="#4a7bd0" stroke-width="2"/>
+<text x="500.0" y="81" font-family="Menlo,Consolas,monospace" font-size="16" font-weight="bold" fill="#4a7bd0" text-anchor="middle">A</text>
+<text x="446" y="95" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="normal" fill="#4a7bd0" text-anchor="start">HV1</text>
+<text x="554" y="95" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="#4a7bd0" fill="#222" text-anchor="end">LV1</text>
+<text x="446" y="125" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="normal" fill="#4a7bd0" text-anchor="start">HV2</text>
+<text x="554" y="125" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="#4a7bd0" fill="#222" text-anchor="end">LV2</text>
+<text x="446" y="155" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="normal" fill="#4a7bd0" text-anchor="start">HV3</text>
+<text x="554" y="155" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="#4a7bd0" fill="#222" text-anchor="end">LV3</text>
+<text x="446" y="185" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="normal" fill="#4a7bd0" text-anchor="start">HV4</text>
+<text x="554" y="185" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="#4a7bd0" fill="#222" text-anchor="end">LV4</text>
+<text x="446" y="220" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="normal" fill="#4a7bd0" text-anchor="start">HV</text>
+<text x="554" y="220" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="#4a7bd0" fill="#222" text-anchor="end">LV</text>
+<text x="446" y="250" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="normal" fill="#4a7bd0" text-anchor="start">GND</text>
+<rect x="440" y="302" width="120" height="196" rx="6" fill="#e9f1fb" stroke="#4a7bd0" stroke-width="2"/>
+<text x="500.0" y="321" font-family="Menlo,Consolas,monospace" font-size="16" font-weight="bold" fill="#4a7bd0" text-anchor="middle">B</text>
+<text x="446" y="335" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="normal" fill="#4a7bd0" text-anchor="start">HV1</text>
+<text x="554" y="335" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="#4a7bd0" fill="#222" text-anchor="end">LV1</text>
+<text x="446" y="365" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="normal" fill="#4a7bd0" text-anchor="start">HV2</text>
+<text x="554" y="365" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="#4a7bd0" fill="#222" text-anchor="end">LV2</text>
+<text x="446" y="395" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="normal" fill="#4a7bd0" text-anchor="start">HV3</text>
+<text x="554" y="395" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="#4a7bd0" fill="#222" text-anchor="end">LV3</text>
+<text x="446" y="425" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="normal" fill="#4a7bd0" text-anchor="start">HV4</text>
+<text x="554" y="425" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="#4a7bd0" fill="#222" text-anchor="end">LV4</text>
+<text x="446" y="460" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="normal" fill="#4a7bd0" text-anchor="start">HV</text>
+<text x="554" y="460" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="#4a7bd0" fill="#222" text-anchor="end">LV</text>
+<text x="446" y="490" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="normal" fill="#4a7bd0" text-anchor="start">GND</text>
+<rect x="30" y="273" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
+<text x="42" y="290" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">P1  V</text>
+<line x1="270" y1="285" x2="770" y2="285" stroke="#d22" stroke-width="4"/>
+<circle cx="360" cy="285" r="5" fill="#d22"/>
+<rect x="30" y="513" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
+<text x="42" y="530" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">P1  G</text>
+<line x1="270" y1="525" x2="770" y2="525" stroke="#222" stroke-width="4"/>
+<circle cx="385" cy="525" r="5" fill="#222"/>
+<rect x="30" y="548" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
+<text x="42" y="565" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">U3-19  BUZ</text>
+<line x1="270" y1="560" x2="770" y2="560" stroke="#1a8a3a" stroke-width="3"/>
+<rect x="30" y="598" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
+<text x="42" y="615" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">TOP-KEY  2</text>
+<circle cx="254" cy="610" r="7" fill="#d22" stroke="#555"/>
+<line x1="270" y1="610" x2="770" y2="610" stroke="#2e6fd0" stroke-width="3"/>
+<rect x="30" y="628" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
+<text x="42" y="645" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">TOP-KEY  3</text>
+<circle cx="254" cy="640" r="7" fill="#222" stroke="#555"/>
+<line x1="270" y1="640" x2="620" y2="640" stroke="#e05a9a" stroke-width="3"/>
+<circle cx="620" cy="640" r="5" fill="#e05a9a"/>
+<rect x="30" y="658" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
+<text x="42" y="675" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">TOP-KEY  1</text>
+<circle cx="254" cy="670" r="7" fill="#fff" stroke="#555"/>
+<line x1="270" y1="670" x2="385" y2="670" stroke="#222" stroke-width="3"/>
+<circle cx="385" cy="670" r="5" fill="#222"/>
+<rect x="30" y="708" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
+<text x="42" y="725" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">POWER P1  2</text>
+<circle cx="254" cy="720" r="7" fill="#222" stroke="#555"/>
+<line x1="270" y1="720" x2="770" y2="720" stroke="#2e6fd0" stroke-width="3"/>
+<rect x="30" y="738" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
+<text x="42" y="755" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">POWER P1  1</text>
+<circle cx="254" cy="750" r="7" fill="#2e6fd0" stroke="#555"/>
+<line x1="270" y1="750" x2="620" y2="750" stroke="#e05a9a" stroke-width="3"/>
+<circle cx="620" cy="750" r="5" fill="#e05a9a"/>
+<rect x="30" y="768" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
+<text x="42" y="785" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">POWER P1  3</text>
+<circle cx="254" cy="780" r="7" fill="#d22" stroke="#555"/>
+<line x1="270" y1="780" x2="385" y2="780" stroke="#222" stroke-width="3"/>
+<circle cx="385" cy="780" r="5" fill="#222"/>
+<rect x="30" y="798" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
+<text x="42" y="815" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">POWER P1  4  BAT+</text>
+<circle cx="254" cy="810" r="7" fill="#fff" stroke="#555"/>
+<text x="288" y="815" font-family="Helvetica,Arial,sans-serif" font-size="20" font-weight="bold" fill="#d22" text-anchor="start">✗</text>
+<line x1="620" y1="840" x2="770" y2="840" stroke="#e05a9a" stroke-width="4"/>
+<rect x="30" y="878" width="240" height="24" rx="4" fill="#f4f4f4" stroke="#bbb"/>
+<text x="42" y="895" font-family="Menlo,Consolas,monospace" font-size="14" font-weight="normal" fill="#222" text-anchor="start">Q3  B</text>
+<line x1="270" y1="890" x2="680" y2="890" stroke="#0f9a9a" stroke-width="3"/>
+<line x1="680" y1="840" x2="680" y2="850.0" stroke="#0f9a9a" stroke-width="3"/>
+<line x1="680" y1="880.0" x2="680" y2="890" stroke="#0f9a9a" stroke-width="3"/>
+<polyline points="680.0,850.0 688.0,855.0 672.0,860.0 688.0,865.0 672.0,870.0 688.0,875.0 680.0,880.0" fill="none" stroke="#0f9a9a" stroke-width="2.5"/>
+<circle cx="680" cy="840" r="5" fill="#e05a9a"/>
+<circle cx="680" cy="890" r="5" fill="#0f9a9a"/>
+<text x="666" y="870" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="normal" fill="#0f9a9a" text-anchor="end">470k</text>
+<line x1="680" y1="890" x2="707.0" y2="890" stroke="#0f9a9a" stroke-width="3"/>
+<line x1="743.0" y1="890" x2="770" y2="890" stroke="#0f9a9a" stroke-width="3"/>
+<polyline points="707.0,890.0 713.0,898.0 719.0,882.0 725.0,898.0 731.0,882.0 737.0,898.0 743.0,890.0" fill="none" stroke="#0f9a9a" stroke-width="2.5"/>
+<text x="708.5" y="875" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="normal" fill="#0f9a9a" text-anchor="middle">10k</text>
+<circle cx="750" cy="890" r="5" fill="#0f9a9a"/>
+<line x1="750" y1="890" x2="750" y2="912" stroke="#0f9a9a" stroke-width="3"/>
+<line x1="740" y1="912" x2="760" y2="912" stroke="#0f9a9a" stroke-width="3"/>
+<line x1="740" y1="918" x2="760" y2="918" stroke="#0f9a9a" stroke-width="3"/>
+<line x1="750" y1="918" x2="750" y2="930" stroke="#0f9a9a" stroke-width="3"/>
+<line x1="750" y1="930" x2="750" y2="940" stroke="#222" stroke-width="3"/>
+<line x1="739.0" y1="940" x2="761.0" y2="940" stroke="#222" stroke-width="2.5"/>
+<line x1="743.0" y1="946" x2="757.0" y2="946" stroke="#222" stroke-width="2.5"/>
+<line x1="747.0" y1="952" x2="753.0" y2="952" stroke="#222" stroke-width="2.5"/>
+<text x="736" y="920" font-family="Menlo,Consolas,monospace" font-size="12" font-weight="normal" fill="#0f9a9a" text-anchor="end">104</text>
+<line x1="385" y1="800" x2="385" y2="810" stroke="#222" stroke-width="3"/>
+<line x1="374.0" y1="810" x2="396.0" y2="810" stroke="#222" stroke-width="2.5"/>
+<line x1="378.0" y1="816" x2="392.0" y2="816" stroke="#222" stroke-width="2.5"/>
+<line x1="382.0" y1="822" x2="388.0" y2="822" stroke="#222" stroke-width="2.5"/>
+</svg>

@@ -27,37 +27,60 @@ The ESP32 version **does not support battery backup**: upstream battery backup n
 
 ## 2. Parts and tools (BOM)
 
-### 1. Parts (including suggested spares)
+### 1. Parts
 
-"Spares" are insurance: the parts most easily damaged or lost during the mod. Having one extra means you never have to stop and wait for a delivery.
+Parts that are easily damaged or lost during the mod, such as the controller board, the modules and the resistors / capacitors, are worth buying a spare of. Apart from the controller board they are all cheap, so a spare is good insurance against waiting for another order after a mistake. For resistors, consider a large assorted pack: it costs little more and is there whenever you need it.
 
-| Item | Suggested spec / model | Needed | Spares | Purpose / notes |
-|:--|:--|:-:|:-:|:--|
-| **Controller board** | **Seeed Studio XIAO ESP32-C6** (the version without soldered headers is best) | 1 | **+1** | About NT$ 345–450 in Taiwan. About 21×17.5 mm, fits inside the case; the 11 pins on the front are exactly enough for the required signals, and a pad on the back takes the optional light sensor. **The pins are not 5V tolerant**: one wrong measurement or wire can destroy it. |
-| **Level shifter** | **BSS138 bidirectional level shifter module** (often sold as "I2C level converter 3.3V-5V", with 10kΩ pull-ups on board) | 2 of the 4-channel version, or 1 of the 8-channel version | **+1** | Translates 8 lines between 3.3V and 5V: the 6 display signals plus Enable / Data of the temperature / humidity chip `U6`. **Recommended if step 4 measures a 5V pull-up**; the display lines can also be wired directly, with risks (see step 5). On my unit all 6 display lines measured a pull-up, and all 8 channels are used. |
-| **Resistors** | One 10kΩ, one 470kΩ (1/4W) | 1 of each | An assorted pack | Light sensor (optional): 470kΩ pull-up and 10kΩ protection (see step 7). If you use dividers instead of the level shifter, you also need 10kΩ / 20kΩ. Small parts are easy to lose. |
-| **Jumper wire** | **30AWG Kynar (wire-wrap) wire** or **30AWG extra-soft silicone wire** | 1 roll | **1–2 extra colours** | For jumpers to small pads; flexible, so it is less likely to tear pads off. Different colours help tell the 6 display wires and the button wires apart. |
-| **Insulating tape** | **Kapton high-temperature tape** | 1 roll | — | Holds jumper wires in place and insulates the back of the ESP32. |
-| **Heat-shrink tubing** | Small diameter, 1.5–2 mm | — | 1 small pack | Covers splices and resistors spliced into wires to prevent shorts. **Slide it onto the wire before twisting.** |
-| **Mounting tape / glue** | Thin double-sided foam tape, hot glue | A little | — | Foam tape sticks the ESP32 onto the main board (insulate with Kapton first); hot glue secures the jumper joints (see the note in step 5). |
-| **USB-C cable** | Must be a **data** cable | 1 | — | For the first flash of the XIAO; with a charge-only cable the computer will not see the board. |
-| **Low-melt desoldering alloy** | e.g. Chip Quik SMD1 | 1 kit | — | Only needed for method A of removing `U3` (no hot-air station); other methods need a hot-air station or a hobby knife instead (see step 3). One kit usually removes several chips. |
-| **Flux** | Paste or pen | 1 | — | Essential for removing chips and soldering fine wires. |
-| **Desoldering braid** | 2–3 mm wide | 1 roll | — | Cleans the pads after removal and removes leftover low-melt alloy. |
-| **Solder wire** | 0.6 mm or 0.8 mm | 1 roll | — | |
-| **USB power adapter** | **5V, at least 1A** | 1 | — | After the mod the clock is powered through its original USB cable; with Wi-Fi plus all LEDs on, a weak adapter may be unstable. |
-| KORTLINJE (optional) | Same clock | — | 1 | A spare in case a pad on the main board gets torn off; also lets you compare original voltages and signals. |
+| Item | Suggested spec / model | Needed | Purpose / notes |
+|:--|:--|:-:|:--|
+| ~~KORTLINJE~~ | (obviously) | 1 | |
+| **Controller board** | **Seeed Studio XIAO ESP32-C6** (the version without soldered headers is best) | 1 | About 21×17.5 mm, fits inside the case; the 11 pins on the front are exactly enough for the required signals, and a pad on the back takes the optional light sensor. **The pins are not 5V tolerant**: one wrong measurement or wire can destroy it. |
+| **Level shifter** | **BSS138 bidirectional level shifter module** (often sold as "I2C level converter 3.3V-5V", with 10kΩ pull-ups on board) | 2 of the 4-channel version, or 1 of the 8-channel version | Translates 8 lines between 3.3V and 5V: the 6 display signals plus Enable / Data of the temperature / humidity chip `U6`. **Recommended if step 4 measures a 5V pull-up**; the display lines can also be wired directly, with risks (see step 5). On my unit all 6 display lines measured a pull-up, and all 8 channels are used. |
+| **Resistors** | One 10kΩ, one 470kΩ (1/4W) | 1 of each | Light sensor (optional): 470kΩ pull-up and 10kΩ protection (see step 7). If you use dividers instead of the level shifter, you also need 10kΩ / 20kΩ. |
+| **Capacitor** | 104 (0.1µF) ceramic capacitor | 1 | Light sensor (optional): filters between `MTCK` and GND so the ADC reading is stable (see step 7). |
 
 <p><img src="docs/images/photos/parts.webp" width="70%"></p>
 
-*My parts: 30AWG wire in several colours, 10kΩ / 20kΩ resistors, BSS138 level shifters, XIAO ESP32-C6, solder.*
+*My parts: XIAO ESP32-C6, BSS138 level shifters, 10kΩ / 20kΩ resistors, plus 30AWG wire in several colours and solder for the wiring. The 470kΩ resistor and 104 capacitor for the light sensor are not in the photo yet; the table above is authoritative for quantities.*
 
-### 2. Required tools (skip the ones you have)
+📷 **Photo to add**: once the 470kΩ resistor and 104 capacitor arrive, retake a full parts photo (per the table above).
 
-* **Temperature-controlled soldering iron** (fine conical or chisel/knife tip).
-* **Multimeter**: voltages must be measured before the ESP32 is soldered on (step 4); also used to check continuity.
-* **Precision tweezers**, **flush cutters**, **precision Phillips screwdriver**, plastic pry tool.
-* For removal methods C / D of `U3`, also a **hobby knife / fine needle** or a **hot-air station** (see step 3; a hot-air station is not required).
+### 2. Required tools and supplies (skip the ones you have)
+
+Everyday soldering tools and supplies; use whatever you already have.
+
+**Tools**
+
+| Item | Suggested spec | Notes |
+|:--|:--|:--|
+| **Temperature-controlled soldering iron** | Fine conical or chisel / knife tip | |
+| **Multimeter** | | Measure after every soldering step. |
+| **Hand tools** | Precision tweezers, flush cutters, precision Phillips screwdriver, plastic pry tool | |
+| **For removing `U3`** (pick one) | Low-melt desoldering alloy (e.g. Chip Quik SMD1), a hobby knife / fine needle, or a hot-air station | Depends on the method chosen in step 3; a hot-air station is not required. One kit of low-melt alloy usually removes several chips. |
+
+**Soldering supplies**
+
+| Item | Suggested spec | Notes |
+|:--|:--|:--|
+| **Solder wire** | 0.6 mm or 0.8 mm | |
+| **Flux** | Paste or pen | Essential for removing chips and soldering fine wires. |
+| **Desoldering braid** | 2–3 mm wide | Cleans the pads after removal and removes leftover low-melt alloy. |
+
+**Wiring and mounting**
+
+| Item | Suggested spec | Notes |
+|:--|:--|:--|
+| **Jumper wire** | **30AWG Kynar (wire-wrap) wire** or **30AWG extra-soft silicone wire**, plus 1–2 extra colours | For jumpers to small pads; flexible, so it is less likely to tear pads off. Different colours help tell the 6 display wires and the button wires apart. |
+| **Insulating tape** | **Kapton high-temperature tape** | Holds jumper wires in place and insulates the back of the ESP32. |
+| **Heat-shrink tubing** | Small diameter, 1.5–2 mm | Covers splices and resistors spliced into wires to prevent shorts. **Slide it onto the wire before twisting.** |
+| **Mounting tape / glue** | Thin double-sided foam tape, hot glue | Foam tape sticks the ESP32 onto the main board (insulate with Kapton first); hot glue secures the jumper joints (see the note in step 5). |
+
+**Other**
+
+| Item | Suggested spec | Notes |
+|:--|:--|:--|
+| **USB-C cable** | Must be a **data** cable | |
+| **USB power adapter** | **5V, at least 1A** | After the mod the clock is powered through its original USB cable; with Wi-Fi plus all LEDs on, a weak adapter may be unstable. |
 
 ---
 
@@ -78,6 +101,25 @@ The original brain is `U3`, which controls everything else over a few lines. The
 
 The one catch is **the voltage difference**: the main board is a 5V system, the ESP32 runs at 3.3V and its pins are not 5V tolerant. So measure every line first (step 4), then decide between a direct wire, a resistor divider or the level shifter.
 
+### Wiring diagram
+
+My build (display lines and `U6` through level shifters). Points on the clock are on the left, XIAO pins on the right; one straight line is one wire.
+
+<p><img src="docs/images/wiring.svg" width="100%"></p>
+
+| Label in the diagram | Meaning |
+|:--|:--|
+| `U3-3` – `U3-8`, `U3-19` | Pads left empty after removing `U3`; the number is the pin (steps 5 and 7) |
+| `U6 EN` / `U6 DATA` | Pins 9 / 10 of the temperature / humidity chip `U6`; it doesn't matter which is which, the hardware test firmware detects it |
+| `A` / `B` | The two 4-channel level shifters; `HV` faces the clock, `LV` faces the XIAO |
+| `TOP-KEY` / `POWER P1` + dot | Top / rear button ribbons (soldered to these two pad groups); the number is the pin, the dot is the factory wire colour |
+| `BAT+` ✗ | Cut short and insulate; not connected |
+| `P1 V` / `P1 G` | Factory programming pads; the XIAO takes 5V and GND from here (step 8) |
+| `Q3 B` | Light sensor: base of `Q3`, to `MTCK` on the back of the XIAO through the 470kΩ pull-up, 10kΩ protection resistor and 104 capacitor (step 7) |
+| Line colours | Orange = display, purple = temperature / humidity, green = buzzer, blue = button signals, teal = light, red = 5V, pink = 3V3, black = GND; a dot = joined |
+
+Without level shifters, drop `A` / `B` and join each `HV` end directly to the `LV` end with the same number (risks in step 5); `U6 DATA` must not be wired directly, use at least a 10kΩ / 20kΩ divider.
+
 ### Wiring table
 
 Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](https://github.com/VIPnytt/Kortlinje/wiki) ("LED panel diagram", "Buttons top / rear diagram", "USB cable diagram"). The firmware pin assignment is in `firmware/ikea_clock/PinSettings.h`.
@@ -90,7 +132,7 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
 | Buttons top | Top button ribbon **red wire** (pin 2) | **D0** (ADC) | |
 | +3.3 V | Top ribbon **black wire**, rear ribbon **blue wire** | **3V3** | The ESP32 powers the button divider lines |
 | 0 V | Top ribbon **white wire**, rear ribbon **red wire** | **GND** | |
-| Buttons rear | Rear button ribbon **black wire** (pin 2) | **D1** (ADC) | |
+| Buttons rear | Rear button ribbon (`POWER P1`) **black wire** (pin 2) | **D1** (ADC) | |
 | BAT+ | Rear ribbon **white wire** | Not connected | No battery backup; cut short and insulate |
 | Buzzer | Buzzer point next to `R31` on the right of the main board (I soldered to empty `U3` pad 19, the same net) | **D2** | Buzzer drive signal |
 | Enable | Enable point on the right of the main board (I used one of `U6` pins 9 / 10) | **D3** | Turns on the temperature / humidity chip `U6`; through the level shifter on my unit |
@@ -102,9 +144,11 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
 
 > [!CAUTION]
 > * The clock's 5V may only go to the XIAO's **5V pin**; connecting it to the **3V3 pin** destroys the ESP32.
-> * **The ESP32-C6 pins are not 5V tolerant** (the upstream RP2350 is). Any signal that might carry 5V (Data, Light) must be measured before soldering; see step 4.
+> * **The ESP32-C6 pins are not 5V tolerant** (the upstream RP2350 is). Any signal that might carry 5V must be measured before soldering; see step 4. The Data line of `U6` is driven by `U6` itself at close to 5V and must not be wired directly.
 > * Plugging in both USB cables needs the right **order** (with the XIAO powered from `P1`, step 8): **first the computer → XIAO USB-C, then the clock's USB**; unplug in reverse, clock's USB first. The XIAO's USB VBUS is tied directly to its 5V pin, so **plugging the computer in while the clock is already powered puts the clock's supply onto the computer's USB port (backfeed)**; my Mac disabled the port and could not see the XIAO. In the right order the computer's voltage is higher and `D46` blocks the clock's side, so nothing flows back. If you power the XIAO from VDD on `P2`, never plug in both.
-> * With only the XIAO's USB-C plugged in, power only reaches the `P1` side (`U6`, the level shifters). **The display chips' VDD is on the other side of `D46` and stays unpowered, so the display stays dark**; this is normal. Use the clock's USB to test the display.
+> * With only the XIAO's USB-C plugged in, power only reaches the `P1` side (`U6`, the level shifters). **The display chips' VDD is on the other side of `D46` and stays unpowered, so the display does not work properly.** Use the clock's USB to test the display.
+>   * You may see a **very faint image** on the display. That is not low voltage but "back-powering through the signal lines": the 10kΩ pull-ups on the level shifters' `HV` side go to 5V on `P1` and pull the display lines high; with the display chips unpowered, current flows through their input protection diodes into their VDD and lights the LEDs dimly. It is only a fraction of a mA per line, so a short while (e.g. while flashing) does no harm, but don't leave it like that for long. (My inference, not yet measured: with only the XIAO plugged in, the display VDD after `D44` should be just 1–2V.)
+>   * With both plugged in, **unplugging the clock's USB first** gives the same faint image for the same reason; it disappears once the XIAO's USB is unplugged too.
 > * **MTMS / MTDI** (GPIO4 / 5) on the back of the XIAO are boot strapping pins; do not use them. D6 / D7 send serial output at boot, so the display may flicker briefly; this is normal.
 
 ---
@@ -118,9 +162,9 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
 
 1. Undo the **2 screws** of the battery cover, lift it and slide it gently to the left to take it off; then undo the **5 screws** around the battery compartment. **Do not lift the back cover yet**; read item 2 first.
 
-   <p><img src="docs/images/photos/s1-battery-cover-screws.webp" width="49%"> <img src="docs/images/photos/s1-back-screws.webp" width="49%"></p>
+   <p><img src="docs/images/photos/s1-battery-cover-screws.webp" width="32%"> <img src="docs/images/photos/s1-cover-hooks.webp" width="32%"> <img src="docs/images/photos/s1-back-screws.webp" width="32%"></p>
 
-   *Left: the 2 battery cover screws. Right: the 5 back cover screws (red circles).*
+   *Image 1: the 2 battery cover screws. Image 2: the two small loops at the right end of the battery cover (red circles). Image 3: the 5 back cover screws (red circles).*
 
 2. Remove the back cover: **first press the left side back into place, then pry outwards from the right**.
 
@@ -132,7 +176,7 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
      1. If the left side has already been pulled open, press it **fully back** until the whole cover sits flat.
      2. Insert a flat screwdriver or plastic pry tool into the **right-hand seam** and push the right end of the cover **outwards**. This releases the pressure on the barb correctly and the cover comes free.
 
-   ![Cross-section of the case clip: wrong way on the left, right way on the right](docs/images/case-clip.svg)
+   <p><img src="docs/images/case-clip.svg" width="100%"></p>
 
    *Cross-section diagram, not to scale or exact shape; back cover at the top, front at the bottom.*
 
@@ -146,9 +190,9 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
    | ✗ Left | Pulling the left side first (red arrow): the cover pivots near the red dot, loop 1 is pressed against barb 2 and gets tighter |
    | ✓ Right | **A** press the left side fully back → **B** insert the screwdriver into the right-hand seam and pry the right side outwards; loop 1 slips off barb 2 |
 
-   <p><img src="docs/images/photos/s1-clips-inside.webp" width="49%"> <img src="docs/images/photos/s1-cover-hooks.webp" width="49%"></p>
+   <p><img src="docs/images/photos/s1-clips-inside.webp" width="70%"></p>
 
-   *Left: the right-hand side once open; the blue boxes are the loop on the cover (top) and the barb on the frame (right). Right: the two loops at the right end of the back cover (red circles).*
+   *The right-hand side once open; the blue boxes are the loop on the cover (top) and the barb on the frame (right).*
 
    > 📷 **Photo to be added**: the right-hand seam seen from outside and where the screwdriver goes in.
 
@@ -162,20 +206,30 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
    | Ribbon | Wire colour = signal | Later goes to the XIAO (step 6) |
    |:--|:--|:--|
    | **Top button ribbon** (3 wires) | red = Buttons top (pin 2) / black = +3.3 V / white = 0 V | red → **D0**, black → **3V3**, white → **GND** |
-   | **Rear button ribbon** (4 wires) | black = Buttons rear (pin 2) / blue = +3.3 V / red = 0 V / white = BAT+ | black → **D1**, blue → **3V3**, red → **GND**, white cut short and insulated |
+   | **Rear button ribbon** (`POWER P1`, 4 wires) | black = Buttons rear (pin 2) / blue = +3.3 V / red = 0 V / white = BAT+ | black → **D1**, blue → **3V3**, red → **GND**, white cut short and insulated |
 
-   Note that the colours mean different things in the two ribbons (red is the signal on the top ribbon but 0 V on the rear one). Separate them using one of these methods:
+   > [!CAUTION]
+   > **The colours mean different things in the two ribbons: do not wire by colour!** Red is the signal on the top ribbon but 0 V on the rear one, and black is swapped the same way. A mix-up means the buttons are not read, or can even short 3V3 straight to GND when a button is pressed. Label the wires or take a photo before detaching them, and wire by this table:
+   >
+   > | Colour | Top (3 wires) | Rear (4 wires) |
+   > |:--|:--|:--|
+   > | 🔴 Red | **Signal** → D0 | **0 V** → GND |
+   > | ⚫ Black | +3.3 V → 3V3 | **Signal** → D1 |
+   > | ⚪ White | 0 V → GND | BAT+ → cut short and insulate, **not connected** |
+   > | 🔵 Blue | — | +3.3 V → 3V3 |
+
+   Apart from the light sensor, the ribbons and chips on the main board are all **surface-soldered** (onto pads on the board surface; no through-holes and no plug-in connectors), so they can only be desoldered or cut:
 
    | Method | How | Pros and cons |
    |:--|:--|:--|
-   | **A. Desolder** (recommended) | Apply flux to the joint, heat with the iron while pulling the wire out with tweezers; clear leftover solder from the hole with braid | Ribbons keep their full length and nothing is left on the main board: the tidiest. They can also be soldered back later |
+   | **A. Desolder** (recommended) | Apply flux to the joint, heat with the iron until the solder is fully molten, then lift the wire gently with tweezers; wipe the leftover solder flat with braid. **Do not pull hard**: surface pads lift off easily under force | Ribbons keep their full length and nothing is left on the main board: the tidiest. They can also be soldered back later |
    | **B. Cut** | Cut close to the main board, leaving the ribbon as long as possible; trim the stubs on the main board flat and insulate them with tape | No heating of the main board, fastest; stubs remain on the main board |
-   | **C. Unplug** | If your ribbons are plugged into a connector (not soldered), unplug them and solder new wires to the ends or use Dupont adapters | Fully reversible; every unit seen by this project so far was soldered |
 
-   All three are electrically the same. The key point is that **the whole ribbon (including GND) goes to the ESP32**; do not leave some wires on the main board as kobebeefg did. The buttons are told apart by voltage level, so taking the divider's supply and ground directly from the ESP32 keeps the readings in step with the ESP32's analog reference and free from interference by other circuits on the main board.
-   <p><img src="docs/images/photos/s2-top-key-desoldered.webp" width="70%"></p>
+   Both are electrically the same. The key point is that **the whole ribbon (including GND) goes to the ESP32**. The buttons are told apart by voltage level, so taking the divider's supply and ground directly from the ESP32 keeps the readings in step with the ESP32's analog reference and free from interference by other circuits on the main board.
 
-   *The `TOP-KEY` holes (`K1` – `K3`) after desoldering the top ribbon with option A.*
+   <p><img src="docs/images/photos/s2-rear-key-desoldered.webp" width="70%"></p>
+
+   *The 4 `POWER P1` pads (shared by the rear buttons and battery power) after desoldering the rear ribbon with option A. `P2` (where the USB cable lands) is on the left; the `B1` – `B5` ribbon on the right stays as it is.*
 2. Leave the 5-wire ribbon of the front-right leg (`B1`–`B5`) and the USB cable (white / black / green) **as they are**.
 3. Using the wiki's "LED panel diagram", find `U1` / `U2` / `U4` (display chips), `U3` (original controller), `U6` (temperature / humidity), `R31` / `R32` / `R33`, and the Buzzer, Enable, Data, Light, VDD and GND points on the right of the main board.
    <p><img src="docs/images/photos/s2-board-overview.webp" width="70%"></p>
@@ -188,7 +242,7 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
    |:--|:--|
    | `U3 · REMOVE` | Original MCU, removed in step 3 |
    | `TOP-KEY · REMOVE` | Top button ribbon, separated from the board (the ribbon is kept) |
-   | `REAR KEY · REMOVE` | Rear button ribbon, separated from the board (the ribbon is kept) |
+   | `REAR KEY · REMOVE` | Rear button ribbon (`POWER P1`), separated from the board (the ribbon is kept) |
    | `P2 · KEEP` | USB cable (`CC` / `GND` / `VDD`), leave as is |
    | `B1–B5 · KEEP` | 5-wire ribbon of the front-right leg, leave as is |
    | `U1` / `U2` / `U4` | The three `VK1640` display drivers |
@@ -198,15 +252,12 @@ Signal names and locations follow the wiring diagrams in the [VIPnytt wiki](http
    | `R1/R37` | Display signal resistors of `U1` (step 5) |
    | `R31/Q1` | Buzzer driver area |
 
-   <p><img src="docs/images/photos/s2-p2-usb.webp" width="70%"></p>
-
-   *Close-up of the bottom right: `P2` is where the USB cable lands; the white connector next to it is the `B1` – `B5` ribbon of the front-right leg.*
 
 ### Step 3: Remove the original controller `U3`
 
 `U3` controls the display, the buzzer, the temperature / humidity chip `U6` and the light sensor. For the ESP32 to take over all the hardware, `U3` has to go; if it stays, both would drive the same lines at once, which can damage the chips.
 
-The removed `U3` is not reused, so it does not matter if it breaks; just **protect the pads on the main board**. Pick one of the following methods depending on your tools; the result is the same:
+The removed `U3` is not reused, so it does not matter if it breaks; just **protect the pads on the main board**. Through my own lack of experience and skill I tore pads off while removing it (see the photo below), so please don't copy that. Pick one of the following methods depending on your tools; the result is the same:
 
 | Method | Tools needed | Advantages | Watch out |
 |:--|:--|:--|:--|
@@ -219,10 +270,11 @@ The removed `U3` is not reused, so it does not matter if it breaks; just **prote
 Common steps:
 
 1. Apply flux to the pins first, then remove `U3` with the chosen method. **Do not yank it**: pulling before the solder is fully molten tears the pads off with it.
+
 2. Remove leftover solder with braid, and check with the multimeter that neighbouring pads are not shorted.
    <p><img src="docs/images/photos/s3-u3-removed.webp" width="49%"> <img src="docs/images/photos/s3-u3-lifted-pads.webp" width="49%"></p>
 
-   *Left: the `U3` pads after removal and cleaning. Right: pads I tore up while removing it.*
+   *Left: the `U3` pads after removal and cleaning (crystal `Y1` above, `C51` and `C52` to the upper left, `C49` to the lower right). Right: pads I tore up while removing it.*
 
    | Label | Meaning |
    |:--|:--|
@@ -231,32 +283,30 @@ Common steps:
    | `C51 · CUT`, `C49 · CUT` | The lifted copper broke the traces to decoupling capacitors `C51` / `C49`; clean away any copper debris and check that neither capacitor is shorted |
 
 > [!NOTE]
-> **Can I keep `U3`?** kobebeefg's approach keeps `U3` and only removes 6 resistors to cut the display signals, and cuts the button and buzzer wires. That gives you display, buttons and sound, but **temperature / humidity and the light sensor cannot be used** (`U3` still controls those lines, so the ESP32 cannot be connected to them), and the buzzer can only be driven directly by the ESP32 (see the risk in step 7). This guide does not use that approach.
+> **Can I keep `U3`?** kobebeefg's approach keeps `U3` and only removes 6 resistors to cut the display signals, and cuts the button and buzzer wires. That gives you display, buttons and sound, but **temperature / humidity and the light sensor cannot be used** (`U3` still controls those lines, so the ESP32 cannot be connected to them), and the buzzer is driven directly by the ESP32 instead. This guide wants to keep temperature / humidity and the light sensor, so it removes `U3`.
 
 ### Step 4: Power-on measurements (before soldering the ESP32, required)
 
-The ESP32-C6 pins are not 5V tolerant, so you need to know the voltage of each signal first. With `U3` removed and the ESP32 not yet connected, power the clock through its original USB cable:
-
-| Measure (against GND) | How | Result → what to do |
-|:--|:--|:--|
-| `CLK1`–`CLK3`, `DA1`–`DA3` | Measure directly | About 0 V (floating) → connect directly. **4 V or more → there is a pull-up on the board; the level shifter is recommended** (for the risks of a direct connection see step 5) |
-| Light | Find the light sensor (a phototransistor on my unit) and measure **both legs** against GND; shine a torch on it, then cover it with a **card** (not your hand: touching the circuit picks up noise) | One leg 0 V (ground) and the other clearly following the light: highest reading below 3.6 V → connect directly; about 4.5–5 V → put 10kΩ in series and 20kΩ to ground as a divider. **Other leg near 0 V and jumping around (even negative when touched) → the light circuit was powered by `U3`; power it from the ESP32 instead** (step 7) |
-| Data | First connect only the XIAO's 5V / GND (step 8), then briefly connect the Enable point to the XIAO's 3V3 with a wire and read the highest value on Data | Same as above |
-| VDD | Measure directly | About 5 V; confirms the supply point is correct |
-
-Write the values down, unplug the USB cable and continue.
-
-> [!NOTE]
-> **Measured on my unit (for reference only; batches may differ)**: `VDD` 5.03 V; `CLK1`–`CLK3`, `DA1`–`DA3` all 4.82 V (pull-ups on the board → all 6 lines go through the level shifter); `SDA` / `SCK` next to `U6` 0 V (`U6` not enabled yet, normal); one end of `R33` 4.05 V, unchanged by light (the Power line); the light point about 0–0.55 V, drifting slightly with light (powered from the ESP32 instead, see step 7).
+The ESP32-C6 pins are not 5V tolerant, so check the voltages on the main board before soldering it on. With `U3` removed and the ESP32 not yet connected, power the clock through its original USB cable, clip the black probe to `GND` on `P2`, measure the numbered points in the photo and compare with my values:
 
 <p><img src="docs/images/photos/s4-measure-points.webp" width="70%"></p>
 
-| Label | Measurement point |
-|:--|:--|
-| `1 P2 · VDD / GND` | Power; clip the black probe to `GND` |
-| `2 U1 · R1 / R37`, `3 U2 · R4 / R12`, `4 U4 · R77 / R78` | The two resistors next to each display driver → `CLK` / `DA` (measure both ends, note the higher value) |
-| `5 U6 · SDA / SCK` | Test pads next to `U6` |
-| `6 R32 / R33` | I first took this for the light sensor; it turned out to be the Power line (see the measurements above) |
+| No. | Measurement point | My value | What it means |
+|:-:|:--|:--|:--|
+| 1 | `VDD` on `P2` | 5.03 V | Main board supply is fine |
+| 2–4 | The two resistors next to each display driver: `R1` / `R37` for `U1`, `R4` / `R12` for `U2`, `R77` / `R78` for `U4` (measure both ends, note the higher value) | All 6 at 4.82 V | The display lines have 5V pull-ups → level shifter recommended (step 5) |
+| 5 | `SDA` / `SCK` next to `U6` | 0 V | `U6` not enabled yet, normal; **do not solder** to these |
+| 6 | One end of `R32` / `R33` | 4.05 V, unchanged by light | The Power line, not the light sensor; **not connected** |
+| — | Light (base of `Q3`, see step 7) | 0–0.55 V, drifting slightly with light | No bias once `U3` is gone, normal; powered from the ESP32 instead (step 7) |
+
+Unplug the USB cable afterwards and continue.
+
+> [!WARNING]
+> **If your readings are far from the table, stop and check before soldering the ESP32:**
+> * `VDD` clearly below 5V: try another USB cable or power adapter, and make sure the black probe is on `GND`.
+> * Any point above `VDD`: the measurement is wrong; recheck the probe position and the meter range.
+> * Display lines near 0V: your unit may have no pull-ups and can be wired directly (step 5); but first make sure you measured the two ends of the resistor and the probe did not touch a neighbouring part.
+> * The light point changes a lot with light and goes above 3.3V: your light circuit differs from mine; use a divider (10kΩ in series, 20kΩ to ground) before connecting the ESP32.
 
 ### Step 5: Solder the 6 display signal wires
 
@@ -321,7 +371,7 @@ Write the values down, unplug the USB cable and continue.
 
    <p><img src="docs/images/photos/s5-u3-wires.webp" width="49%"> <img src="docs/images/photos/s5-u3-glued.webp" width="49%"></p>
 
-   *Left: 6 wires soldered to `U3` pins 3 – 8 (yellow = CLK, white = DA). Right: secured with hot glue. Check again afterwards that adjacent pins are not shorted.*
+   *Left: 6 wires soldered to `U3` pins 3 – 8 (yellow = CLK, white = DA). Right: secured with hot glue. Check again afterwards that adjacent pins are not shorted. Note: I left too much bare wire exposed on these joints; make sure yours are properly insulated.*
 
    <p><img src="docs/images/photos/s5-shifter.webp" width="49%"> <img src="docs/images/photos/s5-shifter-a-hv.webp" width="49%"></p>
 
@@ -332,7 +382,7 @@ Write the values down, unplug the USB cable and continue.
 ### Step 6: Button ribbons
 
 1. **Top ribbon**: red → **D0**, black → **3V3**, white → **GND**.
-2. **Rear ribbon**: black → **D1**, blue → **3V3**, red → **GND**; cut the white wire (BAT+) short and insulate it.
+2. **Rear ribbon** (`POWER P1`): black → **D1**, blue → **3V3**, red → **GND**; cut the white wire (BAT+) short and insulate it.
 3. If the ribbons are too short, extend them with thin wire and cover each splice with heat-shrink. When extending, you can switch to "red = 3V3, black = GND, white = signal" so the colours are harder to misread later (my approach).
 4. The 3V3 and GND wires of both ribbons don't all need to fit into the XIAO's holes: twist and solder the 3V3 wires together, do the same for GND, and run one wire from each splice to the XIAO, so every hole takes just one wire.
 5. Leave the rear button wires until last: they are short, and the space gets tight once the back cover is in place.
@@ -351,23 +401,25 @@ Write the values down, unplug the USB cable and continue.
 
    <p><img src="docs/images/photos/s6-gnd-twist.webp" width="49%"> <img src="docs/images/photos/s6-gnd-done.webp" width="49%"></p>
 
-   *Top left: rear ribbon extended; the white wire (BAT+) is cut and wrapped in Kapton. Top right: the 3V3 splice under heat shrink, with one red lead to the XIAO. Bottom left: the GND splice (black wires from board B, top and rear plus one lead), soldered but not yet shrunk. Bottom right: heat shrink done.*
+   *Top left: rear ribbon extended; the white wire (BAT+) is cut and wrapped in Kapton. Top right: the 3V3 splice under heat shrink, with one red lead to the XIAO; the resistor in the photo is the light sensor pull-up (step 7), so ignore it if you are not fitting the light sensor. Bottom left: the GND splice (black wires from board B, top and rear plus one lead), soldered but not yet shrunk. Bottom right: heat shrink done.*
 
 ### Step 7: Buzzer, temperature / humidity, light sensor
 
-1. Buzzer point → **D2**. This point goes to the transistor on the main board that drives the buzzer, and the transistor supplies the buzzer current. **Do not** wire the buzzer directly to the ESP32 as kobebeefg did: the buzzer may need more current than an ESP32 pin can supply, and the back-EMF when the coil switches off can damage the pin.
-2. Enable point → **D3**; Data point → **D4**. I route them through level shifter B (see step 5); without a shifter, decide on a divider based on step 4. It doesn't matter if you can't tell which wire is which: the hardware test firmware detects it and prints the result.
+1. Buzzer point → **D2**. This point goes to the transistor on the main board that drives the buzzer, and the transistor supplies the buzzer current. This guide keeps that transistor, so the ESP32 only sends the signal and never drives the buzzer directly, which keeps the load on its pin minimal.
+2. Enable point → **D3**; Data point → **D4**. I route them through level shifter B (see step 5); without a shifter, use at least a 10kΩ / 20kΩ divider. It doesn't matter if you can't tell which wire is which: the hardware test firmware detects it and prints the result.
 3. (Optional) Light point → **MTCK** pad on the back of the XIAO. The back pads are tiny; tin them before soldering the fine wire, then tape the wire down with Kapton so a tug cannot rip the pad off.
 
    On my unit the light sensor is a **phototransistor** (it conducts in one direction only), connected between the base of `Q3` and GND. `U3` used to bias it; with `U3` removed, the ESP32 has to power it:
 
    ```
    XIAO 3V3 ──[470kΩ]──┬── Light (base of Q3)
-                       └──[10kΩ]── XIAO MTCK
+                       └──[10kΩ]──┬── XIAO MTCK
+                                  └──[104]── GND
    ```
 
    * The 470kΩ is the pull-up. In light the phototransistor conducts and pulls the voltage down; in the dark the base of `Q3` clamps it at about 0.6V. The firmware reads it with the lowest ADC range (0 dB).
    * The 10kΩ is protection: it limits the current into the ESP32.
+   * The 104 (0.1µF) capacitor sits between `MTCK` and GND: with such a large pull-up, the ADC sampling easily disturbs the voltage, and the capacitor keeps the reading stable. **Not yet verified on my unit.**
    * **The pull-up must not be too small**: I first used 10kΩ, and in light the phototransistor (about 30kΩ) could not pull it down, so the reading stayed at 0.6V. With no pull-up the point floats: about 0V in light, random readings in the dark (even negative when touched).
    * The phototransistor measured on my unit (meter on the 2MΩ range, red probe on the base): about 1.2MΩ dark, about 30kΩ lit; `OL` with the probes swapped.
    * The 470kΩ value is calculated from those readings and **has not yet been verified on my unit**; expect about 0.6V dark and about 0.2V lit.
@@ -397,7 +449,7 @@ Write the values down, unplug the USB cable and continue.
 3. Before powering up, use the multimeter's continuity beeper to check that 5V, 3V3 and GND are not connected to each other and that neighbouring pins have no solder bridges.
    <p><img src="docs/images/photos/s8-p1.webp" width="49%"> <img src="docs/images/photos/s8-board-glued.webp" width="49%"></p>
 
-   *Left: `G` (black) and `V` (brown) on `P1`. Solid-core wire takes solder poorly: tin it first and raise the temperature; my first `V` joint was cold and had to be redone. Right: every joint on the main board covered in hot glue.*
+   *Left: `G` (black) and `V` (brown) on `P1`. Solid-core wire takes solder poorly: tin it first and raise the temperature; my first `V` joint was cold and had to be redone; this photo shows what not to do. Right: every joint on the main board covered in hot glue.*
 
    <p><img src="docs/images/photos/s8-xiao-left.webp" width="49%"> <img src="docs/images/photos/s8-xiao-right.webp" width="49%"></p>
 
@@ -409,7 +461,7 @@ Write the values down, unplug the USB cable and continue.
 
    <p><img src="docs/images/photos/s8-battery-bay.webp" width="70%"></p>
 
-   *The wire opening of the battery compartment is too small, so the shifters and XIAO sit on the main board layer instead; the battery compartment is no longer used.*
+   *The opening into the battery compartment is small, so the shifters and XIAO may not fit in there; the XIAO's wires are also soldered in from the top, so there may not be enough height either. For now I've placed the shifters and XIAO on the main board layer, because I don't want to cut the case yet; if I later decide to enlarge the opening, the battery compartment is an option.*
 
 ---
 
