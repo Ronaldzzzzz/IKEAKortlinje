@@ -10,7 +10,8 @@
 ```
 ├── ikea_clock_modding_guide.md      硬體改裝指南 (材料、接線、燒錄、OTA)
 ├── retro_clock_features_spec.md     功能規格書 (13 大主題、像素怪獸、軟體架構、延後事項)
-├── docs/images/                     教學圖片與示意圖（photos/ = 改裝實拍）
+├── docs/GALLERY.md                  畫面預覽 (GIF)
+├── docs/images/                     教學圖片與示意圖（photos/ = 改裝實拍、gallery/ = 畫面預覽 GIF）
 ├── CHANGELOG.md                     版本變更
 ├── CLAUDE.md                        給 AI 協作者的專案約定
 ├── docs/DEVELOPMENT.md              開發說明 (本文件)
@@ -40,6 +41,7 @@ node simulator/tools/export_firmware.js   # 鬧鐘主題 → firmware/ikea_clock
 node simulator/tools/export_monster.js    # 怪獸圖元 → firmware/ikea_clock/MonsterSprites.h
 node simulator/tools/export_display.js    # 時鐘字型、穿插動畫資料表 → firmware/ikea_clock/DisplayData.h
 node simulator/tools/export_webui.js      # 設定網頁 (gzip) → firmware/ikea_clock/WebUiGz.h；加 --check 只檢查是否過期
+node simulator/tools/export_gallery.js    # 畫面預覽 GIF → docs/images/gallery/ (docs/GALLERY.md 使用)
 bash tests/host/run.sh                   # 電腦上跑韌體測試 (假 Arduino 環境)
 node simulator/tools/test_alarm_core.js  # 鬧鐘核心測試
 node simulator/tools/test_device_api.js  # 時鐘端 API 測試

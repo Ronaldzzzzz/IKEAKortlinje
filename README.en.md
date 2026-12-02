@@ -26,6 +26,8 @@ Beyond the clock itself, it adds plenty of animations and effects: when the alar
 
 ## What it does
 
+See the **[screen gallery](docs/GALLERY.en.md)** for animated previews of what runs on the real clock.
+
 * **Always on time**: syncs with the internet over your home Wi-Fi, so you never set the clock by hand again.
 * **5 clock styles**: original font, with seconds, big digits, seven-segment and with date. The date and weekday can also rotate in once a minute.
 * **Interludes**: every so often the clock face is replaced by a short full-screen animation (rain, fireworks, Game of Life, electric arcs, self-playing Snake / Pong and more: 21 in total). Pick which ones play, how often, and whether one plays on the hour.
