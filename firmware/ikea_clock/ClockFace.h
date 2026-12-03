@@ -247,7 +247,7 @@ inline void manualKey(Manual &st, uint32_t ms) {
 }
 
 // 圖示代號 = DisplayData::ICON_NAMES 的順序
-enum Icon : uint8_t { ICON_SUN, ICON_MOON, ICON_PARTLY, ICON_CLOUD, ICON_FOG, ICON_RAIN, ICON_SNOW, ICON_THUNDER, ICON_UMBRELLA, ICON_HOUSE, ICON_DROP };
+enum Icon : uint8_t { ICON_SUN, ICON_MOON, ICON_PARTLY, ICON_CLOUD, ICON_FOG, ICON_RAIN, ICON_SNOW, ICON_THUNDER, ICON_UMBRELLA, ICON_HOUSE, ICON_SPEAKER, ICON_MUTED, ICON_DROP };
 inline Icon weatherIcon(int code, bool isDay) {
   if (code == 0) return isDay ? ICON_SUN : ICON_MOON;
   if (code == 1 || code == 2) return ICON_PARTLY;
@@ -291,5 +291,25 @@ inline void renderHumidity(uint8_t *f, const Indoor *c) {
   if (c) snprintf(b, sizeof(b), "%d%%", c->humidity); else strcpy(b, "--%");
   iconText(f, ICON_DROP, b);
 }
+
+// ---------- 全靜音模式 (clock_face.js，作者 2026-12-03)：長按 ALARM 2 秒切換，切換畫面 1.5 秒 ----------
+static const uint32_t HOLD_MS = 2000, SILENT_SHOW_MS = 1500;
+struct Hold { bool down = false; uint32_t start = 0; bool fired = false; };
+enum HoldResult : uint8_t { HOLD_NONE, HOLD_SHORT, HOLD_LONG };
+inline void holdDown(Hold &st, uint32_t ms) { st.down = true; st.start = ms; st.fired = false; }
+// 按住中每圈呼叫：剛好按滿 2 秒時回傳 true (只一次)
+inline bool holdTick(Hold &st, uint32_t ms) {
+  if (!st.down || st.fired || ms - st.start < HOLD_MS) return false;
+  st.fired = true;
+  return true;
+}
+// 放開：SHORT = 沒按滿 2 秒；LONG = 按滿了但還沒觸發過；NONE = 已觸發過或根本沒按
+inline HoldResult holdUp(Hold &st, uint32_t ms) {
+  if (!st.down) return HOLD_NONE;
+  st.down = false;
+  if (st.fired) return HOLD_NONE;
+  return ms - st.start >= HOLD_MS ? HOLD_LONG : HOLD_SHORT;
+}
+inline void renderSilent(uint8_t *f, bool on) { iconText(f, on ? ICON_MUTED : ICON_SPEAKER, on ? "OFF" : "ON"); }
 
 } // namespace ClockFace

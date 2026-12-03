@@ -214,6 +214,31 @@ int main() {
     printf("weather / rain / indoor / humidity / snooze pages: %d/%d match simulator\n", wn - wf, wn);
   }
 
+  // ---- 全靜音：長按判斷與切換畫面 ----
+  {
+    ClockFace::Hold h;
+    std::string got;
+    const char *p = HOLD_STEPS;
+    while (*p) {
+      const char op = *p++;
+      const uint32_t ms = (uint32_t)strtoul(p, (char **)&p, 10);
+      while (*p == ' ') p++;
+      if (op == 'd') ClockFace::holdDown(h, ms);
+      else if (op == 't') got += ClockFace::holdTick(h, ms) ? 'T' : '-';
+      else { const ClockFace::HoldResult r = ClockFace::holdUp(h, ms); got += r == ClockFace::HOLD_SHORT ? 'S' : r == ClockFace::HOLD_LONG ? 'L' : '0'; }
+    }
+    int sf = got != HOLD_EXPECT;
+    if (sf) printf("FAIL hold\n  want %s\n  got  %s\n", HOLD_EXPECT, got.c_str());
+    for (int on = 0; on < 2; on++) {
+      uint8_t f[ClockFace::N] = {0};
+      ClockFace::renderSilent(f, on);
+      if (hashOf(f) != SILENT_HASH[on]) { sf++; printf("FAIL silent screen %d\n", on); }
+    }
+    fails += sf;
+    total += 3;
+    printf("silent mode: %d/3 match simulator\n", 3 - sf);
+  }
+
   // ---- 鬧鐘主題當穿插 (AlarmPlayer vs interlude.js createAlarmPlayer) ----
   {
     int afail = 0;

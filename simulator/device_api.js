@@ -68,6 +68,7 @@
     if ('defaultSnooze' in b && !inRange(b.defaultSnooze, 1, 30)) return 'defaultSnooze';
     if ('wifi' in b && !(b.wifi && typeof b.wifi.ssid === 'string' && b.wifi.ssid.length > 0 && b.wifi.ssid.length <= 32 &&
         typeof b.wifi.pass === 'string' && b.wifi.pass.length <= 64)) return 'wifi';
+    if ('silent' in b && typeof b.silent !== 'boolean') return 'silent';   // 全靜音
     // 天氣地點：null = 未設定；{name, lat, lon} (名稱 1~60 bytes)
     if ('weather' in b && b.weather !== null) {
       const w = b.weather, num = (v, lim) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= lim;

@@ -19,6 +19,7 @@
  *   怪獸模式：SNOOZE / ALARM / BRIGHTNESS / CYCLE = K1 ~ K4 (餵食 / 訓練 / 打掃 / 狀態)，背面任一鍵回到時鐘 (作者 2026-12-03)。
  *   (實機頂部由左到右的排列是 SNOOZE、BRIGHTNESS、CYCLE、ALARM)
  *   怪獸提醒播放中：任一鍵進入怪獸模式。
+ *   ALARM 長按 2 秒 (時鐘 / 怪獸模式)：切換全靜音 (除了開機聲與鬧鐘都不出聲，ZZ 燈常亮)；時鐘模式的短按改為放開時才進怪獸模式。
  *   SNOOZE (時鐘模式)：日期 → 星期 → 天氣 → 降雨機率 → 室內溫度 → 濕度 → 回時鐘，停 5 秒沒按自動回時鐘 (作者 2026-12-03)。
  *   配對驗證碼顯示中按任一鍵 = 作廢驗證碼 (規格書第五節第 4 點)。
  *   穿插動畫播放中、日期 / 星期輪播中：任一鍵回到時鐘 (吃掉這次按鍵，與模擬器相同)。
@@ -81,7 +82,7 @@ static const char *DEFAULT_SETTINGS =
     "{\"tz\":\"CST-8\",\"brightness\":6,\"nightDim\":{\"enabled\":true,\"from\":\"23:00\",\"to\":\"07:00\",\"level\":1},"
     "\"clockStyle\":\"hybrid\",\"info\":{\"enabled\":true,\"clockSec\":50,\"dateSec\":5,\"weekdaySec\":5,\"dateFormat\":\"num\",\"weekdayFormat\":\"en\"},"
     "\"interlude\":{\"enabled\":true,\"mode\":\"random\",\"fixedMin\":10,\"minMin\":5,\"maxMin\":15,\"ids\":[],\"hourly\":true,\"nightQuiet\":true},"
-    "\"main\":{\"mode\":\"clock\"},\"petAlert\":{\"enabled\":true},\"digitFont\":\"default\",\"weather\":null}";
+    "\"main\":{\"mode\":\"clock\"},\"petAlert\":{\"enabled\":true},\"digitFont\":\"default\",\"weather\":null,\"silent\":false}";
 
 // 由設定換算成各模組的設定結構
 static ClockFace::InfoConfig infoCfg = ClockFace::INFO_DEFAULT;
@@ -103,6 +104,8 @@ static int interludeCode(const std::string &s) {
   if (n < 1 || n >= 1000) return -1;
   return (work ? Interlude::WORK_BASE : Interlude::TICKER_BASE) + (int)n;
 }
+static bool silentOn = false;                   // 全靜音 (設定 silent)
+static uint32_t silentShowUntil = 0;           // 切換畫面顯示到 (millis，0 = 不顯示)
 static bool petAlertOn = true;                 // 怪獸提醒 (時鐘畫面上的照顧提醒 + 野生挑戰上門)
 static bool nightOn = false;
 static int nightFrom = 23 * 60, nightTo = 7 * 60, nightLevel = 0, dayLevel = 5;
@@ -157,6 +160,14 @@ static void applyEffects() {
         const int id = x.isStr() ? interludeCode(x.s) : -1;
         if (id >= 0 && schedCfg.nIds < 64) schedCfg.ids[schedCfg.nIds++] = (int16_t)id;
       }
+  }
+  {
+    const Value *sv = settings.get("silent");
+    const bool s = sv && sv->isBool() && sv->b;
+    static bool first = true;
+    if (s != silentOn && !first) silentShowUntil = millis() + ClockFace::SILENT_SHOW_MS;   // 網頁切換也顯示 1.5 秒
+    silentOn = s;
+    first = false;
   }
   if (const Value *pa = settings.get("petAlert")) { const Value *e = pa->get("enabled"); petAlertOn = !(e && e->isBool() && !e->b); }
   // 主畫面：時鐘或作品 (時間短暫出現)
@@ -341,11 +352,22 @@ static int simpleLastBeat = -1;
 static void logLine(const std::string &text);
 
 static void startSimple() {
+  RetroSounds::player.muted = false;           // 鬧鐘不受全靜音影響
   mode = M_SIMPLE;
   simpleStart = millis();
   simpleLastBeat = -1;
 }
 static void logLine(const std::string &text);
+static ClockFace::Hold alarmHold;               // ALARM 鍵長按判斷
+static bool alarmPendingShort = false;          // 時鐘模式 ALARM 短按：放開時才進怪獸模式
+static void saveSettings();
+static void toggleSilent() {
+  silentOn = !silentOn;
+  settings.set("silent", Value::boolean(silentOn));
+  saveSettings();
+  silentShowUntil = millis() + ClockFace::SILENT_SHOW_MS;
+  logLine(silentOn ? "全靜音：開（長按 ALARM）" : "全靜音：關（長按 ALARM）");
+}
 static void enterMonster(const char *why) {
   ilStop();
   if (mode != M_MONSTER) monLastKeyMs = millis();
@@ -359,6 +381,7 @@ static void exitMonster(const char *why) {
   logLine(std::string("回到時鐘（") + why + "）");
 }
 static void startTheme(int theme) {
+  RetroSounds::player.muted = false;           // 鬧鐘不受全靜音影響 (前奏在 trigger 裡就會發聲)
   if (theme < 0) engine.triggerRandom(); else engine.trigger((uint8_t)theme);
   mode = M_ALARM;
 }
@@ -713,6 +736,9 @@ static void renderScreen(uint32_t ms) {
     return;
   }
   if (renderPairCode(ms)) return;
+  display.setIndicator(IND_ZZ, silentOn);       // 全靜音期間 ZZ 燈常亮
+  if (silentShowUntil && (int32_t)(ms - silentShowUntil) < 0) { ClockFace::renderSilent(frame, silentOn); return; }
+  silentShowUntil = 0;
   if (mode == M_MONSTER) {
     struct PetSink { void drawPixel(int x, int y, bool on) { if (x >= 0 && x < ClockFace::W && y >= 0 && y < ClockFace::H) frame[y * ClockFace::W + x] = on; } } sink;
     pet.render(sink, ms);
@@ -883,6 +909,8 @@ void loop() {
   if (k != KEY_NONE) {
     Serial.printf("key %s\n", keyName(k));
     const Mode before = mode;
+    // ALARM 長按 2 秒切換全靜音 (時鐘與怪獸模式；響鈴中不算)
+    if (k == KEY_ALARM_TOP && !((mode == M_ALARM && !engine.isDismissed) || mode == M_SIMPLE)) { ClockFace::holdDown(alarmHold, ms); alarmPendingShort = false; }
     if ((mode == M_ALARM && !engine.isDismissed) || mode == M_SIMPLE) {
       if (k == KEY_SNOOZE) userSnooze(); else userDismiss();
     }
@@ -911,10 +939,24 @@ void loop() {
       dayLevel = (dayLevel + 1) & 7;
       settings.set("brightness", Value::num(dayLevel + 1));
       saveSettings();
-    } else if (k == KEY_ALARM_TOP) enterMonster("按鍵");
+    } else if (k == KEY_ALARM_TOP) alarmPendingShort = true;   // 短按 = 放開時才進怪獸模式 (分辨長按)
     if (mode == M_CLOCK || before == M_CLOCK) RetroSounds::player.tone(2400, 25);   // 按鍵回饋 (響鈴中不蓋掉鬧鐘聲；怪獸模式由怪獸自己發聲)
   }
 
+  // ALARM 長按：按滿 2 秒切換全靜音；放開時若是短按才進怪獸模式
+  if (alarmHold.down) {
+    if (keys.held() != KEY_ALARM_TOP) {
+      const ClockFace::HoldResult r = ClockFace::holdUp(alarmHold, ms);
+      if (r == ClockFace::HOLD_LONG) toggleSilent();
+      else if (r == ClockFace::HOLD_SHORT && alarmPendingShort && mode == M_CLOCK) enterMonster("按鍵");
+      alarmPendingShort = false;
+    } else if (ClockFace::holdTick(alarmHold, ms)) { alarmPendingShort = false; toggleSilent(); }
+  }
+  // 全靜音：鬧鐘以外不出聲
+  {
+    const bool m = silentOn && mode != M_ALARM && mode != M_SIMPLE;
+    if (m != RetroSounds::player.muted) { if (m) RetroSounds::player.stop(); RetroSounds::player.muted = m; }
+  }
   engine.update();
   // 怪獸世界不論顯示哪個模式都在走；鬧鐘響時不自動發聲
   pet.quiet = mode == M_ALARM || mode == M_SIMPLE;

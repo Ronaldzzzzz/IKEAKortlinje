@@ -212,5 +212,23 @@ check(C.apHintShows && [39, 40, 44, 45].map((s) => C.apHintShows(20000 * 86400 +
   check(C.weatherFresh(1000, 1000 + 3 * 3600) && !C.weatherFresh(1000, 1001 + 3 * 3600) && !C.weatherFresh(0, 5), 'weather data older than 3 h (or never fetched) counts as no data');
 }
 
+// ---------- 全靜音模式 (規格書第二節)：長按 2 秒判斷、切換畫面 ----------
+{
+  const h = C.createHold();
+  C.holdDown(h, 1000);
+  check(!C.holdTick(h, 2999) && C.holdUp(h, 2999) === 'short', 'hold: released before 2 s = short press');
+  C.holdDown(h, 5000);
+  check(!C.holdTick(h, 6999) && C.holdTick(h, 7000) && !C.holdTick(h, 7500), 'hold: fires once when it reaches 2 s');
+  check(C.holdUp(h, 8000) === null, 'hold: release after a long press does nothing more');
+  C.holdDown(h, 10000);
+  check(C.holdUp(h, 12500) === 'long', 'hold: released past 2 s without a tick still counts as long');
+  check(C.holdUp(h, 13000) === null, 'hold: release without a press does nothing');
+  check(C.HOLD_MS === 2000 && C.SILENT_SHOW_MS === 1500, 'hold 2 s, toggle screen 1.5 s');
+  const on = frame(), off = frame();
+  C.renderSilent(on, true); C.renderSilent(off, false);
+  const c = colsLit(on);
+  check(lit(on) && lit(off) && !same(on, off) && c.indexOf(1) >= 0 && c.lastIndexOf(1) <= 41, 'silent screen: muted speaker + OFF / speaker + ON, inside the screen');
+}
+
 console.log(`clock face: ${total - fails}/${total} passed`);
 process.exit(fails ? 1 : 0);

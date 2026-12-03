@@ -168,6 +168,22 @@ L.push('};');
   L.push(`static const char *MANUAL_EXPECT = "${out.join(' ')}";`);
 }
 
+// ---------- 全靜音：長按判斷與切換畫面 ----------
+{
+  const steps = [['d', 1000], ['t', 2999], ['u', 2999], ['d', 5000], ['t', 6999], ['t', 7000], ['t', 7500], ['u', 8000], ['d', 10000], ['u', 12500], ['u', 13000], ['t', 14000]];
+  const h = C.createHold(), out = [];
+  for (const [op, ms] of steps) {
+    if (op === 'd') C.holdDown(h, ms);
+    else if (op === 't') out.push(C.holdTick(h, ms) ? 'T' : '-');
+    else { const r = C.holdUp(h, ms); out.push(r === 'short' ? 'S' : r === 'long' ? 'L' : '0'); }
+  }
+  L.push(`static const char *HOLD_STEPS = "${steps.map(([o, m]) => o + m).join(' ')}";`);
+  L.push(`static const char *HOLD_EXPECT = "${out.join('')}";`);
+  const on = new Uint8Array(N), off = new Uint8Array(N);
+  C.renderSilent(on, true); C.renderSilent(off, false);
+  L.push(`static const uint32_t SILENT_HASH[2] = {${hash(off)}u, ${hash(on)}u};`);
+}
+
 // ---------- 鬧鐘主題當穿插：每個主題 × 2 個種子，每 100ms 一格，畫面雜湊依序折成一個值 ----------
 const FC = new Function(fs.readFileSync(path.join(SIM, 'firmware_clips.js'), 'utf8') + ';return FIRMWARE_CLIPS')();
 L.push('struct AlarmRun { int theme; uint32_t seed; int clip; uint32_t duration; int steps; uint32_t fold; };');
