@@ -10,8 +10,8 @@ This project was inspired by kobebeefg's [`ikea-clock-lab`](https://github.com/k
 >
 > | Status | Features |
 > |:--|:--|
-> | ✅ Works on the clock | Clock styles, brightness, all 8 buttons, buzzer, temperature / humidity, Wi-Fi setup hotspot and automatic time sync, phone settings page and pairing, alarms (themed animations, snooze, twist ending, missed-alarm hint), interlude animations, doodles and custom animations, tickers |
-> | 🚧 Being ported | Pixel monster (ported, awaiting a check on the clock), wireless updates, automatic dimming by ambient light |
+> | ✅ Works on the clock | Clock styles, brightness, all 8 buttons, buzzer, temperature / humidity, Wi-Fi setup hotspot and automatic time sync, phone settings page and pairing, alarms (themed animations, snooze, twist ending, missed-alarm hint), interlude animations, doodles and custom animations, tickers, pixel monster |
+> | 🚧 Being ported | Wireless updates, automatic dimming by ambient light |
 
 Beyond the clock itself, it adds plenty of animations and effects: when the alarm goes off it plays one of 13 pixel animations paying tribute to classic games, and the rest of the time it is home to an original pixel monster you can raise.
 
