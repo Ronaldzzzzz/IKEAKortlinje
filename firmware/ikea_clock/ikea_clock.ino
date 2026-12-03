@@ -8,13 +8,16 @@
  * 階段 5：鬧鐘響鈴 (13 主題 / 隨機 / 簡單響法)、貪睡、解除反轉彩蛋、錯過提示；遠端測試 (/api/test)。
  * 階段 6：作品 / 跑馬燈 (/api/works、/api/tickers，存在檔案區 LittleFS)：穿插播放、跑馬燈固定時刻、主畫面作品。
  *   分區表 partitions.csv：韌體 A / B 各 1728 KB、檔案區 576 KB。
- * 尚未包含：OTA、怪獸模式 (依規格書第八節逐步加入)。
+ * 階段 7：怪獸模式 (Tamagotchi.h)：時鐘按 ALARM 進入、背面任一鍵或閒置 60 秒回時鐘；時鐘上的怪獸提醒 / 野生挑戰插播、怪獸串場、/api/monster。
+ * 尚未包含：OTA (依規格書第八節逐步加入)。
  *
  * 時間來源：NTP (規格書第五節 3-1：校時前不顯示時間，改顯示連線中 / 熱點畫面)。
  * 序列埠指令：f = 清除存的 Wi-Fi 並重開機。
  *
  * 按鍵 (暫定，完整映射見規格書第八節「延後事項」第 1 點)：
- *   CYCLE 切換時鐘樣式、BRIGHTNESS 亮度 1~8 循環 (都會存進設定)，其他鍵只嗶一聲並在序列埠顯示鍵名。
+ *   CYCLE 切換時鐘樣式、BRIGHTNESS 亮度 1~8 循環 (都會存進設定)、ALARM (頂部) 進入怪獸模式，其他鍵只嗶一聲並在序列埠顯示鍵名。
+ *   怪獸模式：頂部 SNOOZE / ALARM / BRIGHTNESS / CYCLE = K1 ~ K4 (餵食 / 訓練 / 打掃 / 狀態)，背面任一鍵回到時鐘 (作者 2026-12-03)。
+ *   怪獸提醒播放中：任一鍵進入怪獸模式。
  *   配對驗證碼顯示中按任一鍵 = 作廢驗證碼 (規格書第五節第 4 點)。
  *   穿插動畫播放中、日期 / 星期輪播中：任一鍵回到時鐘 (吃掉這次按鍵，與模擬器相同)。
  *   主畫面為作品、正在播作品：任一鍵顯示時間 showSec 秒。
@@ -43,6 +46,7 @@
 #include "DeviceApi.h"
 #include "Interlude.h"
 #include "RetroAlarms.h"
+#include "Tamagotchi.h"
 
 static const char *FW_VERSION = "v0.1-dev";
 
@@ -53,6 +57,8 @@ static Buttons keys;
 static Climate climate;
 static Photocell photocell;
 namespace RetroSounds { SoundPlayer player; }
+Tamagotchi::MonsterPet Tamagotchi::pet;
+static Tamagotchi::MonsterPet &pet = Tamagotchi::pet;
 static RetroAlarms::AlarmEngine engine;
 static NetPortal::Portal net;
 static AlarmSchedule::Scheduler alarms;
@@ -91,6 +97,7 @@ static int interludeCode(const std::string &s) {
   if (n < 1 || n >= 1000) return -1;
   return (work ? Interlude::WORK_BASE : Interlude::TICKER_BASE) + (int)n;
 }
+static bool petAlertOn = true;                 // 怪獸提醒 (時鐘畫面上的照顧提醒 + 野生挑戰上門)
 static bool nightOn = false;
 static int nightFrom = 23 * 60, nightTo = 7 * 60, nightLevel = 0, dayLevel = 5;
 
@@ -145,6 +152,7 @@ static void applyEffects() {
         if (id >= 0 && schedCfg.nIds < 64) schedCfg.ids[schedCfg.nIds++] = (int16_t)id;
       }
   }
+  if (const Value *pa = settings.get("petAlert")) { const Value *e = pa->get("enabled"); petAlertOn = !(e && e->isBool() && !e->b); }
   // 主畫面：時鐘或作品 (時間短暫出現)
   mainCfg = {false, 0, true, 5, 10};
   if (const Value *m = settings.get("main")) {
@@ -222,16 +230,30 @@ static std::vector<uint16_t> ilDelays, mainDelays, tickerBreaks;
 static Interlude::TickerClock tickerClock;
 static bool mainShowingWork = false;           // 主畫面作品正在畫面上 (按鍵 = 顯示時間)
 static int64_t screenLocalSec = 0;             // 最近一次畫面的當地秒 (按鍵顯示時間用)
+static bool ilPet = false;                     // 正在播的是怪獸提醒 (按鍵 → 怪獸模式)
 static bool ilActive() { return ilKind != IL_NONE; }
-static void ilStop() { player.stop(); ilKind = IL_NONE; }
+static void ilStop() { player.stop(); ilKind = IL_NONE; ilPet = false; }
+// 怪獸造型 (怪獸串場 / 怪獸提醒用目前這隻；播放期間 buffer 要有效)
+static uint16_t monSpriteBuf[18];
+static Interlude::Sprite monSprite;
+static const Interlude::Sprite *currentMonsterSprite() {
+  monSprite = Interlude::spriteFromForm(MonsterSprites::FORMS[pet.data().form], monSpriteBuf);
+  return &monSprite;
+}
 static bool ilStartCode(int code, const char *why);   // 定義在 api 之後
 static Interlude::Schedule sched;
 static Interlude::Rng ilRng(esp_random());
 static ClockFace::InfoResult info = {ClockFace::PAGE_CLOCK, -1};
 
 // ---------- 鬧鐘響鈴 (模擬器 alarmEvent / userSnooze / userDismiss) ----------
-enum Mode : uint8_t { M_CLOCK, M_ALARM, M_SIMPLE };
+enum Mode : uint8_t { M_CLOCK, M_ALARM, M_SIMPLE, M_MONSTER };
 static Mode mode = M_CLOCK;
+static const char *const MODE_NAMES[] = {"CLOCK", "ALARM", "SIMPLE", "TAMA"};   // 同模擬器 currentMode
+// 怪獸模式 (規格書第四節第 4 點)：60 秒沒按鍵、怪獸也閒著時自動回到時鐘
+static const uint32_t MON_IDLE_BACK_MS = 60000;
+static uint32_t monLastKeyMs = 0;
+static Interlude::PetReminder petRem;
+static uint32_t petChallengeShown = 0;          // 已在時鐘上提醒過的野生挑戰 (challengeSerial)
 static uint8_t ringingId = 0;              // 排程觸發的鬧鐘 (手動試播 = 0)
 static uint32_t simpleStart = 0;
 static int simpleLastBeat = -1;
@@ -241,6 +263,19 @@ static void startSimple() {
   mode = M_SIMPLE;
   simpleStart = millis();
   simpleLastBeat = -1;
+}
+static void logLine(const std::string &text);
+static void enterMonster(const char *why) {
+  ilStop();
+  if (mode != M_MONSTER) monLastKeyMs = millis();
+  mode = M_MONSTER;
+  display.setIndicator(IND_AM, false);
+  display.setIndicator(IND_PM, false);
+  logLine(std::string("進入怪獸模式（") + why + "）");
+}
+static void exitMonster(const char *why) {
+  mode = M_CLOCK;
+  logLine(std::string("回到時鐘（") + why + "）");
 }
 static void startTheme(int theme) {
   if (theme < 0) engine.triggerRandom(); else engine.trigger((uint8_t)theme);
@@ -370,7 +405,7 @@ struct ClockHost : DeviceApi::Host {
     ntp.set("synced", Value::boolean(NetPortal::Portal::ntpSynced()));
     ntp.set("last", Value::num(ntpLast));
     o.set("ntp", ntp);
-    o.set("mode", Value::str("CLOCK"));
+    o.set("mode", Value::str(MODE_NAMES[mode]));
     o.set("fsUsed", Value::num(LittleFS.usedBytes()));
     o.set("fsTotal", Value::num(LittleFS.totalBytes()));
     nvs_stats_t st;
@@ -383,19 +418,78 @@ struct ClockHost : DeviceApi::Host {
   Value logSince(uint32_t n) override { return logBuf.since(n); }
   void randomBytes(uint8_t *out, size_t n) override { esp_fill_random(out, n); }
   bool apMode() override { return net.logic.mode == NetSetup::AP; }
-  // 遠端測試 (模擬器 runRemoteTest)；怪獸指令要等怪獸模式移植
+  // 遠端測試 (模擬器 runRemoteTest)
   bool runTest(const std::string &cmd) override {
+    if (cmd.rfind("pet:", 0) == 0) {
+      if (mode == M_ALARM || mode == M_SIMPLE) return false;
+      const std::string c = cmd.substr(4);
+      pet.debug(c.c_str());
+      if (c != "sound") enterMonster("遠端測試");      // 同模擬器 monDebug：切到怪獸模式
+      return true;
+    }
     if (cmd.rfind("theme:", 0) == 0) { ilStop(); ringingId = 0; startTheme(atoi(cmd.c_str() + 6)); return true; }
     if (cmd == "simple") { ilStop(); ringingId = 0; startSimple(); return true; }
     if (cmd == "missed") { alarms.testMissed(now()); return true; }
     if (cmd.rfind("interlude:", 0) == 0) {
+      if (mode == M_MONSTER) exitMonster("遠端試播");   // 同模擬器 startInterlude：切回時鐘
       if (mode != M_CLOCK) return false;
       const int code = interludeCode(cmd.substr(10));
       if (code < 0) return false;
       ilStop();
-      return ilStartCode(code, "遠端試播");      // 怪獸串場需要怪獸 (目前回 false)
+      mainKeyUntil = 0;
+      return ilStartCode(code, "遠端試播");
     }
     return false;
+  }
+  // 怪獸分頁 (唯讀)：同模擬器 monsterStatus，造型點陣一併回傳 ('#' = 亮)
+  static Value spriteRows(uint8_t form) {
+    const MonsterSprites::Form &f = MonsterSprites::FORMS[form];
+    Value rows = Value::array();
+    for (int r = 0; r < f.h[0]; r++) {
+      std::string line;
+      for (int c = 0; c < f.w; c++) line += (f.body[0][r] >> (f.w - 1 - c)) & 1 ? '#' : '.';
+      rows.push(Value::str(line));
+    }
+    return rows;
+  }
+  bool monster(Value &o) override {
+    static const char *const STAGE_NAMES[] = {"蛋", "幼年期", "成長期", "成熟期", "完全體"};
+    const Tamagotchi::PetData &m = pet.data();
+    auto spName = [](const Tamagotchi::PetData &d) { return d.species >= 0 ? MonsterSprites::SPECIES_NAMES[d.species] : ""; };
+    const uint8_t stage = pet.stage();
+    o = Value::object();
+    o.set("form", Value::num(m.form));
+    o.set("species", Value::num(m.species));
+    o.set("speciesName", Value::str(spName(m)));
+    o.set("formName", Value::str(MonsterSprites::FORM_NAMES[m.form]));
+    o.set("stage", Value::num(stage));
+    o.set("stageName", Value::str(STAGE_NAMES[stage]));
+    o.set("ageMin", Value::num(m.ageMin));
+    o.set("hunger", Value::num(m.hunger));
+    o.set("mood", Value::num(m.mood));
+    o.set("power", Value::num(m.power));
+    o.set("poop", Value::num(m.poop));
+    o.set("sick", Value::boolean(m.sick));
+    o.set("sleeping", Value::boolean(pet.sleeping()));
+    o.set("wins", Value::num(m.wins));
+    o.set("losses", Value::num(m.losses));
+    o.set("nextEvolveMin", stage <= 3 ? Value::num(m.ageMin >= Tamagotchi::EVOLVE_AT[stage] ? 0 : Tamagotchi::EVOLVE_AT[stage] - m.ageMin) : Value());
+    o.set("sprite", spriteRows(m.form));
+    Value dex = Value::array();
+    for (uint8_t i = 0; i < pet.dexCount(); i++) {
+      const Tamagotchi::PetData &d = pet.dexAt(i);
+      Value e = Value::object();
+      e.set("form", Value::num(d.form));
+      e.set("speciesName", Value::str(spName(d)));
+      e.set("formName", Value::str(MonsterSprites::FORM_NAMES[d.form]));
+      e.set("stage", Value::num(Tamagotchi::MonsterPet::stageOf(d.form)));
+      e.set("ageMin", Value::num(d.ageMin));
+      e.set("active", Value::boolean(i == pet.activeIndex()));
+      e.set("sprite", spriteRows(d.form));
+      dex.push(e);
+    }
+    o.set("dex", dex);
+    return true;
   }
 };
 static void logLine(const std::string &text) { logBuf.add((uint32_t)time(nullptr), text); Serial.printf("[log] %s\n", text.c_str()); }
@@ -424,8 +518,15 @@ static bool ilStartCode(int code, const char *why) {
     player.stop();
     ilKind = IL_WORK;
     name = "作品「" + w->name + "」";
+  } else if (code == Interlude::PET_CALL) {
+    // 怪獸提醒 (規格書第四節第 7 點；野生挑戰上門也用這一段)
+    const Interlude::PetEnv env{pet.data().sick != 0};
+    if (!player.start(code, ilRng.next(), currentMonsterSprite(), &env)) return false;
+    ilKind = IL_ANIM;
+    ilPet = true;
+    name = "怪獸提醒";
   } else {
-    if (code >= Interlude::ID_COUNT || !player.start(code, ilRng.next(), nullptr)) return false;
+    if (code >= Interlude::ID_COUNT || !player.start(code, ilRng.next(), currentMonsterSprite())) return false;
     ilKind = IL_ANIM;
     name = DisplayData::ANIM_NAMES[code];
   }
@@ -504,6 +605,11 @@ static void renderScreen(uint32_t ms) {
     return;
   }
   if (renderPairCode(ms)) return;
+  if (mode == M_MONSTER) {
+    struct PetSink { void drawPixel(int x, int y, bool on) { if (x >= 0 && x < ClockFace::W && y >= 0 && y < ClockFace::H) frame[y * ClockFace::W + x] = on; } } sink;
+    pet.render(sink, ms);
+    return;
+  }
   const String ip = net.ip();
   switch (net.logic.screen(ms, ClockFace::ipScrollMs(ip.c_str()), localSec)) {
     case NetSetup::SCR_IP: ClockFace::renderIp(frame, ip.c_str(), net.logic.ipElapsed(ms)); return;
@@ -585,6 +691,7 @@ void setup() {
   delay(200);                                  // 顯示先亮，再開 Wi-Fi (錯開啟動電流)
   net.begin(tzSetting());
   alarms.begin();
+  pet.begin();
   apiHost.begin();
   if (!LittleFS.begin(true)) Serial.println("LittleFS mount failed");   // 第一次 (或分區變更後) 會自動格式化
   api.begin();
@@ -606,12 +713,20 @@ void loop() {
   const Key k = keys.poll(ms);
   if (k != KEY_NONE) {
     Serial.printf("key %s\n", keyName(k));
+    const Mode before = mode;
     if ((mode == M_ALARM && !engine.isDismissed) || mode == M_SIMPLE) {
       if (k == KEY_SNOOZE) userSnooze(); else userDismiss();
     }
     else if (mode == M_ALARM) {}                                       // 反轉彩蛋播放中：不理會
     else if (api.pairShowing()) api.cancelPair("時鐘按鍵");             // 這次按鍵不做其他事
+    else if (mode == M_MONSTER) {
+      // 怪獸模式：頂部 4 鍵 = K1 ~ K4，背面任一鍵 = 回到時鐘
+      monLastKeyMs = ms;
+      if (k >= KEY_SET) exitMonster("背面鍵");
+      else pet.key((uint8_t)(k - KEY_SNOOZE + 1));
+    }
     else if (alarms.missedCount()) { alarms.ackAllMissed(); logLine("錯過鬧鐘提示已在時鐘上確認"); }
+    else if (ilPet) { ilStop(); apiHost.log("穿插動畫結束（按鍵 → 怪獸模式）"); enterMonster("按鍵"); }   // 怪獸提醒：任一鍵進入怪獸模式
     else if (ilActive()) { ilStop(); apiHost.log("穿插動畫結束（按鍵）"); }
     else if (mainShowingWork) { mainKeyUntil = screenLocalSec + mainCfg.showSec; mainShowingWork = false; }   // 主畫面作品：按鍵顯示時間
     else if (info.page != ClockFace::PAGE_CLOCK) infoDismissedCycle = info.cycle;
@@ -623,11 +738,23 @@ void loop() {
       dayLevel = (dayLevel + 1) & 7;
       settings.set("brightness", Value::num(dayLevel + 1));
       saveSettings();
-    }
-    if (mode == M_CLOCK) RetroSounds::player.tone(2400, 25);   // 按鍵回饋 (響鈴中不蓋掉鬧鐘聲)
+    } else if (k == KEY_ALARM_TOP) enterMonster("按鍵");
+    if (mode == M_CLOCK || before == M_CLOCK) RetroSounds::player.tone(2400, 25);   // 按鍵回饋 (響鈴中不蓋掉鬧鐘聲；怪獸模式由怪獸自己發聲)
   }
 
   engine.update();
+  // 怪獸世界不論顯示哪個模式都在走；鬧鐘響時不自動發聲
+  pet.quiet = mode == M_ALARM || mode == M_SIMPLE;
+  pet.update();
+  if (mode == M_MONSTER) {
+    if (ms - monLastKeyMs > MON_IDLE_BACK_MS && pet.idle()) exitMonster("閒置 60 秒");
+    // 主人正在看怪獸：算是提醒過了，回到時鐘後 15 分鐘內不再插播提醒
+    else if (net.timeValid() && (petRem.has || pet.needsCare())) {
+      struct tm lt; const time_t t = time(nullptr); localtime_r(&t, &lt);
+      petRem.has = true;
+      petRem.nextAt = localEpoch(lt) + Interlude::PET_REMIND_SEC;
+    }
+  }
   RetroSounds::player.update();
   if (mode == M_ALARM && !engine.isActive) stopRinging();      // 反轉彩蛋播完 -> 回到時鐘
 
@@ -654,6 +781,14 @@ void loop() {
     if (c == 'f') { Serial.println("forget Wi-Fi, restarting"); net.forget(); delay(200); ESP.restart(); }
   }
 
+  // 野生挑戰上門 (時鐘畫面)：立即插播怪獸提醒 (中斷一般穿插動畫)，每次挑戰只播一次
+  if (mode == M_CLOCK && net.timeValid() && !net.logic.setupNoTime() && petAlertOn && pet.challengeActive() &&
+      pet.challengeSerial() != petChallengeShown && !api.pairShowing() && !ilPet && pet.stage() >= 1) {
+    petChallengeShown = pet.challengeSerial();
+    if (ilActive()) { ilStop(); apiHost.log("穿插動畫結束（野生挑戰）"); }
+    ilStartCode(Interlude::PET_CALL, "野生挑戰上門");
+  }
+
   // 每秒：亮度 (夜間調暗)、穿插動畫排程 (校時後、非第一次設定)
   static time_t lastSec = 0;
   const time_t nowSec = time(nullptr);
@@ -670,8 +805,11 @@ void loop() {
       handleAlarmEvents(ev, alarms.tick((uint32_t)nowSec, ev, 8));
     }
     if (!net.logic.setupNoTime() && mode == M_CLOCK) {
-      // 跑馬燈固定時刻 (優先於一般排程；主畫面是作品時照樣播)
+      // 怪獸提醒 (規格書第四節第 7 點，模擬器 petClockTick)：需要照顧時立即插播，之後每 15 分鐘
       const bool pairing = api.pairShowing(), night = isNightDim(localSec);
+      if (Interlude::petReminderTick(petAlertOn, petRem, localSec, {pet.needsCare(), pet.sleeping(), !ilActive() && !pairing}))
+        ilStartCode(Interlude::PET_CALL, "怪獸需要照顧");
+      // 跑馬燈固定時刻 (優先於一般排程；主畫面是作品時照樣播)
       Interlude::TickerTime tt[DeviceApi::MAX_TICKERS];
       uint16_t tids[DeviceApi::MAX_TICKERS], wids[DeviceApi::MAX_WORKS];
       int nt = 0, nw = 0;
@@ -687,7 +825,7 @@ void loop() {
       if (tid >= 0) ilStartCode(tid, "固定時刻");
       else {
         // 主畫面是作品時不穿插 (主次對調)
-        const Interlude::SchedContext ctx{!(ilActive() || pairing || mainCfg.work), night, false, wids, nw, tids, nt};
+        const Interlude::SchedContext ctx{!(ilActive() || pairing || mainCfg.work), night, true, wids, nw, tids, nt};
         const int id = Interlude::scheduleTick(schedCfg, sched, localSec, ctx, ilRng);
         if (id >= 0) ilStartCode(id, lt.tm_min == 0 && lt.tm_sec < 2 ? "整點" : "排程");
       }

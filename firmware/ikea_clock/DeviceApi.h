@@ -5,7 +5,7 @@
  *
  * 已移植：/api/state、鬧鐘新增 / 修改 / 刪除、錯過處理、配對 (start / cancel / confirm)、
  *   設定、畫面設定 (/api/display)、作品 (/api/works)、跑馬燈 (/api/tickers)、遠端測試 (/api/test)、系統資訊、Log、已配對裝置。
- * 尚未移植 (回 404)：OTA；/api/monster 回 503 unavailable。
+ * 尚未移植 (回 404)：OTA。/api/monster 由 Host::monster 提供 (沒有怪獸時回 503 unavailable)。
  * 作品與跑馬燈存在檔案區 (Host::fileGet / fileSet)：/works.json = 作品摘要、/w<id>.bin = 每件作品的畫格、/tickers.json = 跑馬燈。
  * /api/net 與 /api/wifi/... 由 NetPortal.h 處理 (需配對時呼叫 authorize)。
  *
@@ -88,6 +88,7 @@ struct Host {
   virtual void onAlarmEvents(const AlarmSchedule::Event *, uint8_t) {}
   virtual bool apMode() { return false; }                      // 熱點模式 (只開放配網與配對)
   virtual bool runTest(const std::string &) { return true; }   // 遠端測試；回傳 false = 忙碌 (409)
+  virtual bool monster(Value &) { return false; }               // 怪獸分頁 (唯讀)；false = 沒有怪獸 (503)
   // 檔案區 (作品 / 跑馬燈)：讀不到回傳空字串；寫入失敗 (空間不足) 回傳 false
   virtual std::string fileGet(const char *) { return ""; }
   virtual bool fileSet(const char *, const std::string &) { return false; }
@@ -670,7 +671,10 @@ private:
       return ok();
     }
 
-    if (method == "GET" && p == "/api/monster") return fail(503, "unavailable");
+    if (method == "GET" && p == "/api/monster") {
+      Value m;
+      return host.monster(m) ? Response{200, m} : fail(503, "unavailable");
+    }
 
     if (method == "POST" && p == "/api/pair/start") {
       const uint32_t now = host.now();
