@@ -327,8 +327,23 @@ const cases = {
     ['req', 'GET', '/api/display', null, 0],
     ['req', 'GET', '/api/log?since=2', null, 0],
   ],
+  // OTA：檢查與開始 (之後的進度韌體依實際寫入回報，另在 test_device_api.cpp 測)
+  update: [
+    ['req', 'GET', '/api/update/status', null, null],
+    ['req', 'POST', '/api/update', { name: 'x.bin', size: 1000 }, null],
+    ...pairSteps('u'),
+    ['req', 'GET', '/api/update/status', null, 0],
+    ...[{ name: 'x.bin', size: 1728 * 1024 + 1 }, { name: 'x.bin', size: 0 }, { name: 'x.bin', size: 1.5 }, { name: 'x.bin', size: '1000' }, { name: 'x.hex', size: 1000 },
+      { name: 'X.BIN', size: 'a' }, { name: 5, size: 1000 }, { size: 1000 }, {}, null]
+      .map((b) => ['req', 'POST', '/api/update', b, 0]),
+    ['req', 'POST', '/api/update', { name: 'ikea_clock.ino.BIN', size: 1728 * 1024 }, 0],
+    ['req', 'GET', '/api/update/status', null, 0],
+    ['req', 'POST', '/api/update', { name: 'again.bin', size: 1000 }, 0],
+    ['req', 'GET', '/api/log?since=2', null, 0],
+  ],
   ap_mode: [
     ['ap', true],
+    ['req', 'POST', '/api/update', { name: 'x.bin', size: 1000 }, null],
     ['req', 'GET', '/api/state', null, null],
     ['req', 'POST', '/api/alarms', alarm({}), null],
     ['req', 'GET', '/api/settings', null, null],

@@ -25,6 +25,7 @@ namespace NetPortal {
 
 static const char *HOSTNAME = "ikea-pixel-clock";
 static const char *TOKEN_HEADER = "X-Kortlinje-Token";
+static const char *FILE_NAME_HEADER = "X-File-Name";   // OTA：網頁以 encodeURIComponent 送出檔名
 
 // ---------- 小型 JSON 工具 (只處理本模組用到的格式) ----------
 inline String jsonEscape(const String &s) {
@@ -98,6 +99,14 @@ public:
   // 主程式設定：其他 /api/* 的處理 (回傳 HTTP 狀態碼，json 為回應內容) 與 token 檢查
   std::function<int(const String &method, const String &path, const String &body, const String &token, String &json)> apiHandler;
   std::function<bool(const String &token)> authorizer;
+  // OTA (POST /api/update，內容是 .bin 本身)：WebServer 以約 1.4 KB 一段串流交給這三個 hook，不整個放進 RAM
+  //   begin(name, size, token, json) → HTTP 狀態碼 (200 才開始寫入)；write(buf, len) → 是否寫入成功；
+  //   end(complete, json) → 上傳結束 (complete = false 表示連線中斷) 的回應狀態碼
+  struct OtaHooks {
+    std::function<int(const String &name, size_t size, const String &token, String &json)> begin;
+    std::function<bool(const uint8_t *buf, size_t len)> write;
+    std::function<int(bool complete, String &json)> end;
+  } ota;
 
   // 設定頁「更換 Wi-Fi」：與熱點連線同一套流程 (失敗時回頭連原本的網路)
   bool changeWifi(const String &s, const String &p) {
@@ -344,9 +353,41 @@ private:
     server.send(404, "text/plain", "not found");
   }
 
+  // OTA 串流狀態 (同一時間只會有一個請求)
+  int otaCode = 0;
+  String otaJson;
+  bool otaAccepted = false, otaFailed = false;
+  static String urlDecode(const String &in) {
+    String out;
+    for (size_t i = 0; i < in.length(); i++) {
+      const char c = in[i];
+      if (c == '%' && i + 2 < in.length()) { out += (char)strtol(in.substring(i + 1, i + 3).c_str(), nullptr, 16); i += 2; }
+      else out += c == '+' ? ' ' : c;
+    }
+    return out;
+  }
+  void otaRaw() {
+    HTTPRaw &raw = server.raw();
+    if (raw.status == RAW_START) {
+      otaAccepted = otaFailed = false;
+      otaJson = "";
+      if (apMode()) { otaCode = 503; otaJson = "{\"error\":\"setup\"}"; return; }
+      if (!ota.begin) { otaCode = 503; otaJson = "{\"error\":\"unavailable\"}"; return; }
+      const int len = server.clientContentLength();
+      otaCode = ota.begin(urlDecode(server.header(FILE_NAME_HEADER)), len > 0 ? (size_t)len : 0, server.header(TOKEN_HEADER), otaJson);
+      otaAccepted = otaCode == 200;
+    } else if (raw.status == RAW_WRITE) {
+      if (otaAccepted && !otaFailed && !ota.write(raw.buf, raw.currentSize)) otaFailed = true;
+    } else if (raw.status == RAW_END || raw.status == RAW_ABORTED) {
+      if (otaAccepted) { otaCode = ota.end(raw.status == RAW_END && !otaFailed, otaJson); otaAccepted = false; }
+    }
+  }
+
   void setupRoutes() {
-    const char *headers[] = {TOKEN_HEADER};
-    server.collectHeaders(headers, 1);
+    const char *headers[] = {TOKEN_HEADER, FILE_NAME_HEADER};
+    server.collectHeaders(headers, 2);
+    server.on("/api/update", HTTP_POST, [this] { sendJson(otaCode ? otaCode : 400, otaJson.length() ? otaJson : String("{\"error\":\"size\"}")); otaCode = 0; },
+              [this] { otaRaw(); });
     server.on("/", HTTP_GET, [this] { handleRoot(); });
     server.on("/index.html", HTTP_GET, [this] { handleRoot(); });
     server.on("/api/net", HTTP_GET, [this] { handleNet(); });

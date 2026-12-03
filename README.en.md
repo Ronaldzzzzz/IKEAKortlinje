@@ -11,7 +11,7 @@ This project was inspired by kobebeefg's [`ikea-clock-lab`](https://github.com/k
 > | Status | Features |
 > |:--|:--|
 > | ✅ Works on the clock | Clock styles, brightness, all 8 buttons, buzzer, temperature / humidity, Wi-Fi setup hotspot and automatic time sync, phone settings page and pairing, alarms (themed animations, snooze, twist ending, missed-alarm hint), interlude animations, doodles and custom animations, tickers, pixel monster |
-> | 🚧 Being ported | Wireless updates, automatic dimming by ambient light |
+> | 🚧 Being ported | Wireless updates (done, awaiting a check on the clock), automatic dimming by ambient light |
 
 Beyond the clock itself, it adds plenty of animations and effects: when the alarm goes off it plays one of 13 pixel animations paying tribute to classic games, and the rest of the time it is home to an original pixel monster you can raise.
 
@@ -36,7 +36,7 @@ See the **[screen gallery](docs/GALLERY.en.md)** for animated previews of what r
 * **As many alarms as you like**: each alarm has its own repeat days, style (random theme / a chosen theme / simple flashing) and snooze time. An alarm nobody stops snoozes by itself; one missed during a power cut or while you were out leaves a small mark in the corner of the clock.
 * **Pixel monster**: an original little monster lives in the clock. Feed it, train it, clean up after it and battle; it grows up in about two weeks. 12 species hatch at random and are collected in a monster book. It never dies or runs away, so forgetting it for a while is fine; if it needs care while the clock face is showing, it walks out to tell you.
 * **Phone settings page**: open it in any browser on the same Wi-Fi to manage alarms, check on the monster, and set brightness and time zone. No app to install. The first time, pair by typing the 6-digit code shown on the clock; there is no password.
-* **Wireless updates** (in development): once the case is closed, later updates go over Wi-Fi, so you never open it again.
+* **Wireless updates (OTA)**: once the case is closed, later updates go over Wi-Fi: upload them on the **Update** tab of the settings page, so you never open it again. If an update fails, the clock keeps running the current version.
 
 ## Try it in the browser (no hardware needed)
 

@@ -9,7 +9,7 @@
  * 階段 6：作品 / 跑馬燈 (/api/works、/api/tickers，存在檔案區 LittleFS)：穿插播放、跑馬燈固定時刻、主畫面作品。
  *   分區表 partitions.csv：韌體 A / B 各 1728 KB、檔案區 576 KB。
  * 階段 7：怪獸模式 (Tamagotchi.h)：時鐘按 ALARM 進入、背面任一鍵或閒置 60 秒回時鐘；時鐘上的怪獸提醒 / 野生挑戰插播、怪獸串場、/api/monster。
- * 尚未包含：OTA (依規格書第八節逐步加入)。
+ * 階段 8：OTA 無線更新：網頁上傳 .bin (NetPortal 串流 → Update)，驗證通過後重開機，失敗時維持目前版本；鬧鐘響鈴中不接受。
  *
  * 時間來源：NTP (規格書第五節 3-1：校時前不顯示時間，改顯示連線中 / 熱點畫面)。
  * 序列埠指令：f = 清除存的 Wi-Fi 並重開機。
@@ -36,6 +36,7 @@
 #include "nvs.h"
 #include <Preferences.h>
 #include <LittleFS.h>
+#include <Update.h>
 
 #include "PinSettings.h"
 #include "KortlinjeHardware.h"
@@ -337,6 +338,7 @@ struct ClockHost : DeviceApi::Host {
   Preferences prefs;
   void begin() { prefs.begin("api", false); }
   uint32_t now() override { return (uint32_t)time(nullptr); }
+  bool isRinging() override { return mode == M_ALARM || mode == M_SIMPLE; }
   bool timeValid() override { return net.timeValid(); }
   void log(const std::string &text) override { logLine(text); }
   void showPairCode(const std::string &code, int sec) override { pairCode = code; pairTotal = sec * 1000u; pairUntil = millis() + pairTotal; }
@@ -495,6 +497,9 @@ struct ClockHost : DeviceApi::Host {
 };
 static void logLine(const std::string &text) { logBuf.add((uint32_t)time(nullptr), text); Serial.printf("[log] %s\n", text.c_str()); }
 static ClockHost apiHost;
+static size_t otaSize = 1, otaGot = 0;
+static bool otaBadImage = false;                 // 第一段就不是 ESP32 韌體
+static uint32_t otaRebootAt = 0;                 // OTA 驗證通過後重開機的時間 (0 = 無)
 static DeviceApi::Api api(apiHost, alarms);
 
 // 開始一段穿插：code = 動畫 Id / WORK_BASE + 作品 id / TICKER_BASE + 跑馬燈 id (模擬器 startInterlude)
@@ -702,7 +707,53 @@ void setup() {
     json = MiniJson::dump(r.json).c_str();
     return r.status;
   };
+  // OTA：WebServer 把 .bin 一段段交給 Update；檢查與狀態都在 DeviceApi (與模擬器相同)
+  net.ota.begin = [](const String &name, size_t size, const String &token, String &json) {
+    Value b = Value::object();
+    b.set("name", Value::str(name.c_str()));
+    b.set("size", Value::num((double)size));
+    DeviceApi::Response r = api.handle("POST", "/api/update", MiniJson::dump(b), token.c_str());
+    if (r.status == 200 && !Update.begin(size, U_FLASH)) { api.otaFail("write"); r = DeviceApi::fail(500, "write"); }
+    if (r.status == 200) { otaSize = size; otaGot = 0; otaBadImage = false; ilStop(); }
+    json = MiniJson::dump(r.json).c_str();
+    return r.status;
+  };
+  net.ota.write = [](const uint8_t *buf, size_t len) {
+    // 第一段先看 ESP32 韌體標頭 (0xE9)：Update 遇到沒有標頭的檔案會當成加密韌體去解密，錯誤碼看不出是檔案不對
+    if (otaGot == 0 && len && buf[0] != 0xE9) { otaBadImage = true; return false; }
+    if (Update.write(const_cast<uint8_t *>(buf), len) != len) return false;
+    otaGot += len;
+    api.otaProgress((int)(otaGot * 100 / otaSize));
+    return true;
+  };
+  net.ota.end = [](bool complete, String &json) {
+    DeviceApi::Response r = DeviceApi::ok();
+    if (!complete) {
+      // 寫入失敗 (第一段不是 ESP32 韌體 = 驗證失敗) 或上傳中斷：放棄寫入，維持目前版本
+      const uint8_t e = Update.getError();
+      const char *err = otaBadImage || e == UPDATE_ERROR_MAGIC_BYTE || e == UPDATE_ERROR_DECRYPT ? "verify" : !Update.hasError() ? "aborted" : "write";
+      Update.abort();
+      api.otaFail(err);
+      r = DeviceApi::fail(400, err);
+    } else {
+      api.otaVerify();
+      if (Update.end()) {
+        apiHost.prefs.putString("otaName", api.otaName().c_str());
+        api.otaReboot();
+        otaRebootAt = millis() | 1;              // 留 1.5 秒讓網頁看到「重新開機中」
+      } else {
+        api.otaFail("verify");
+        r = DeviceApi::fail(400, "verify");
+      }
+    }
+    json = MiniJson::dump(r.json).c_str();
+    return r.status;
+  };
   apiHost.log("時鐘開機");
+  if (apiHost.prefs.isKey("otaName")) {           // 上一次 OTA 完成後的第一次開機
+    api.otaBooted(apiHost.prefs.getString("otaName", "").c_str());
+    apiHost.prefs.remove("otaName");
+  }
 
   beep(2000, 60);
   if (resetWhy == ESP_RST_BROWNOUT) { delay(100); beep(600, 400); }
@@ -771,6 +822,7 @@ void loop() {
   }
 
   net.loop();
+  if (otaRebootAt && millis() - otaRebootAt >= 1500) { Serial.println("OTA done, restarting"); delay(50); ESP.restart(); }
   static bool ntpLogged = false;
   if (!ntpLogged && NetPortal::Portal::ntpSynced()) {
     ntpLogged = true;
