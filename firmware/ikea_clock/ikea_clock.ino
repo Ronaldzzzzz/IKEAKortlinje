@@ -16,7 +16,7 @@
  *
  * 按鍵 (暫定，完整映射見規格書第八節「延後事項」第 1 點)：
  *   CYCLE 切換時鐘樣式、BRIGHTNESS 亮度 1~8 循環 (都會存進設定)、ALARM (頂部) 進入怪獸模式，其他鍵只嗶一聲並在序列埠顯示鍵名。
- *   怪獸模式：頂部由左到右 SNOOZE / BRIGHTNESS / CYCLE / ALARM = K1 ~ K4 (餵食 / 訓練 / 打掃 / 狀態)，背面任一鍵回到時鐘 (作者 2026-12-03)。
+ *   怪獸模式：頂部 SNOOZE / ALARM / BRIGHTNESS / CYCLE = K1 ~ K4 (餵食 / 訓練 / 打掃 / 狀態)，背面任一鍵回到時鐘 (作者 2026-12-03)。
  *   怪獸提醒播放中：任一鍵進入怪獸模式。
  *   配對驗證碼顯示中按任一鍵 = 作廢驗證碼 (規格書第五節第 4 點)。
  *   穿插動畫播放中、日期 / 星期輪播中：任一鍵回到時鐘 (吃掉這次按鍵，與模擬器相同)。
@@ -722,10 +722,8 @@ void loop() {
     else if (mode == M_MONSTER) {
       // 怪獸模式：頂部 4 鍵 = K1 ~ K4，背面任一鍵 = 回到時鐘
       monLastKeyMs = ms;
-      // 頂部實際排列 (由左到右)：SNOOZE、BRIGHTNESS、CYCLE、ALARM = 模擬器 K1 ~ K4
-      static const uint8_t TOP_K[] = {0, 1, 4, 2, 3};   // 依 Key 列舉：SNOOZE、ALARM_TOP、BRIGHTNESS、CYCLE
       if (k >= KEY_SET) exitMonster("背面鍵");
-      else pet.key(TOP_K[k]);
+      else pet.key((uint8_t)(k - KEY_SNOOZE + 1));
     }
     else if (alarms.missedCount()) { alarms.ackAllMissed(); logLine("錯過鬧鐘提示已在時鐘上確認"); }
     else if (ilPet) { ilStop(); apiHost.log("穿插動畫結束（按鍵 → 怪獸模式）"); enterMonster("按鍵"); }   // 怪獸提醒：任一鍵進入怪獸模式

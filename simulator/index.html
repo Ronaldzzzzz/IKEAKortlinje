@@ -284,15 +284,15 @@
         <span class="btn-hint"><kbd>1</kbd> 或 左箭頭</span>
       </button>
       <button class="hw-btn" id="hwKey2">
-        <span id="k2Label">KEY 2 BRIGHTNESS (亮度 / 訓練)</span>
+        <span id="k2Label">KEY 2 ALARM (進怪獸 / 訓練)</span>
         <span class="btn-hint"><kbd>2</kbd> 或 <kbd>Space</kbd></span>
       </button>
       <button class="hw-btn" id="hwKey3">
-        <span id="k3Label">KEY 3 CYCLE (樣式 / 打掃)</span>
+        <span id="k3Label">KEY 3 BRIGHTNESS (亮度 / 打掃)</span>
         <span class="btn-hint"><kbd>3</kbd> 或 右箭頭</span>
       </button>
       <button class="hw-btn" id="hwKey4">
-        <span id="k4Label">KEY 4 ALARM (進怪獸 / 狀態)</span>
+        <span id="k4Label">KEY 4 CYCLE (樣式 / 狀態)</span>
         <span class="btn-hint"><kbd>4</kbd> 或 <kbd>Enter</kbd></span>
       </button>
     </div>
@@ -335,7 +335,7 @@
 
     <!-- 模式選擇 -->
     <div class="card">
-      <h3>📟 運行模式（KEY 3 切換時鐘樣式）</h3>
+      <h3>📟 運行模式（KEY 4 切換時鐘樣式）</h3>
       <div class="btn-group">
         <button class="opt-btn active" id="btnModeClock">🕒 一般時鐘</button>
         <button class="opt-btn" id="btnModeTama">👾 像素怪獸模式</button>
@@ -959,18 +959,18 @@
           infoDismissedCycle = infoNow.cycle;
           return;
         }
-        // 時鐘模式 (與實機相同；頂部由左到右 SNOOZE、BRIGHTNESS、CYCLE、ALARM)：BRIGHTNESS (K2) 亮度 1 ~ 8 循環、CYCLE (K3) 切換時鐘樣式、ALARM (K4) 進入怪獸模式
-        if (k === 'k2') {
+        // 時鐘模式 (與實機相同)：ALARM (K2) 進入怪獸模式、BRIGHTNESS (K3) 亮度 1 ~ 8 循環、CYCLE (K4) 切換時鐘樣式
+        if (k === 'k2') switchMode('TAMA');
+        if (k === 'k3') {
           SIM_SETTINGS.brightness = SIM_SETTINGS.brightness % 8 + 1;
           try { localStorage.setItem(SIM_SETTINGS_KEY, JSON.stringify(SIM_SETTINGS)); } catch (e) { /* 忽略 */ }
           simLog(`亮度 ${SIM_SETTINGS.brightness}（模擬器只記錄）`);
           updateSettingsSummary();
         }
-        if (k === 'k3') {
+        if (k === 'k4') {
           const ids = ClockFace.STYLE_IDS;
           setClockStyle(ids[(ids.indexOf(currentClockStyle) + 1) % ids.length]);
         }
-        if (k === 'k4') switchMode('TAMA');
       }
     }
 
@@ -4038,15 +4038,15 @@
 
       if (m === 'TAMA') {
         k1.textContent = 'KEY 1 SNOOZE (餵正餐)';
-        k2.textContent = 'KEY 2 BRIGHTNESS (訓練 / 出拳 / 應戰)';
-        k3.textContent = 'KEY 3 CYCLE (打掃 / 打針)';
-        k4.textContent = 'KEY 4 ALARM (狀態 / 圖鑑)';
+        k2.textContent = 'KEY 2 ALARM (訓練 / 出拳 / 應戰)';
+        k3.textContent = 'KEY 3 BRIGHTNESS (打掃 / 打針)';
+        k4.textContent = 'KEY 4 CYCLE (狀態 / 圖鑑)';
         document.getElementById('modeDesc').textContent = '👾 像素怪獸模式 (按鍵為暫定)：K1 餵正餐、K2 訓練 (力量條到頂再按第二下出拳) / 接受野生挑戰、K3 打掃或打針、K4 看狀態（最後一頁是圖鑑書架）。下方測試面板可快轉時間。';
       } else {
         k1.textContent = 'KEY 1 SNOOZE (貪睡)';
-        k2.textContent = 'KEY 2 BRIGHTNESS (亮度)';
-        k3.textContent = 'KEY 3 CYCLE (切換時鐘樣式)';
-        k4.textContent = 'KEY 4 ALARM (進入怪獸模式)';
+        k2.textContent = 'KEY 2 ALARM (進入怪獸模式)';
+        k3.textContent = 'KEY 3 BRIGHTNESS (亮度)';
+        k4.textContent = 'KEY 4 CYCLE (切換時鐘樣式)';
         document.getElementById('modeDesc').textContent = clockStyleDesc(currentClockStyle);
       }
     }
