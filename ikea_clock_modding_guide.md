@@ -7,7 +7,7 @@
 想要接線最少的做法，可以參考 [`Pixel-Propeller/FLYGLINJE`](https://github.com/Pixel-Propeller/FLYGLINJE)（ESP32 DevKit，[接線說明](https://github.com/Pixel-Propeller/FLYGLINJE/blob/main/docs/wiring.md)）：保留 `U3`、顯示線直接接 ESP32、外接溫濕度模組，沒有光感。和本指南的差異見第五步「要不要用電位轉換模組」。
 
 > [!IMPORTANT]
-> **實機驗證進度**：我在自己的機器上已焊接完成，並用硬體測試韌體（`firmware/hwtest/`）確認顯示、8 顆按鍵、蜂鳴器、溫濕度與 Wi-Fi 都正常；光感的上拉電阻待補裝驗證。正式韌體的時鐘、配網、鬧鐘與手機設定頁已在實機上運作，怪獸模式、作品 / 跑馬燈與無線更新還在移植。本文中標示「我的機器實測」的數值僅供參考，各批次可能不同。照片都是改裝時拍的；圖上的編號與標籤對照各圖下方的表格。上游的接線圖請直接對照 [VIPnytt wiki](https://github.com/VIPnytt/Kortlinje/wiki)。改裝風險請見 `README.md` 的免責聲明。
+> **實機驗證進度**：我在自己的機器上已焊接完成，並用硬體測試韌體（`firmware/hwtest/`）確認顯示、8 顆按鍵、蜂鳴器、溫濕度與 Wi-Fi 都正常；光感的上拉電阻待補裝驗證。正式韌體的時鐘、配網、鬧鐘、手機設定頁與作品 / 跑馬燈已在實機上運作；怪獸模式已移植、待實機確認，無線更新還在移植。本文中標示「我的機器實測」的數值僅供參考，各批次可能不同。照片都是改裝時拍的；圖上的編號與標籤對照各圖下方的表格。上游的接線圖請直接對照 [VIPnytt wiki](https://github.com/VIPnytt/Kortlinje/wiki)。改裝風險請見 `README.md` 的免責聲明。
 
 ---
 
@@ -552,7 +552,7 @@ arduino-cli upload  --fqbn esp32:esp32:XIAO_ESP32C6 -p /dev/cu.usbmodemXXXX firm
 ### 4. 正式韌體
 
 1. 用 USB-C 連接線將 XIAO ESP32-C6 接上電腦（要同時插時鐘 USB，先插電腦、後插時鐘，見總表下方的注意事項）。
-2. 打開 `firmware/ikea_clock/ikea_clock.ino`，按下上傳燒錄（Arduino IDE 要選分區「IKEA Clock (2 x 1728 KB OTA)」；命令列：`arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32C6 --build-property upload.maximum_size=1769472 firmware/ikea_clock`，上傳同上）。目前完成：時鐘畫面與樣式、按鍵、蜂鳴器、溫濕度、配網熱點與 NTP 對時、鬧鐘（含主題動畫、貪睡、錯過提示）、穿插動畫、手機設定頁、作品與跑馬燈；怪獸模式與無線更新還在移植。
+2. 打開 `firmware/ikea_clock/ikea_clock.ino`，按下上傳燒錄（Arduino IDE 要選分區「IKEA Clock (2 x 1728 KB OTA)」；命令列：`arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32C6 --build-property upload.maximum_size=1769472 firmware/ikea_clock`，上傳同上）。目前完成：時鐘畫面與樣式、按鍵、蜂鳴器、溫濕度、配網熱點與 NTP 對時、鬧鐘（含主題動畫、貪睡、錯過提示）、穿插動畫、手機設定頁、作品與跑馬燈、怪獸模式（時鐘按頂部 `ALARM` 進入，按背面任一鍵或閒置 60 秒回到時鐘）；無線更新還在移植。
 3. 插上時鐘的 USB，確認時鐘畫面、8 顆按鍵與溫濕度。
 
 ### 5. 首次配網與日常使用

@@ -37,6 +37,8 @@ struct TestHost : DeviceApi::Host {
   std::string fileGet(const char *p) override { auto it = files.find(p); return it == files.end() ? "" : it->second; }
   bool fileSet(const char *p, const std::string &v) override { files[p] = v; return true; }
   void fileRemove(const char *p) override { files.erase(p); }
+  Value mon;   // 空 = 沒有怪獸
+  bool monster(Value &out) override { if (mon.isNull()) return false; out = mon; return true; }
 };
 
 static std::string replaceAll(std::string s, const std::string &from, const std::string &to) {
@@ -91,6 +93,20 @@ int main() {
         if (a.status != b.status || !MiniJson::equal(a.json, b.json)) { fails++; printf("✗ %s reload GET %s differs\n", name.c_str(), p.c_str()); }
       }
     }
+  }
+  // /api/monster：沒有怪獸 503，有的話原樣回傳 (同 test_device_api.js monsterShape)
+  {
+    TestHost host;
+    MiniJson::parse(API_SETTINGS0, host.settings);
+    AlarmSchedule::Scheduler alarms;
+    DeviceApi::Api api(host, alarms);
+    api.begin();
+    total++;
+    if (api.handle("GET", "/api/monster", "", "").status != 503) { fails++; printf("✗ monster without pet should be 503\n"); }
+    MiniJson::parse("{\"form\":5,\"speciesName\":\"角角獸\",\"stage\":4,\"sprite\":[\"#..#\",\"####\"],\"dex\":[{\"active\":true,\"sprite\":[\"#\"]}]}", host.mon);
+    const DeviceApi::Response r = api.handle("GET", "/api/monster", "", "");
+    total++;
+    if (r.status != 200 || !MiniJson::equal(r.json, host.mon)) { fails++; printf("✗ monster passthrough\n"); }
   }
   printf("device_api: %d/%d passed\n", total - fails, total);
   return fails ? 1 : 0;

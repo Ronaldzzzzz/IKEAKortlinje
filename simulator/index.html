@@ -280,20 +280,20 @@
     <!-- 頂部 4 顆實體按鍵 -->
     <div class="top-buttons-bar">
       <button class="hw-btn" id="hwKey1">
-        <span id="k1Label">KEY 1 (餵食)</span>
+        <span id="k1Label">KEY 1 SNOOZE (貪睡 / 餵食)</span>
         <span class="btn-hint"><kbd>1</kbd> 或 左箭頭</span>
       </button>
       <button class="hw-btn" id="hwKey2">
-        <span id="k2Label">KEY 2 (玩耍/跳躍)</span>
+        <span id="k2Label">KEY 2 ALARM (進怪獸 / 訓練)</span>
         <span class="btn-hint"><kbd>2</kbd> 或 <kbd>Space</kbd></span>
       </button>
       <button class="hw-btn" id="hwKey3">
-        <span id="k3Label">KEY 3 (打掃/動作)</span>
+        <span id="k3Label">KEY 3 BRIGHTNESS (亮度 / 打掃)</span>
         <span class="btn-hint"><kbd>3</kbd> 或 右箭頭</span>
       </button>
       <button class="hw-btn" id="hwKey4">
-        <span id="k4Label">KEY 4 (查狀態/解鬧鐘)</span>
-        <span class="btn-hint"><kbd>4</kbd> (長按切換)</span>
+        <span id="k4Label">KEY 4 CYCLE (樣式 / 狀態)</span>
+        <span class="btn-hint"><kbd>4</kbd> 或 <kbd>Enter</kbd></span>
       </button>
     </div>
 
@@ -308,6 +308,13 @@
       </div>
       <canvas id="matrix" width="840" height="180"></canvas>
     </div>
+    <!-- 背面 4 鍵 (SET / ALARM / + / -)：模擬器合成一顆；怪獸模式按下回到時鐘 -->
+    <div class="top-buttons-bar">
+      <button class="hw-btn" id="hwKeyRear">
+        <span>背面鍵 (怪獸模式 → 時鐘)</span>
+        <span class="btn-hint"><kbd>B</kbd></span>
+      </button>
+    </div>
 
     <!-- 音效音量與開關 -->
     <div class="audio-bar" style="width: 100%; max-width: 600px;">
@@ -320,7 +327,7 @@
   </div>
 
   <div class="hint-bar">
-    鍵盤操作：<kbd>1</kbd> 鍵 1 / <kbd>2</kbd> 鍵 2 / <kbd>3</kbd> 鍵 3 / <kbd>4</kbd> 鍵 4 / <kbd>Space</kbd> 跳躍或解除鬧鐘 / <kbd>R</kbd> 隨機鬧鐘
+    鍵盤操作：<kbd>1</kbd> 鍵 1 / <kbd>2</kbd> 鍵 2 / <kbd>3</kbd> 鍵 3 / <kbd>4</kbd> 鍵 4 / <kbd>B</kbd> 背面鍵 / <kbd>Space</kbd> 鍵 2 / <kbd>R</kbd> 隨機鬧鐘
   </div>
 
   <!-- 下方操作與模式選擇區 -->
@@ -328,7 +335,7 @@
 
     <!-- 模式選擇 -->
     <div class="card">
-      <h3>📟 運行模式（KEY 3 切換時鐘樣式）</h3>
+      <h3>📟 運行模式（KEY 4 切換時鐘樣式）</h3>
       <div class="btn-group">
         <button class="opt-btn active" id="btnModeClock">🕒 一般時鐘</button>
         <button class="opt-btn" id="btnModeTama">👾 像素怪獸模式</button>
@@ -851,6 +858,8 @@
      * 4. 系統模式狀態機 (Clock / 像素怪獸 / 13 Retro Alarms)
      * ===================================================================== */
     let currentMode = 'CLOCK'; // 'CLOCK', 'TAMA', 'ALARM'
+    const MON_IDLE_BACK_MS = 60000;   // 怪獸模式閒置多久自動回到時鐘
+    let monLastKeyMs = 0;             // 怪獸模式最後一次按鍵 (或進入) 的時間
     let currentClockStyle = 'hybrid'; // ClockFace.STYLE_IDS 之一
     let infoNow = { page: 'clock', cycle: -1 }, infoDismissedCycle = -1;   // 日期 / 星期輪播
     let activeAlarmTheme = null;
@@ -877,6 +886,7 @@
     bindBtn('hwKey2', 'k2');
     bindBtn('hwKey3', 'k3');
     bindBtn('hwKey4', 'k4');
+    bindBtn('hwKeyRear', 'rear');
 
     window.addEventListener('keydown', (e) => {
       // 在輸入框 / 下拉選單裡打字不算實體鍵 (例如輸入秒數「4」不該切到怪獸模式)
@@ -890,6 +900,7 @@
       if (e.key === '2' || e.key === ' ') { document.getElementById('hwKey2').classList.add('pressed'); handleButtonPress('k2'); }
       if (e.key === '3' || e.key === 'ArrowRight') { document.getElementById('hwKey3').classList.add('pressed'); handleButtonPress('k3'); }
       if (e.key === '4' || e.key === 'Enter') { document.getElementById('hwKey4').classList.add('pressed'); handleButtonPress('k4'); }
+      if (e.key.toLowerCase() === 'b') { document.getElementById('hwKeyRear').classList.add('pressed'); handleButtonPress('rear'); }
       if (e.key.toLowerCase() === 'r') triggerRandomAlarm();
     });
     window.addEventListener('keyup', (e) => {
@@ -898,6 +909,7 @@
       if (e.key === '2' || e.key === ' ') document.getElementById('hwKey2').classList.remove('pressed');
       if (e.key === '3' || e.key === 'ArrowRight') document.getElementById('hwKey3').classList.remove('pressed');
       if (e.key === '4' || e.key === 'Enter') document.getElementById('hwKey4').classList.remove('pressed');
+      if (e.key.toLowerCase() === 'b') document.getElementById('hwKeyRear').classList.remove('pressed');
     });
 
     // 實體按鍵處理總分流
@@ -924,9 +936,11 @@
         return;
       }
 
-      // 像素怪獸模式下的按鍵交互
+      // 像素怪獸模式下的按鍵交互：頂部 4 鍵 = K1 ~ K4，背面任一鍵 = 回到時鐘 (作者 2026-12-03)
       if (currentMode === 'TAMA') {
-        monKey(k);
+        monLastKeyMs = performance.now();
+        if (k === 'rear') switchMode('CLOCK');
+        else monKey(k);
       } 
       // 一般時鐘模式下
       else if (currentMode === 'CLOCK') {
@@ -945,11 +959,18 @@
           infoDismissedCycle = infoNow.cycle;
           return;
         }
+        // 時鐘模式 (與實機相同)：ALARM (K2) 進入怪獸模式、BRIGHTNESS (K3) 亮度 1 ~ 8 循環、CYCLE (K4) 切換時鐘樣式
+        if (k === 'k2') switchMode('TAMA');
         if (k === 'k3') {
+          SIM_SETTINGS.brightness = SIM_SETTINGS.brightness % 8 + 1;
+          try { localStorage.setItem(SIM_SETTINGS_KEY, JSON.stringify(SIM_SETTINGS)); } catch (e) { /* 忽略 */ }
+          simLog(`亮度 ${SIM_SETTINGS.brightness}（模擬器只記錄）`);
+          updateSettingsSummary();
+        }
+        if (k === 'k4') {
           const ids = ClockFace.STYLE_IDS;
           setClockStyle(ids[(ids.indexOf(currentClockStyle) + 1) % ids.length]);
         }
-        if (k === 'k4') switchMode('TAMA');
       }
     }
 
@@ -972,6 +993,7 @@
     const MON_ULT_MIN = 13 * 1440;       // 滿 13 天：成熟期 -> 完全體 (第 14 天起，最終型態)
     const MON_EVOLVE_AT = [MON_EGG_MIN, MON_CHILD_MIN, MON_ADULT_MIN, MON_ULT_MIN]; // 各階段 -> 下一階段的年齡門檻 (分鐘)
     const MON_STAGE_NAMES = ['蛋', '幼年期', '成長期', '成熟期', '完全體'];
+    const MON_CHALLENGE_MS = 60000;   // 野生挑戰等多久沒接受就離開 (作者 2026-12-03：20 → 60 秒，時鐘上的提醒動畫會佔掉一段時間)
     const MON_CATCHUP_MAX_MIN = 24 * 60; // 離線補算上限 (關機很久回來不會累積懲罰)
     const MON_DEX_MAX = 12;              // 圖鑑上限 = 物種數，每種最多養一次
 
@@ -1249,7 +1271,7 @@
 
       // 野生挑戰：白天、成長期以上、健康時，平均約每 4 小時一次
       if (!silent && monStage() >= 2 && !monSleeping() && !MON.sick && !monView.challenge && !monView.action && Math.random() < 1 / 240) {
-        monView.challenge = { enemy: Math.random() < 0.5 ? 'slime' : 'bat', until: performance.now() + 20000 };
+        monView.challenge = { enemy: Math.random() < 0.5 ? 'slime' : 'bat', until: performance.now() + MON_CHALLENGE_MS };
         if (monAutoSfx()) playMelody([[880, 60, 40], [880, 60, 40], [1320, 120, 0]]);
       }
     }
@@ -1751,7 +1773,7 @@
       if (cmd === 'power') MON.power = Math.min(99, MON.power + 5);
       if (cmd === 'snack') monFeed(true);
       if (cmd === 'battle') monStartBattle(Math.random() < 0.5 ? 'slime' : 'bat');
-      if (cmd === 'challenge' && monStage() >= 1) monView.challenge = { enemy: Math.random() < 0.5 ? 'slime' : 'bat', until: performance.now() + 20000 };
+      if (cmd === 'challenge' && monStage() >= 1) monView.challenge = { enemy: Math.random() < 0.5 ? 'slime' : 'bat', until: performance.now() + MON_CHALLENGE_MS };
       if (cmd === 'evolve') {
         if (monStage() <= 3 && !MON.pendingForm) { MON.ageMin = Math.max(MON.ageMin, MON_EVOLVE_AT[monStage()] - 1); monSkipMinutes(1); }
       }
@@ -3068,6 +3090,11 @@
         document.getElementById('indAM').classList.remove('active');
         document.getElementById('indPM').classList.remove('active');
         renderMonster(performance.now());
+        // 60 秒沒按鍵、也沒有動作 / 對戰 / 挑戰 / 狀態頁時，自動回到時鐘
+        if (performance.now() - monLastKeyMs > MON_IDLE_BACK_MS && !monView.action && !monView.challenge && monView.statusPage < 0) {
+          simLog('怪獸模式閒置 60 秒，回到時鐘');
+          switchMode('CLOCK');
+        }
         // 主人正在看怪獸：算是提醒過了，回到時鐘後 15 分鐘內不再插播提醒
         if (petRem.nextAt !== null || (monStage() > 0 && monHasNeed())) { const ns = simNow(); petRem.nextAt = ns - new Date(ns * 1000).getTimezoneOffset() * 60 + Interlude.PET_REMIND_SEC; }
       }
@@ -3994,6 +4021,7 @@
 
     function switchMode(m) {
       if (m !== 'CLOCK' && interludePlayer) stopInterlude('切換模式');
+      if (m === 'TAMA' && currentMode !== 'TAMA') monLastKeyMs = performance.now();
       currentMode = m;
       stopMelody();
       updatePacmanVariantButtons(0);
@@ -4010,16 +4038,16 @@
       const k4 = document.getElementById('k4Label');
 
       if (m === 'TAMA') {
-        k1.textContent = 'KEY 1 (餵正餐)';
-        k2.textContent = 'KEY 2 (訓練 / 出拳 / 應戰)';
-        k3.textContent = 'KEY 3 (打掃 / 打針)';
-        k4.textContent = 'KEY 4 (狀態 / 圖鑑)';
+        k1.textContent = 'KEY 1 SNOOZE (餵正餐)';
+        k2.textContent = 'KEY 2 ALARM (訓練 / 出拳 / 應戰)';
+        k3.textContent = 'KEY 3 BRIGHTNESS (打掃 / 打針)';
+        k4.textContent = 'KEY 4 CYCLE (狀態 / 圖鑑)';
         document.getElementById('modeDesc').textContent = '👾 像素怪獸模式 (按鍵為暫定)：K1 餵正餐、K2 訓練 (力量條到頂再按第二下出拳) / 接受野生挑戰、K3 打掃或打針、K4 看狀態（最後一頁是圖鑑書架）。下方測試面板可快轉時間。';
       } else {
-        k1.textContent = 'KEY 1 (鬧鐘設定)';
-        k2.textContent = 'KEY 2 (夜間亮度)';
-        k3.textContent = 'KEY 3 (切換時鐘樣式)';
-        k4.textContent = 'KEY 4 (進入怪獸模式)';
+        k1.textContent = 'KEY 1 SNOOZE (貪睡)';
+        k2.textContent = 'KEY 2 ALARM (進入怪獸模式)';
+        k3.textContent = 'KEY 3 BRIGHTNESS (亮度)';
+        k4.textContent = 'KEY 4 CYCLE (切換時鐘樣式)';
         document.getElementById('modeDesc').textContent = clockStyleDesc(currentClockStyle);
       }
     }

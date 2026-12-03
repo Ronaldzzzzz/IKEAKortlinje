@@ -51,6 +51,7 @@ static const uint32_t BATTLE_INTRO = 900, TURN_MS = 900, BATTLE_END = 2200, BATT
 static const uint8_t MAX_TURNS = 14;
 static const uint8_t ENEMY_POWER[5][2] = { { 0, 0 }, { 0, 10 }, { 0, 20 }, { 5, 45 }, { 15, 75 } }; // 各階段野生對手力量範圍
 static const uint8_t STAGE_BONUS[5] = { 0, 0, 10, 25, 40 };                                          // 各階段攻擊力加成
+static const uint32_t CHALLENGE_MS = 60000;       // 野生挑戰等多久沒接受就離開 (作者 2026-12-03：20 → 60 秒)
 static const uint32_t VALID_EPOCH = 1700000000UL;     // 小於此值 = 尚未 NTP 校時
 
 // 音效 (與模擬器 playMelody 相同：{頻率, 長度, 停頓})
@@ -227,6 +228,13 @@ public:
   uint8_t activeIndex() const { return active; }
   uint8_t stage() const { return formStage(M->form); }
   bool sleeping() const { return stage() > 0 && isNight(); }
+  // 主程式 (時鐘模式的怪獸提醒、怪獸模式閒置回時鐘、/api/monster) 用
+  bool needsCare() const { return stage() > 0 && hasNeed(); }     // 與模擬器 monStage() > 0 && monHasNeed() 相同
+  bool idle() const { return !busy() && !view.challenge && view.statusPage < 0; }   // 沒有動作 / 挑戰 / 狀態頁
+  bool challengeActive() const { return view.challenge; }
+  uint32_t challengeSerial() const { return challengeSeq; }        // 每次野生挑戰上門 +1 (時鐘上每次挑戰只提醒一次)
+  const PetData &dexAt(uint8_t i) const { return dex[i]; }
+  static uint8_t stageOf(uint8_t form) { return formStage(form); }
 
   // ------------------------------------------------------------------
   // 序列埠測試指令 (同模擬器測試面板)
@@ -239,7 +247,7 @@ public:
     if (!strcmp(cmd, "power")) M->power = min(99, M->power + 5);
     if (!strcmp(cmd, "snack")) feed(true);
     if (!strcmp(cmd, "battle")) startBattle(rnd(2) ? FORM_BAT : FORM_SLIME);
-    if (!strcmp(cmd, "challenge") && stage() >= 1) { view.challenge = true; view.challengeEnemy = rnd(2) ? FORM_BAT : FORM_SLIME; view.challengeUntil = millis() + 20000; }
+    if (!strcmp(cmd, "challenge") && stage() >= 1) { view.challenge = true; challengeSeq++; view.challengeEnemy = rnd(2) ? FORM_BAT : FORM_SLIME; view.challengeUntil = millis() + CHALLENGE_MS; }
     if (!strcmp(cmd, "evolve") && stage() <= 3 && M->pendingForm < 0) {
       if (M->ageMin < EVOLVE_AT[stage()] - 1) M->ageMin = EVOLVE_AT[stage()] - 1;
       skipMinutes(1);
@@ -418,6 +426,7 @@ private:
   uint32_t lastWorldMs = 0, worldMsAcc = 0;
   uint32_t debugOffset = 0;
   uint8_t ticksSinceSave = 0;
+  uint32_t challengeSeq = 0;
 
   struct View {
     int x = 24; int8_t dir = 1;
@@ -549,8 +558,9 @@ private:
     // 野生挑戰：白天、成長期以上、健康時，平均約每 4 小時一次
     if (!silent && stage() >= 2 && !sleep && !m.sick && !view.challenge && !busy() && rnd(240) == 0) {
       view.challenge = true;
+      challengeSeq++;
       view.challengeEnemy = rnd(2) ? FORM_BAT : FORM_SLIME;
-      view.challengeUntil = millis() + 20000;
+      view.challengeUntil = millis() + CHALLENGE_MS;
       if (autoSfx()) TAMA_PLAY(MEL_CHALLENGE);
     }
   }
