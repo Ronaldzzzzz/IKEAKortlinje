@@ -2,6 +2,10 @@
 
 ## 未發佈
 
+### 鬧鐘主題加入穿插動畫清單
+* 13 個鬧鐘主題各自成為穿插清單的一項（`alarm:<key>`），預設全勾；靜音，隨機一段劇本播一輪後接反轉彩蛋（作者 2026-12-03 決定）。
+* 模擬器 `interlude.js` 的 `createAlarmPlayer` 用 `firmware_clips.js` 的同一份畫格；韌體 `Interlude::AlarmPlayer` 讀 `AlarmClips.h`，`tests/host` 逐格比對 26 段（故意固定挑第一段，10 段會失敗）。網頁設定、遠端試播、排程都已支援；韌體只多約 2 KB。
+
 ### 網頁移植收尾（規格書第八節「網頁介面移植到韌體時要處理」）
 * 防嵌入與跨站請求：設定頁加 `X-Frame-Options: DENY`、`frame-ancestors 'none'`；寫入類請求的 `Origin` 必須是這台時鐘，否則 `403 origin`（`NetSetup::sameOrigin`，`test_net.cpp` 測試）。實機確認：別的網站送來的新增鬧鐘被擋下。
 * 鬧鐘欄位型別：`enabled` 必須是布林、`theme` 一律檢查 0 ~ 12（模擬器先改，韌體逐步比對）。

@@ -94,6 +94,7 @@ static int mainFailedId = -1;                  // 讀不到畫格的作品，不
 // 穿插清單的字串 → 排程代碼：動畫 Id、WORK_BASE + 作品 id、TICKER_BASE + 跑馬燈 id
 static int interludeCode(const std::string &s) {
   const bool work = s.rfind("work:", 0) == 0, ticker = s.rfind("ticker:", 0) == 0;
+  for (int i = 0; i < Interlude::ALARM_IL_COUNT; i++) if (s == DisplayData::ALARM_IL_IDS[i]) return Interlude::ALARM_BASE + i;
   if (!work && !ticker) return Interlude::idFromName(s.c_str());
   const long n = atol(s.c_str() + (work ? 5 : 7));
   if (n < 1 || n >= 1000) return -1;
@@ -195,6 +196,7 @@ static void loadSettings() {
   cfgPrefs.begin("cfg", false);
   MiniJson::parse(DEFAULT_SETTINGS, settings);
   for (const char *id : DisplayData::ANIM_IDS) settings.get("interlude")->get("ids")->push(Value::str(id));
+  for (const char *id : DisplayData::ALARM_IL_IDS) settings.get("interlude")->get("ids")->push(Value::str(id));   // 鬧鐘主題預設全勾
   Value saved;
   if (MiniJson::parse(cfgPrefs.getString("json", "").c_str(), saved) && saved.isObj())
     for (const auto &kv : saved.obj) settings.set(kv.first, kv.second);
@@ -225,7 +227,8 @@ static bool renderPairCode(uint32_t ms) {
 static Interlude::Player player;
 static Interlude::WorkPlayer ilWork, mainWork;
 static Interlude::TickerPlayer ilTicker;
-enum IlKind : uint8_t { IL_NONE, IL_ANIM, IL_WORK, IL_TICKER };
+enum IlKind : uint8_t { IL_NONE, IL_ANIM, IL_WORK, IL_TICKER, IL_ALARM };
+static Interlude::AlarmPlayer ilAlarm;          // 鬧鐘主題當穿插 (靜音)
 static IlKind ilKind = IL_NONE;
 static std::vector<uint8_t> ilFrames, mainFrames, tickerBits;
 static std::vector<uint16_t> ilDelays, mainDelays, tickerBreaks;
@@ -511,7 +514,12 @@ static DeviceApi::Api api(apiHost, alarms);
 // 開始一段穿插：code = 動畫 Id / WORK_BASE + 作品 id / TICKER_BASE + 跑馬燈 id (模擬器 startInterlude)
 static bool ilStartCode(int code, const char *why) {
   std::string name;
-  if (code >= Interlude::TICKER_BASE) {
+  if (code >= Interlude::ALARM_BASE) {
+    if (code - Interlude::ALARM_BASE >= Interlude::ALARM_IL_COUNT || !ilAlarm.start(code - Interlude::ALARM_BASE, ilRng.next())) return false;
+    player.stop();
+    ilKind = IL_ALARM;
+    name = DisplayData::ALARM_IL_NAMES[code - Interlude::ALARM_BASE];
+  } else if (code >= Interlude::TICKER_BASE) {
     const Value *t = api.findTicker(code - Interlude::TICKER_BASE);
     if (!t) return false;
     tickerBits = DeviceApi::b64Decode(t->get("b64")->s);
@@ -654,6 +662,7 @@ static void renderScreen(uint32_t ms) {
       player.render(frame, in);
       done = player.done();
     } else if (ilKind == IL_WORK) { ilWork.advance(dt); ilWork.render(frame); done = ilWork.done(); }
+    else if (ilKind == IL_ALARM) { ilAlarm.advance(dt); ilAlarm.render(frame); done = ilAlarm.done(); }
     else { ilTicker.advance(dt); ilTicker.render(frame); done = ilTicker.done(); }
     if (done) { ilStop(); apiHost.log("穿插動畫結束（播完）"); }
     return;

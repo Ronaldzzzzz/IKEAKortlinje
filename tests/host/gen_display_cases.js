@@ -135,8 +135,25 @@ works.forEach((w, wi) => {
 });
 L.push('};');
 
+// ---------- 鬧鐘主題當穿插：每個主題 × 2 個種子，每 100ms 一格，畫面雜湊依序折成一個值 ----------
+const FC = new Function(fs.readFileSync(path.join(SIM, 'firmware_clips.js'), 'utf8') + ';return FIRMWARE_CLIPS')();
+L.push('struct AlarmRun { int theme; uint32_t seed; int clip; uint32_t duration; int steps; uint32_t fold; };');
+L.push('static const AlarmRun ALARM_RUNS[] = {');
+{
+  const seeds = I.makeRng(77);
+  I.ALARM_IL.forEach((a, ti) => {
+    for (let k = 0; k < 2; k++) {
+      const seed = seeds.next(), p = I.createAlarmPlayer(FC, a.id, seed), out = new Uint8Array(N);
+      let fold = 0x811c9dc5, steps = 0;
+      while (!p.done) { p.render(out); fold = Math.imul(fold ^ hash(out), 0x01000193) >>> 0; p.advance(100); steps++; }
+      L.push(`  {${ti}, ${seed}u, ${p.clip}, ${p.duration}u, ${steps}, ${fold}u},`);
+    }
+  });
+}
+L.push('};');
+
 // ---------- 排程 ----------
-const ID = (x) => (x.startsWith('work:') ? 1000 + +x.slice(5) : I.IDS.indexOf(x));
+const ID = (x) => (x.startsWith('work:') ? 1000 + +x.slice(5) : x.startsWith('alarm:') ? 3000 + I.ALARM_IL.findIndex((a) => a.id === x) : I.IDS.indexOf(x));
 const sched = [
   { name: 'random', cfg: Object.assign({}, I.SCHED_DEFAULT, { hourly: false }), ctx: { canPlay: true, night: false, hasMonster: true, works: [] }, secs: 6 * 3600 },
   { name: 'hourly_fixed', cfg: Object.assign({}, I.SCHED_DEFAULT, { mode: 'fixed', fixedMin: 7 }), ctx: { canPlay: true, night: false, hasMonster: false, works: [] }, secs: 3 * 3600 },

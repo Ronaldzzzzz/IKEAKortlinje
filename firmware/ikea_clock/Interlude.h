@@ -21,6 +21,7 @@
 #include <math.h>
 #include <vector>
 #include "DisplayData.h"
+#include "AlarmClips.h"
 
 namespace Interlude {
 
@@ -32,6 +33,8 @@ enum Id : uint8_t {
 };
 static const int WORK_BASE = 1000;   // 排程清單裡的作品代碼 = WORK_BASE + 作品 id
 static const int TICKER_BASE = 2000; // 排程清單裡的跑馬燈代碼 = TICKER_BASE + 跑馬燈 id
+static const int ALARM_BASE = 3000;  // 鬧鐘主題當穿插的代碼 = ALARM_BASE + 主題編號 (0..12)
+static const int ALARM_IL_COUNT = 13;
 // 怪獸在時鐘模式下的提醒 (規格書第四節第 7 點)：不在穿插清單裡，由提醒規則插播
 enum PetAnim { PET_CALL = 100 };   // 野生挑戰上門也播這一段 (作者 2026-11-18)
 
@@ -832,6 +835,57 @@ private:
 static const int FRAME_BYTES = 48;
 inline void unpackFrame(uint8_t *out, const uint8_t *bytes) { for (int i = 0; i < N; i++) out[i] = (bytes[i >> 3] >> (i & 7)) & 1; }
 static const uint32_t WORK_MIN_MS = 8000, WORK_MAX_MS = 20000;
+// 鬧鐘主題當穿插 (interlude.js createAlarmPlayer)：靜音；種子挑一段劇本播一輪，最後接反轉彩蛋。
+// 畫格直接讀鬧鐘用的 AlarmClips (與模擬器 firmware_clips.js 同一份匯出資料)
+class AlarmPlayer {
+public:
+  bool start(int theme, uint32_t seed) {
+    active_ = false;
+    if (theme < 0 || theme >= ALARM_IL_COUNT) return false;
+    AlarmClips::Theme th;
+    memcpy_P(&th, &AlarmClips::THEMES[theme], sizeof(th));
+    Rng rng(seed);
+    clip_ = rng.rand(th.clipCount);
+    AlarmClips::Clip c;
+    memcpy_P(&c, &th.clips[clip_], sizeof(c));
+    AlarmClips::Dismiss d;
+    memcpy_P(&d, &th.dismiss[c.dismiss], sizeof(d));
+    part_[0] = c.steps; n_[0] = c.stepCount;
+    part_[1] = d.steps; n_[1] = d.stepCount;
+    duration_ = 0;
+    for (int p = 0; p < 2; p++) for (int i = 0; i < n_[p]; i++) duration_ += step(p, i).ms;
+    elapsed_ = 0;
+    active_ = duration_ > 0;
+    return active_;
+  }
+  void advance(uint32_t ms) { elapsed_ = elapsed_ + ms > duration_ ? duration_ : elapsed_ + ms; }
+  bool done() const { return !active_ || elapsed_ >= duration_; }
+  int clip() const { return clip_; }
+  uint32_t duration() const { return duration_; }
+  void render(uint8_t *out) const {
+    if (!active_) return;
+    uint32_t t = elapsed_ < duration_ ? elapsed_ : duration_ - 1;
+    for (int p = 0; p < 2; p++) for (int i = 0; i < n_[p]; i++) {
+      const AlarmClips::ClipStep s = step(p, i);
+      if (t < s.ms) { draw(out, s.frame); return; }
+      t -= s.ms;
+    }
+  }
+
+private:
+  const AlarmClips::ClipStep *part_[2] = {nullptr, nullptr};
+  uint16_t n_[2] = {0, 0};
+  int clip_ = 0;
+  uint32_t duration_ = 0, elapsed_ = 0;
+  bool active_ = false;
+  AlarmClips::ClipStep step(int p, int i) const { AlarmClips::ClipStep s; memcpy_P(&s, &part_[p][i], sizeof(s)); return s; }
+  static void draw(uint8_t *out, uint16_t frame) {
+    uint8_t buf[54];
+    AlarmClips::frameBytes(frame, buf);
+    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) out[y * W + x] = (buf[y * 6 + (x >> 3)] >> (7 - (x & 7))) & 1;
+  }
+};
+
 class WorkPlayer {
 public:
   // frames = n 格 × 48 bytes、delays = 每格毫秒；呼叫端保證資料在播放期間有效
@@ -984,6 +1038,7 @@ inline int scheduleTick(const SchedConfig &c, Schedule &st, int64_t localSec, co
     const int id = c.ids[i];
     bool ok = false;
     if (id >= 0 && id < ID_COUNT) ok = id != MONSTER || ctx.hasMonster;
+    else if (id >= ALARM_BASE) ok = id - ALARM_BASE < ALARM_IL_COUNT;
     else if (id >= TICKER_BASE) { for (int k = 0; k < ctx.nTickers; k++) if (ctx.tickers[k] == id - TICKER_BASE) ok = true; }
     else if (id >= WORK_BASE) for (int k = 0; k < ctx.nWorks; k++) if (ctx.works[k] == id - WORK_BASE) ok = true;
     if (ok) pool[n++] = id;

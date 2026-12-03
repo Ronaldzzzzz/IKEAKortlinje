@@ -232,7 +232,7 @@ inline const char *validateDisplay(const Value &b, const std::vector<int> &workI
         long long id;
         bool ok = false;
         if (x.isStr()) {
-          if (oneOf(&x, ANIM_IDS, sizeof(ANIM_IDS) / sizeof(ANIM_IDS[0]))) ok = true;
+          if (oneOf(&x, ANIM_IDS, sizeof(ANIM_IDS) / sizeof(ANIM_IDS[0])) || oneOf(&x, ALARM_IL_IDS, sizeof(ALARM_IL_IDS) / sizeof(ALARM_IL_IDS[0]))) ok = true;
           else if (prefixedId(x.s, "work:", id)) ok = hasId(workIds, id);
           else if (prefixedId(x.s, "ticker:", id)) ok = hasId(tickerIds, id);
         }
@@ -284,6 +284,11 @@ inline bool validTestCmd(const std::string &c) {
     const std::string t = c.substr(10);
     if (t.rfind("work:", 0) == 0) return allDigits(t, 5, 1, 4);
     if (t.rfind("ticker:", 0) == 0) return allDigits(t, 7, 1, 4);
+    if (t.rfind("alarm:", 0) == 0) {   // alarm:[a-z]+
+      if (t.size() == 6) return false;
+      for (size_t i = 6; i < t.size(); i++) if (t[i] < 'a' || t[i] > 'z') return false;
+      return true;
+    }
     if (t.empty()) return false;
     for (char ch : t) if (ch < 'a' || ch > 'z') return false;
     return true;
@@ -837,6 +842,11 @@ private:
         a.set("id", Value::str(ANIM_IDS[i])); a.set("name", Value::str(ANIM_NAMES[i]));
         anims.push(a);
       }
+      for (size_t i = 0; i < sizeof(ALARM_IL_IDS) / sizeof(ALARM_IL_IDS[0]); i++) {   // 鬧鐘主題當穿插
+        Value a = Value::object();
+        a.set("id", Value::str(ALARM_IL_IDS[i])); a.set("name", Value::str(ALARM_IL_NAMES[i]));
+        anims.push(a);
+      }
       o.set("anims", anims);
       Value wl = Value::array();
       for (const WorkMeta &w : works_) wl.push(workSummary(w));
@@ -880,6 +890,7 @@ private:
         const std::string id = cmd.substr(10);
         bool known = false;
         for (const char *x : DisplayData::ANIM_IDS) if (id == x) known = true;
+        for (const char *x : DisplayData::ALARM_IL_IDS) if (id == x) known = true;
         long long n;
         if (prefixedId(id, "work:", n)) known = hasId(workIds(), n);
         else if (prefixedId(id, "ticker:", n)) known = hasId(tickerIds(), n);

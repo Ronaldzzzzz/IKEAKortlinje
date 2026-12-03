@@ -213,6 +213,8 @@ const cases = {
     ['req', 'POST', '/api/display', { interlude: Object.assign(IL0(), { fixedMin: 0 }) }, 0],
     ['req', 'POST', '/api/display', { interlude: Object.assign(IL0(), { ids: ['rain', 'rain'] }) }, 0],
     ['req', 'POST', '/api/display', { interlude: Object.assign(IL0(), { ids: ['work:1'] }) }, 0],
+    ['req', 'POST', '/api/display', { interlude: Object.assign(IL0(), { ids: ['alarm:nope'] }) }, 0],
+    ['req', 'POST', '/api/display', { interlude: Object.assign(IL0(), { ids: ['alarm:pong', 'rain', 'alarm:pacman'] }) }, 0],
     ['req', 'POST', '/api/display', { interlude: Object.assign(IL0(), { ids: ['ticker:2'] }) }, 0],
     ['req', 'POST', '/api/display', { interlude: Object.assign(IL0(), { ids: ['bogus'] }) }, 0],
     ['req', 'POST', '/api/display', { interlude: Object.assign(IL0(), { ids: [3] }) }, 0],
@@ -230,7 +232,7 @@ const cases = {
   remote_test: [
     ...pairSteps('t'),
     ...['theme:0', 'theme:12', 'theme:13', 'theme:3:clip:2', 'theme:3:clip:123', 'theme:', 'simple', 'missed', 'Simple', 'pet:poop', 'pet:skip 30',
-      'pet:skip 123456', 'pet:fly', 'interlude:rain', 'interlude:pong', 'interlude:Rain', 'interlude:bogus', 'interlude:work:1', 'interlude:ticker:3', 'interlude:', '']
+      'pet:skip 123456', 'pet:fly', 'interlude:rain', 'interlude:pong', 'interlude:Rain', 'interlude:bogus', 'interlude:work:1', 'interlude:ticker:3', 'interlude:', '', 'interlude:alarm:pong', 'interlude:alarm:nope', 'interlude:alarm:']
       .map((cmd) => ['req', 'POST', '/api/test', { cmd }, 0]),
     ['req', 'POST', '/api/test', { cmd: 5 }, 0],
     ['req', 'POST', '/api/test', null, 0],

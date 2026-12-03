@@ -716,6 +716,41 @@
     };
   }
 
+  // ---------- 鬧鐘主題當穿插 (作者 2026-12-03)：靜音，隨機一段劇本播一輪，最後接反轉彩蛋 ----------
+  // 畫格用匯出給韌體的同一份資料 (firmware_clips.js 的 FIRMWARE_CLIPS)，韌體逐格比對。順序 = 鬧鐘主題編號 0..12
+  const ALARM_THEMES = [['pacman', '小精靈'], ['dino', '恐龍'], ['mario', '瑪利歐'], ['invaders', '太空侵略者'], ['pokemon', '寶可夢'],
+    ['continue', '接關倒數'], ['bsod', '藍白當機'], ['tetris', '俄羅斯方塊'], ['snake', '貪食蛇'], ['flappy', '笨鳥先飛'],
+    ['rhythm', '節奏音軌'], ['racer', '公路賽車'], ['pong', '乒乓球']];
+  const ALARM_IL = ALARM_THEMES.map(([key, name], theme) => ({ id: 'alarm:' + key, name: '鬧鐘・' + name, theme }));
+  const alarmIndex = (id) => ALARM_IL.findIndex((x) => x.id === id);
+  function createAlarmPlayer(clips, id, seed) {
+    const ti = alarmIndex(id);
+    if (ti < 0 || !clips || !clips.themes[ti]) return null;
+    const th = clips.themes[ti], rng = makeRng(seed);
+    const clip = rng.rand(th.clips.length);
+    const seq = th.clips[clip].seq.concat(th.dismiss[th.clips[clip].dismiss].seq);
+    const duration = seq.reduce((t, x) => t + x[1], 0);
+    const cache = new Map();
+    const frame = (fi) => {
+      if (!cache.has(fi)) {
+        const h = clips.frames[fi], f = new Uint8Array(N);
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) f[y * W + x] = (parseInt(h.substr((y * 6 + (x >> 3)) * 2, 2), 16) >> (7 - (x & 7))) & 1;
+        cache.set(fi, f);
+      }
+      return cache.get(fi);
+    };
+    let elapsed = 0;
+    return {
+      id, clip, duration,
+      get done() { return elapsed >= duration; },
+      advance(ms) { elapsed = Math.min(duration, elapsed + ms); },
+      render(out) {
+        let t = Math.min(elapsed, duration - 1);
+        for (const [fi, ms] of seq) { if (t < ms) { copy(out, frame(fi)); return; } t -= ms; }
+      },
+    };
+  }
+
   // ---------- 跑馬燈 (規格書第二節「數字字型、中文日期與跑馬燈」第 3 點) ----------
   // 網頁把整則文字排成一條 w×h 的點陣條 (位元 idx = y*w+x 存在 byte idx>>3 的第 idx&7 位，base64)，breaks = 每頁起始欄
   function packStrip(bits, w, h) {
@@ -806,7 +841,7 @@
   }
 
   // ---------- 排程 ----------
-  const SCHED_DEFAULT = { enabled: true, mode: 'random', fixedMin: 10, minMin: 5, maxMin: 15, ids: IDS.slice(), hourly: true, nightQuiet: true };
+  const SCHED_DEFAULT = { enabled: true, mode: 'random', fixedMin: 10, minMin: 5, maxMin: 15, ids: IDS.concat(ALARM_IL.map((x) => x.id)), hourly: true, nightQuiet: true };
 
   function createSchedule() { return { nextAt: null, lastId: null, lastHour: null }; }
 
@@ -820,6 +855,7 @@
     if (!c.enabled) { st.nextAt = null; st.lastHour = hour; return null; }
     if (st.nextAt === null) st.nextAt = localSec + intervalSec(c, rng);
     const pool = c.ids.filter((id) => (ANIMS[id] ? !ANIMS[id].needsMonster || ctx.hasMonster
+      : alarmIndex(id) >= 0 ? true
       : /^work:\d+$/.test(id) ? !!ctx.works && ctx.works.includes(+id.slice(5))
       : /^ticker:\d+$/.test(id) && !!ctx.tickers && ctx.tickers.includes(+id.slice(7))));
     const hourly = c.hourly && hour !== st.lastHour;
@@ -846,7 +882,7 @@
     return true;
   }
 
-  const api = { W, H, ANIMS, IDS, PET_IDS, packStrip, unpackStrip, createTickerPlayer, createTickerClock, tickerTimeTick, TICKER_SPEED, PET_REMIND_SEC, createPetReminder, petReminderTick, SIN, ECG_BEAT, LIFE_SEEDS, makeRng, createPlayer, createWorkPlayer, frameToB64, frameFromB64, SCHED_DEFAULT, createSchedule, scheduleTick };
+  const api = { W, H, ANIMS, IDS, PET_IDS, ALARM_IL, createAlarmPlayer, packStrip, unpackStrip, createTickerPlayer, createTickerClock, tickerTimeTick, TICKER_SPEED, PET_REMIND_SEC, createPetReminder, petReminderTick, SIN, ECG_BEAT, LIFE_SEEDS, makeRng, createPlayer, createWorkPlayer, frameToB64, frameFromB64, SCHED_DEFAULT, createSchedule, scheduleTick };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Interlude = api;
 })(typeof window !== 'undefined' ? window : globalThis);

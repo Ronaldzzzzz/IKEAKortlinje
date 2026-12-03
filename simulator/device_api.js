@@ -70,7 +70,7 @@
         typeof b.wifi.pass === 'string' && b.wifi.pass.length <= 64)) return 'wifi';
     return null;
   }
-  const TEST_CMD = /^(theme:(\d|1[0-2])(:clip:\d{1,2})?|simple|missed|pet:(hunger|mood|poop|sick|power|snack|battle|challenge|evolve|fill|reset|skip \d{1,5})|interlude:([a-z]+|work:\d{1,4}|ticker:\d{1,4}))$/;
+  const TEST_CMD = /^(theme:(\d|1[0-2])(:clip:\d{1,2})?|simple|missed|pet:(hunger|mood|poop|sick|power|snack|battle|challenge|evolve|fill|reset|skip \d{1,5})|interlude:([a-z]+|work:\d{1,4}|ticker:\d{1,4}|alarm:[a-z]+))$/;
   const isBool = (v) => typeof v === 'boolean';
   const utf8Bytes = (str) => new TextEncoder().encode(str).length;
 
@@ -84,7 +84,7 @@
     }
     if ('interlude' in b) {
       const c = b.interlude;
-      const idOk = (id) => typeof id === 'string' && (IL.IDS.includes(id) ? true : /^work:\d+$/.test(id) ? workIds.includes(+id.slice(5)) : /^ticker:\d+$/.test(id) && tickerIds.includes(+id.slice(7)));
+      const idOk = (id) => typeof id === 'string' && (IL.IDS.includes(id) || IL.ALARM_IL.some((x) => x.id === id) ? true : /^work:\d+$/.test(id) ? workIds.includes(+id.slice(5)) : /^ticker:\d+$/.test(id) && tickerIds.includes(+id.slice(7)));
       if (!c || !isBool(c.enabled) || !['random', 'fixed'].includes(c.mode) || !inRange(c.fixedMin, 1, 120) || !inRange(c.minMin, 1, 120) ||
           !inRange(c.maxMin, c.minMin, 120) || !isBool(c.hourly) || !isBool(c.nightQuiet) || !Array.isArray(c.ids) || c.ids.length > 64 ||
           !c.ids.every(idOk) || new Set(c.ids).size !== c.ids.length) return 'interlude';
@@ -290,7 +290,7 @@
       const out = {};
       for (const k of DISPLAY_KEYS) out[k] = cur[k];
       return ok(Object.assign(out, {
-        styles: CLOCK_STYLES, fonts: CF.DIGIT_FONTS.map((x) => ({ id: x.id, name: x.name })), fontStyles: CF.FONT_STYLES, anims: IL.IDS.map((id) => ({ id, name: IL.ANIMS[id].name })),
+        styles: CLOCK_STYLES, fonts: CF.DIGIT_FONTS.map((x) => ({ id: x.id, name: x.name })), fontStyles: CF.FONT_STYLES, anims: IL.IDS.map((id) => ({ id, name: IL.ANIMS[id].name })).concat(IL.ALARM_IL.map((x) => ({ id: x.id, name: x.name }))),
         works: works.map(workSummary), tickers: tickers.map(tickerSummary),
         limits: { works: MAX_WORKS, frames: MAX_FRAMES, totalFrames: MAX_TOTAL_FRAMES, nameBytes: WORK_NAME_BYTES, tickers: MAX_TICKERS, tickerBytes: TICKER_TEXT_BYTES, tickerWidth: TICKER_MAX_W },
       }));
@@ -408,7 +408,7 @@
       const cmd = body && typeof body.cmd === 'string' ? body.cmd : '';
       if (!TEST_CMD.test(cmd)) return fail(400, 'cmd');
       const il = /^interlude:(.+)$/.exec(cmd);
-      if (il && !IL.ANIMS[il[1]] && !(il[1].startsWith('work:') && workIds().includes(+il[1].slice(5))) && !(il[1].startsWith('ticker:') && tickerIds().includes(+il[1].slice(7)))) return fail(400, 'cmd');
+      if (il && !IL.ANIMS[il[1]] && !IL.ALARM_IL.some((x) => x.id === il[1]) && !(il[1].startsWith('work:') && workIds().includes(+il[1].slice(5))) && !(il[1].startsWith('ticker:') && tickerIds().includes(+il[1].slice(7)))) return fail(400, 'cmd');
       host.log(`遠端測試：${cmd}`);
       return host.runTest(cmd) === false ? fail(409, 'busy') : ok();
     });

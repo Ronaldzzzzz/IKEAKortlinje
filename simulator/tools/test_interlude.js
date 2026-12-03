@@ -330,5 +330,53 @@ const S1 = strip(50, 9, (x, y) => (x < 20 && y === 4) || (x >= 30 && x % 4 === 0
   const r6 = run(at(23, 0), at(24, 0), () => ({ canPlay: true, night: true, nightQuiet: false }), [{ id: 1, at: '23:30' }]);
   check(r5.length === 0 && r6.length === 1, 'ticker time: night quiet skips it'); }
 
+// ---------- 鬧鐘主題當穿插 (作者 2026-12-03：靜音、隨機一段＋反轉彩蛋、13 項各自勾選、預設全勾) ----------
+{
+  const fs = require('fs'), path = require('path');
+  const FC = new Function(fs.readFileSync(path.join(__dirname, '..', 'firmware_clips.js'), 'utf8') + ';return FIRMWARE_CLIPS')();
+  check(I.ALARM_IL.length === 13 && I.ALARM_IL.every((x, i) => x.id === 'alarm:' + FC.themes[i].key && x.name === '鬧鐘・' + FC.themes[i].name),
+    'alarm interludes: 13 ids in theme order (alarm:<key>), named after the theme');
+  check(I.ALARM_IL.every((x) => I.SCHED_DEFAULT.ids.includes(x.id)), 'alarm interludes: all in the default playlist');
+  const hex = (h) => { const f = new Uint8Array(N); for (let y = 0; y < 9; y++) for (let x = 0; x < 42; x++) f[y * 42 + x] = (parseInt(h.substr((y * 6 + (x >> 3)) * 2, 2), 16) >> (7 - (x & 7))) & 1; return f; };
+  const len = (seq) => seq.reduce((t, x) => t + x[1], 0);
+  let framesOk = true, durOk = true, sameSeed = true;
+  const picked = new Set();
+  const seeds = I.makeRng(99);
+  for (let ti = 0; ti < 13; ti++) for (let k = 0; k < 40; k++) {
+    const seed = seeds.next();   // 實際播放時種子來自 ilRng.next()
+    const p = I.createAlarmPlayer(FC, I.ALARM_IL[ti].id, seed);
+    const q = I.createAlarmPlayer(FC, I.ALARM_IL[ti].id, seed);
+    if (p.clip !== q.clip) sameSeed = false;
+    const th = FC.themes[ti], clip = th.clips[p.clip], seq = clip.seq.concat(th.dismiss[clip.dismiss].seq);
+    if (p.duration !== len(seq)) durOk = false;
+    if (ti === 7) picked.add(p.clip);
+    // 每一步的畫面 = 劇本對應的畫格；播完才 done
+    const out = new Uint8Array(N);
+    let t = 0, start = 0;
+    for (const [fi, ms] of seq) {
+      for (const at of [start, start + ms - 1]) {
+        while (t < at) { const d = Math.min(37, at - t); p.advance(d); t += d; }
+        if (p.done) framesOk = false;
+        p.render(out);
+        if (!hex(FC.frames[fi]).every((v, i) => v === out[i])) framesOk = false;
+      }
+      start += ms;
+    }
+    while (t < start) { p.advance(1); t++; }
+    if (!p.done) durOk = false;
+  }
+  check(sameSeed, 'alarm interlude: same seed, same clip');
+  check(framesOk, 'alarm interlude: frames follow the clip, then the twist');
+  check(durOk, 'alarm interlude: duration = clip + twist, done at the end');
+  check(picked.size === FC.themes[7].clips.length, `alarm interlude: random clip covers all ${FC.themes[7].clips.length} tetris clips (got ${picked.size})`);
+  check(I.createAlarmPlayer(FC, 'alarm:nope', 1) === null, 'alarm interlude: unknown theme -> null');
+  // 排程：清單裡的鬧鐘主題會被挑到
+  const st = I.createSchedule(), rng = I.makeRng(3);
+  const c = Object.assign({}, I.SCHED_DEFAULT, { ids: ['alarm:pong', 'rain'], hourly: false, fixedMin: 1, mode: 'fixed' });
+  const seen = new Set();
+  for (let t = 0; t < 3600; t++) { const id = I.scheduleTick(c, st, 1795000000 + t, { canPlay: true, night: false, hasMonster: true, works: [], tickers: [] }, rng); if (id) seen.add(id); }
+  check(seen.has('alarm:pong') && seen.has('rain'), 'schedule: alarm interludes are picked from the playlist');
+}
+
 console.log(`interlude: ${total - fails}/${total} passed`);
 process.exit(fails ? 1 : 0);
