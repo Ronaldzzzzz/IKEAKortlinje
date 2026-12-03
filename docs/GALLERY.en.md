@@ -16,6 +16,15 @@ The pixel monster's care screens, doodles and custom animations, and tickers dep
 <tr><td align="center" width="50%"><img src="images/gallery/clock-missed.gif" width="100%"><br>Missed-alarm hint (blinking dots)</td></tr>
 </table>
 
+## SNOOZE pages, weather and silent mode
+
+In clock mode, the top SNOOZE button steps through: date → weekday → weather → chance of rain → indoor temperature → humidity → back to the clock (sample data). Holding ALARM for 2 seconds toggles silent mode.
+
+<table>
+<tr><td align="center" width="50%"><img src="images/gallery/snooze-pages.gif" width="100%"><br>SNOOZE pages</td><td align="center" width="50%"><img src="images/gallery/weather-icons.gif" width="100%"><br>Weather icons: clear / clear night / partly cloudy / overcast / fog / rain / snow / thunderstorm</td></tr>
+<tr><td align="center" width="50%"><img src="images/gallery/silent-mode.gif" width="100%"><br>Silent mode: on / off</td><td></td></tr>
+</table>
+
 ## Wi-Fi setup and pairing
 
 <table>

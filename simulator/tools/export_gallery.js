@@ -130,6 +130,20 @@ function clocks() {
   }));
 }
 
+// ---------- SNOOZE 資訊頁、天氣圖示、全靜音 (示範資料) ----------
+function infoPages() {
+  const t = T(0), w = { code: 1, isDay: 1, temp: 23, pop: 60 }, c = { tenthsC: 245, humidity: 58 };
+  save('snooze-pages', [
+    ...clockRun('original', 'default', 0, 1500),
+    one((f) => C.renderDate(f, t, 'num'), 1500), one((f) => C.renderWeekday(f, t, 'en'), 1500),
+    one((f) => C.renderWeather(f, w), 1500), one((f) => C.renderRain(f, w), 1500),
+    one((f) => C.renderIndoor(f, c), 1500), one((f) => C.renderHumidity(f, c), 1500),
+  ]);
+  const cases = [[0, 1, 26], [0, 0, 18], [2, 1, 22], [3, 1, 19], [45, 1, 15], [61, 1, 17], [71, 1, -3], [95, 1, 24]];
+  save('weather-icons', cases.map(([code, isDay, temp]) => one((f) => C.renderWeather(f, { code, isDay, temp, pop: 0 }), 1200)));
+  save('silent-mode', [one((f) => C.renderSilent(f, true), 1500), ...clockRun('original', 'default', 0, 1500), one((f) => C.renderSilent(f, false), 1500), ...clockRun('original', 'default', 1500, 3000)]);
+}
+
 // ---------- 連網與配對 ----------
 function network() {
   const fr = [];
@@ -196,7 +210,7 @@ function interludes() {
 
 fs.mkdirSync(OUT, { recursive: true });
 for (const f of fs.readdirSync(OUT)) if (f.endsWith('.gif')) fs.unlinkSync(path.join(OUT, f));
-clocks(); network(); alarms(); interludes();
+clocks(); infoPages(); network(); alarms(); interludes();
 let total = 0;
 for (const [n, s] of written) { total += s; console.log(`${n}.gif  ${(s / 1024).toFixed(1)} KB`); }
 console.log(`${written.length} 個檔案，共 ${(total / 1024 / 1024).toFixed(2)} MB → ${path.relative(process.cwd(), OUT)}`);
