@@ -163,10 +163,24 @@ function alarms() {
 }
 
 // ---------- 穿插動畫 ----------
-const INTERLUDES = I.IDS.filter((id) => !I.ANIMS[id].needsMonster);
+// 怪獸串場用模擬器的怪獸造型 (與 export_monster.js 相同的讀法)：角角獸完全體
+function monsterForm() {
+  const html = fs.readFileSync(path.join(SIM, 'index.html'), 'utf8');
+  const SCRIPT = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+  const el = () => ({ classList: { add() {}, remove() {}, toggle() {} }, style: {}, dataset: {}, textContent: '', value: '', addEventListener() {}, appendChild() {}, append() {}, querySelectorAll: () => [],
+    getContext: () => new Proxy({}, { get: () => () => {} }) });
+  const g = { document: { getElementById: el, createElement: el, addEventListener() {}, querySelectorAll: () => [] }, window: { addEventListener() {} },
+    performance: { now: () => 0 }, requestAnimationFrame: () => {}, setTimeout: () => 0, clearTimeout() {}, console,
+    ClockFace: C, Interlude: I, AlarmCore: require(path.join(SIM, 'alarm_core.js')), DeviceApi: require(path.join(SIM, 'device_api.js')) };
+  const names = Object.keys(g);
+  const S = new Function(...names, `${SCRIPT}\n;return { MON_FORMS, monFormKey };`)(...names.map((n) => g[n]));
+  return { frames: S.MON_FORMS[S.monFormKey(0, 4)].frames };
+}
+const INTERLUDES = I.IDS;
 function interludes() {
+  const env = { monster: monsterForm() };
   for (const id of INTERLUDES) {
-    const p = I.createPlayer(id, 1234, {});
+    const p = I.createPlayer(id, 1234, env);
     const fr = [];
     for (let ms = 0; !p.done && ms < 60000; ms += 100) {
       const t = T(ms), clock = new Uint8Array(N);

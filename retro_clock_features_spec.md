@@ -41,11 +41,11 @@
 stateDiagram-v2
     [*] --> StandbyClock: 開機自動校時完成
     
-    StandbyClock --> StandbyClock: KEY 3 依序切換 5 種時鐘樣式
-    StandbyClock --> MonsterPetMode: 頂部按鍵切換 (映射待定)
+    StandbyClock --> StandbyClock: CYCLE 依序切換 5 種時鐘樣式
+    StandbyClock --> MonsterPetMode: 頂部 ALARM 鍵
     StandbyClock --> AlarmActive: 設定之鬧鐘時間到達
 
-    MonsterPetMode --> StandbyClock: 按鍵切換 (映射待定，K4 已用於狀態頁)
+    MonsterPetMode --> StandbyClock: 背面任一鍵，或閒置 60 秒
     MonsterPetMode --> AlarmActive: 設定之鬧鐘時間到達
     
     AlarmActive --> StandbyClock: 按下頂部任一鍵 (觸發反轉彩蛋後返回)
