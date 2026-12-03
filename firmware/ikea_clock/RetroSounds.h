@@ -125,6 +125,7 @@ class SoundPlayer {
 public:
   uint8_t buzzerPin = 2;  // XIAO ESP32-C6 D2 (GPIO 2)
   bool isAttached = false;
+  bool muted = false;     // 全靜音 (主程式在非鬧鐘時設定)：不接受新的聲音
 
   void begin(uint8_t pin = 2) {   // 實際腳位由主程式傳入 PIN_BUZZER
     buzzerPin = pin;
@@ -136,6 +137,7 @@ public:
 
   // 播放一段預定義樂譜
   void play(const SoundNote *melody, size_t count, bool loop = false) {
+    if (muted) return;
     currentMelody = melody;
     noteCount = count;
     currentIndex = 0;
@@ -146,6 +148,7 @@ public:
 
   // 即時播放單音 (非阻塞)；會中斷進行中的滑音
   void tone(uint16_t freq, uint16_t durationMs) {
+    if (muted) return;
     sweepDur = 0;
     singleToneFreq = freq;
     singleToneEnd = millis() + durationMs;
@@ -154,7 +157,7 @@ public:
 
   // 指數滑音 (非阻塞)：freq 由 fromHz 以等比例變化到 toHz，與 Web Audio exponentialRamp 一致
   void sweep(uint16_t fromHz, uint16_t toHz, uint16_t durationMs) {
-    if (durationMs == 0 || fromHz == 0 || toHz == 0) return;
+    if (muted || durationMs == 0 || fromHz == 0 || toHz == 0) return;
     sweepFrom = fromHz;
     sweepRatio = (float)toHz / (float)fromHz;
     sweepStart = millis();

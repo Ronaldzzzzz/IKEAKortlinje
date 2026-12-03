@@ -682,8 +682,10 @@
     }
 
     // 發出單音
+    // 全靜音 (規格書第二節)：除了鬧鐘以外都不出聲
+    const simSilentNow = () => !!SIM_SETTINGS.silent && currentMode !== 'ALARM' && currentMode !== 'SIMPLE';
     function playTone(freq, durationMs, gainLevel = 1.0) {
-      if (isMuted || freq <= 0) return;
+      if (isMuted || freq <= 0 || simSilentNow()) return;
       initAudio();
 
       const osc = audioCtx.createOscillator();
@@ -708,7 +710,7 @@
 
     // 發出滑音 (Portamento) 如雷射或瑪莉歐起跳
     function playPortamento(startFreq, endFreq, durationMs) {
-      if (isMuted) return;
+      if (isMuted || simSilentNow()) return;
       initAudio();
 
       const osc = audioCtx.createOscillator();
@@ -871,13 +873,23 @@
     // 鍵盤與按鍵綁定
     const keys = { k1: false, k2: false, k3: false, k4: false };
 
+    // ALARM (K2) 放開：短按才進怪獸模式；按滿 2 秒但還沒觸發 = 切換全靜音
+    const k2Hold = ClockFace.createHold();
+    let k2PendingShort = false, silentShowUntil = 0;
+    function toggleSilent() { applySimSettings({ silent: !SIM_SETTINGS.silent }); }
+    function k2Release() {
+      const r = ClockFace.holdUp(k2Hold, performance.now());
+      if (r === 'long') toggleSilent();
+      else if (r === 'short' && k2PendingShort && currentMode === 'CLOCK') switchMode('TAMA');
+      k2PendingShort = false;
+    }
     function bindBtn(btnId, keyName) {
       const el = document.getElementById(btnId);
       const press = () => {
         el.classList.add('pressed');
         handleButtonPress(keyName);
       };
-      const release = () => el.classList.remove('pressed');
+      const release = () => { if (el.classList.contains('pressed') && keyName === 'k2') k2Release(); el.classList.remove('pressed'); };
       el.addEventListener('mousedown', press);
       el.addEventListener('mouseup', release);
       el.addEventListener('mouseleave', release);
@@ -899,7 +911,7 @@
       if (tag === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) e.preventDefault();
       initAudio();
       if (e.key === '1' || e.key === 'ArrowLeft') { document.getElementById('hwKey1').classList.add('pressed'); handleButtonPress('k1'); }
-      if (e.key === '2' || e.key === ' ') { document.getElementById('hwKey2').classList.add('pressed'); handleButtonPress('k2'); }
+      if ((e.key === '2' || e.key === ' ') && !e.repeat) { document.getElementById('hwKey2').classList.add('pressed'); handleButtonPress('k2'); }
       if (e.key === '3' || e.key === 'ArrowRight') { document.getElementById('hwKey3').classList.add('pressed'); handleButtonPress('k3'); }
       if (e.key === '4' || e.key === 'Enter') { document.getElementById('hwKey4').classList.add('pressed'); handleButtonPress('k4'); }
       if (e.key.toLowerCase() === 'b') { document.getElementById('hwKeyRear').classList.add('pressed'); handleButtonPress('rear'); }
@@ -908,7 +920,7 @@
     window.addEventListener('keyup', (e) => {
       if (e.target && e.target.tagName === 'BUTTON' && e.key === ' ') e.preventDefault();   // Space 在放開時才會觸發按鈕
       if (e.key === '1' || e.key === 'ArrowLeft') document.getElementById('hwKey1').classList.remove('pressed');
-      if (e.key === '2' || e.key === ' ') document.getElementById('hwKey2').classList.remove('pressed');
+      if (e.key === '2' || e.key === ' ') { document.getElementById('hwKey2').classList.remove('pressed'); k2Release(); }
       if (e.key === '3' || e.key === 'ArrowRight') document.getElementById('hwKey3').classList.remove('pressed');
       if (e.key === '4' || e.key === 'Enter') document.getElementById('hwKey4').classList.remove('pressed');
       if (e.key.toLowerCase() === 'b') document.getElementById('hwKeyRear').classList.remove('pressed');
@@ -923,6 +935,8 @@
         userDismiss();
         return;
       }
+      // ALARM (K2)：長按 2 秒切換全靜音 (時鐘與怪獸模式都可)
+      if (k === 'k2') { ClockFace.holdDown(k2Hold, performance.now()); k2PendingShort = false; }
 
       // 螢幕正在顯示配對驗證碼：任一鍵取消驗證碼、回到原畫面 (吃掉這次按鍵)
       if (pairCode && pairCode.untilMs > performance.now()) {
@@ -968,7 +982,7 @@
           return;
         }
         // 時鐘模式 (與實機相同)：ALARM (K2) 進入怪獸模式、BRIGHTNESS (K3) 亮度 1 ~ 8 循環、CYCLE (K4) 切換時鐘樣式
-        if (k === 'k2') switchMode('TAMA');
+        if (k === 'k2') k2PendingShort = true;   // 短按 = 放開時才進怪獸模式 (分辨長按)
         if (k === 'k3') {
           SIM_SETTINGS.brightness = SIM_SETTINGS.brightness % 8 + 1;
           try { localStorage.setItem(SIM_SETTINGS_KEY, JSON.stringify(SIM_SETTINGS)); } catch (e) { /* 忽略 */ }
@@ -3050,9 +3064,16 @@
       monUpdate(performance.now()); // 寵物世界不論顯示哪個模式都持續運作
       wifiTick(loopNow);
       simWxTick();   // 天氣：有設定地點時每 30 分鐘向 Open-Meteo 取一次 (內部節流)
+      if (ClockFace.holdTick(k2Hold, loopNow)) { k2PendingShort = false; toggleSilent(); }
+      // 全靜音期間 ZZ 燈常亮 (配對倒數燈號、響鈴時讓位)
+      if (!pairLampsOwned && currentMode !== 'ALARM' && currentMode !== 'SIMPLE') document.getElementById('indZZ').classList.toggle('active', !!SIM_SETTINGS.silent);
 
+      // 全靜音切換畫面 (1.5 秒)
+      if ((currentMode === 'CLOCK' || currentMode === 'TAMA') && loopNow < silentShowUntil) {
+        ClockFace.renderSilent(buffer, !!SIM_SETTINGS.silent);
+      }
       // A. 一般時鐘模式：樣式與日期 / 星期輪播都在 clock_face.js
-      if (currentMode === 'CLOCK') {
+      else if (currentMode === 'CLOCK') {
         const nowSec = simNow();
         const d = new Date(nowSec * 1000);
         const h = d.getHours();
@@ -4314,11 +4335,12 @@
     const SIM_SETTINGS = Object.assign(
       { tz: 'CST-8', brightness: 6, nightDim: { enabled: true, from: '23:00', to: '07:00', level: 1 }, wifi: { ssid: 'MyHome-2.4G', rssi: -58 },
         info: Object.assign({}, ClockFace.INFO_DEFAULT), interlude: Object.assign({}, Interlude.SCHED_DEFAULT, { ids: Interlude.SCHED_DEFAULT.ids.slice() }),
-        main: { mode: 'clock' }, petAlert: { enabled: true }, digitFont: 'default', weather: null },
+        main: { mode: 'clock' }, petAlert: { enabled: true }, digitFont: 'default', weather: null, silent: false },
       (() => { try { return JSON.parse(localStorage.getItem(SIM_SETTINGS_KEY) || '{}'); } catch (e) { return {}; } })());
     function applySimSettings(b) {
       if (b.clockStyle) setClockStyle(b.clockStyle);
-      for (const k of ['tz', 'brightness', 'nightDim', 'info', 'interlude', 'main', 'petAlert', 'digitFont', 'weather']) if (k in b) SIM_SETTINGS[k] = b[k];
+      for (const k of ['tz', 'brightness', 'nightDim', 'info', 'interlude', 'main', 'petAlert', 'digitFont', 'weather', 'silent']) if (k in b) SIM_SETTINGS[k] = b[k];
+      if ('silent' in b) { simLog(b.silent ? '全靜音：開' : '全靜音：關'); silentShowUntil = performance.now() + ClockFace.SILENT_SHOW_MS; }
       if ('weather' in b) { simWx.updated = 0; simWx.next = 0; simLog(b.weather ? `天氣地點改為「${b.weather.name}」` : '天氣地點已清除'); }
       if (b.interlude) { ilSched.nextAt = null; if (typeof syncInterludeUi === 'function') syncInterludeUi(); }
       if (b.info) infoDismissedCycle = -1;

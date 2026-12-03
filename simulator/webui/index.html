@@ -301,7 +301,8 @@ const STR = {
   },
   set: {
     panes: { general: '一般', net: '網路', sys: '系統', debug: '除錯' },
-    general: '一般', tz: '時區', brightness: '亮度', styles: { hybrid: '折衷版（含秒數）', original: '原廠粗體', big: '滿版大字', seg7: '七段顯示器（含秒數）', date: '時間＋日期' },
+    general: '一般', tz: '時區', brightness: '亮度', silent: '全靜音',
+    silentHint: '全靜音時除了開機聲與鬧鐘以外都不出聲（按鍵聲、怪獸音效），側邊 ZZ 燈會亮著。時鐘上長按頂部 ALARM 鍵 2 秒也能切換。', styles: { hybrid: '折衷版（含秒數）', original: '原廠粗體', big: '滿版大字', seg7: '七段顯示器（含秒數）', date: '時間＋日期' },
     nightDim: '夜間自動調暗', nightFrom: '開始', nightTo: '結束', nightLevel: '夜間亮度',
     alarms: '鬧鐘', ringMin: '每次響鈴', maxAuto: '自動貪睡上限', defaultSnooze: '新鬧鐘預設貪睡', rounds: (n) => `${n} 輪`,
     alarmHint: (r, m, z) => `沒人處理時：響 ${r} 分鐘 → 自動貪睡，最多 ${m} 輪後記為錯過（預設貪睡 ${z} 分鐘）。`,
@@ -318,7 +319,7 @@ const STR = {
     devices: '已配對裝置', thisDevice: '（這台）', lastUsed: (t) => `最後使用 ${t}`, revoke: '取消配對', revokeSure: '再按一次確認',
     saved: '已儲存',
     errors: { tz: '時區不正確', brightness: '亮度需為 1～8', nightDim: '夜間時段不正確', clockStyle: '時鐘樣式不正確',
-      ringMin: '每次響鈴需為 1～10 分鐘', maxAuto: '自動貪睡需為 0～5 輪', defaultSnooze: '貪睡需為 1～30 分鐘', wifi: '請輸入網路名稱', weather: '地點不正確' },
+      ringMin: '每次響鈴需為 1～10 分鐘', maxAuto: '自動貪睡需為 0～5 輪', defaultSnooze: '貪睡需為 1～30 分鐘', wifi: '請輸入網路名稱', weather: '地點不正確', silent: '全靜音設定不正確' },
     wx: '天氣地點', wxNow: '目前地點', wxNone: '未設定', wxReading: '天氣', wxSearch: '搜尋', wxClear: '清除地點', wxPh: '例如：台北市、高雄市、Taipei',
     wxNoResult: '找不到這個地點', wxOffline: '無法連到地名搜尋（這台裝置需要能上網）', wxWaiting: '等待更新…',
     wxValue: (w, at) => `${w.temp}°・降雨 ${w.pop}%（${at} 更新）`,
@@ -892,7 +893,9 @@ function renderSettings(c, sys, devs) {
     <div class="card list">
       <div class="field"><span>${T.tz}</span><select data-k="tz">${opts(tzList, c.tz)}</select></div>
       <div class="field"><span>${T.brightness}</span><input type="range" min="1" max="8" data-k="brightness" value="${c.brightness}"></div>
+      <div class="field"><span>${T.silent}</span><label class="switch"><input type="checkbox" data-k="silent" ${c.silent ? 'checked' : ''}><span></span></label></div>
     </div>
+    <p class="foot">${T.silentHint}</p>
     <h3 class="sec">${T.nightDim}</h3>
     <div class="card list">
       <div class="field"><span>${T.nightDim}</span><label class="switch"><input type="checkbox" data-n="enabled" ${c.nightDim.enabled ? 'checked' : ''}><span></span></label></div>
@@ -1050,7 +1053,7 @@ $('settingsBox').addEventListener('click', async (e) => {
   if (b.dataset.act === 'wxSearch') { wxSearch(); return; }
   if (b.dataset.act === 'wxClear') { if (await postSettings({ weather: null }, 'wx')) loadSettings(); return; }
   if (b.dataset.act === 'saveGeneral') {   // 一般、夜間調暗、鬧鐘全域設定共用一個儲存鍵
-    if (await postSettings({ tz: v('[data-k=tz]').value, brightness: +v('[data-k=brightness]').value,
+    if (await postSettings({ tz: v('[data-k=tz]').value, brightness: +v('[data-k=brightness]').value, silent: v('[data-k=silent]').checked,
       nightDim: { enabled: v('[data-n=enabled]').checked, from: v('[data-n=from]').value, to: v('[data-n=to]').value, level: +v('[data-n=level]').value },
       ringMin: +v('[data-k=ringMin]').value, maxAuto: +v('[data-k=maxAuto]').value, defaultSnooze: +v('[data-k=defaultSnooze]').value }, 'general')) {
       await loadSettings();                 // 重畫後說明文字跟著更新，再顯示「已儲存」

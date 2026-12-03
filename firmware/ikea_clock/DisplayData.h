@@ -131,8 +131,8 @@ const uint8_t GLYPH_ROWS[27][9] = {
   {0, 0, 0, 0, 31, 31, 0, 0, 0},
 };
 const uint8_t GLYPH_W[27] = {7, 7, 7, 7, 7, 6, 7, 7, 7, 7, 7, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 6, 1, 5, 4, 7, 5};
-const char *const ICON_NAMES[11] = {"sun", "moon", "partly", "cloud", "fog", "rain", "snow", "thunder", "umbrella", "house", "drop"};
-const uint16_t ICON9[11][9] = {
+const char *const ICON_NAMES[13] = {"sun", "moon", "partly", "cloud", "fog", "rain", "snow", "thunder", "umbrella", "house", "speaker", "muted", "drop"};
+const uint16_t ICON9[13][9] = {
   {16, 130, 56, 124, 381, 124, 56, 130, 16},
   {60, 96, 192, 384, 384, 384, 192, 96, 60},
   {320, 224, 496, 236, 382, 126, 255, 255, 0},
@@ -143,6 +143,8 @@ const uint16_t ICON9[11][9] = {
   {56, 124, 254, 511, 222, 48, 96, 48, 16},
   {16, 124, 254, 511, 16, 16, 16, 80, 32},
   {16, 56, 124, 254, 511, 130, 178, 178, 254},
+  {32, 98, 489, 485, 485, 485, 489, 98, 32},
+  {32, 96, 489, 486, 486, 489, 480, 96, 32},
   {16, 16, 56, 124, 124, 254, 254, 124, 56},
 };
 const char *const WEEKDAYS[7] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};

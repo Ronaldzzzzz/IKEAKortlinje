@@ -366,6 +366,8 @@
     thunder: ['...###...', '..#####..', '.#######.', '#########', '.##.####.', '...##....', '..##.....', '...##....', '....#....'],
     umbrella: ['....#....', '..#####..', '.#######.', '#########', '....#....', '....#....', '....#....', '..#.#....', '...#.....'],
     house: ['....#....', '...###...', '..#####..', '.#######.', '#########', '.#.....#.', '.#.##..#.', '.#.##..#.', '.#######.'],
+    speaker: ['...#.....', '..##...#.', '####.#..#', '####..#.#', '####..#.#', '####..#.#', '####.#..#', '..##...#.', '...#.....'],
+    muted: ['...#.....', '..##.....', '####.#..#', '####..##.', '####..##.', '####.#..#', '####.....', '..##.....', '...#.....'],
     drop: ['....#....', '....#....', '...###...', '..#####..', '..#####..', '.#######.', '.#######.', '..#####..', '...###...'],
   };
   const ICON9_ROWS = Object.fromEntries(Object.entries(ICON9).map(([k, v]) => [k, rowsOf(v)]));
@@ -398,6 +400,25 @@
   function renderIndoor(f, c) { iconText(f, 'house', c ? `${roundTenths(c.tenthsC)}^` : '--^'); }
   function renderHumidity(f, c) { iconText(f, 'drop', c ? `${c.humidity}%` : '--%'); }
 
+  // ---------- 全靜音模式 (規格書第二節，作者 2026-12-03)：長按 ALARM 2 秒切換，切換畫面 1.5 秒 ----------
+  const HOLD_MS = 2000, SILENT_SHOW_MS = 1500;
+  function createHold() { return { down: false, start: 0, fired: false }; }
+  function holdDown(st, ms) { st.down = true; st.start = ms; st.fired = false; }
+  // 按住中每圈呼叫：剛好按滿 2 秒時回傳 true (只一次)
+  function holdTick(st, ms) {
+    if (!st.down || st.fired || ms - st.start < HOLD_MS) return false;
+    st.fired = true;
+    return true;
+  }
+  // 放開：'short' = 沒按滿 2 秒；'long' = 按滿了但還沒觸發過；null = 已觸發過或根本沒按
+  function holdUp(st, ms) {
+    if (!st.down) return null;
+    st.down = false;
+    if (st.fired) return null;
+    return ms - st.start >= HOLD_MS ? 'long' : 'short';
+  }
+  function renderSilent(f, on) { iconText(f, on ? 'muted' : 'speaker', on ? 'OFF' : 'ON'); }
+
   // interval = 每 everyMin 分鐘 (對齊整點) 顯示 showSec 秒；key = 只在按鍵後顯示到 keyUntil；兩種都會因按鍵顯示
   function mainShowsTime(main, localSec, keyUntil) {
     if (!main || main.mode !== 'work') return true;
@@ -410,6 +431,7 @@
     FONTS: { KORTLINJE_FONT_7x9, KORTLINJE_BOLD_6x9, TINY_SECONDS_3x5, WIDE_9x9, SEG7_5x9, TINY_3x4 },
     WIFI_ROWS, renderWifi, renderText9, renderSetupAp, renderConnecting, renderIp, ipScrollMs, IP_COL_MS, apHintShows,
     MANUAL_PAGES, MANUAL_MS, createManual, manualPage, manualKey,
+    HOLD_MS, SILENT_SHOW_MS, createHold, holdDown, holdTick, holdUp, renderSilent,
     ICON9, WEATHER_ICONS, weatherIcon, weatherFresh, roundTenths, renderWeather, renderRain, renderIndoor, renderHumidity,
     render, renderDate, renderWeekday, dateText, infoPage, mainShowsTime, missedPixels, textWidth, glyph9, GLYPH_CHARS: Object.keys(GLYPHS_9).join(''),
   };

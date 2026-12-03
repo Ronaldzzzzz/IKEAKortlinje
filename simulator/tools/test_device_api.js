@@ -160,6 +160,17 @@ test('settingsWeather', () => {
   assert.deepEqual(applied, { weather: null });
 });
 
+// 全靜音 (規格書第二節)：silent 必須是布林
+test('settingsSilent', () => {
+  const { h, api } = mk();
+  const tok = pair(h, api);
+  let applied = null;
+  h.applySettings = (b) => { applied = b; };
+  for (const v of [1, 'true', null, {}]) assert.equal(call(api, 'POST', '/api/settings', { silent: v }, tok).json.error, 'silent', JSON.stringify(v));
+  assert.equal(call(api, 'POST', '/api/settings', { silent: true }, tok).status, 200);
+  assert.deepEqual(applied, { silent: true });
+});
+
 test('settingsValidate', () => {
   const { h, api } = mk();
   const tok = pair(h, api);

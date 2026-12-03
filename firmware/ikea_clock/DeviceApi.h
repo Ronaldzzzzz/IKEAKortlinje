@@ -196,6 +196,7 @@ inline const char *validateSettings(const Value &b) {
     if (!(MiniJson::truthy(*w) && s && s->isStr() && MiniJson::utf16Len(s->s) > 0 && MiniJson::utf16Len(s->s) <= 32 &&
           p && p->isStr() && MiniJson::utf16Len(p->s) <= 64)) return "wifi";
   }
+  if (const Value *v = b.get("silent")) if (!v->isBool()) return "silent";   // 全靜音
   // 天氣地點：null = 未設定；{name (1~60 bytes), lat (|v| ≤ 90), lon (|v| ≤ 180)}
   if (const Value *w = b.get("weather")) {
     if (!w->isNull()) {

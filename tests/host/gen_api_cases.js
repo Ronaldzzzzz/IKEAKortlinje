@@ -349,6 +349,12 @@ const cases = {
     ['req', 'POST', '/api/settings', { weather: null }, 0],
     ['req', 'GET', '/api/settings', null, 0],
   ],
+  silent: [
+    ...pairSteps('sl'),
+    ...[1, 'true', null, {}].map((v) => ['req', 'POST', '/api/settings', { silent: v }, 0]),
+    ['req', 'POST', '/api/settings', { silent: true }, 0],
+    ['req', 'GET', '/api/settings', null, 0],
+  ],
   // OTA：檢查與開始 (之後的進度韌體依實際寫入回報，另在 test_device_api.cpp 測)
   update: [
     ['req', 'GET', '/api/update/status', null, null],
