@@ -498,6 +498,7 @@ struct ClockHost : DeviceApi::Host {
 static void logLine(const std::string &text) { logBuf.add((uint32_t)time(nullptr), text); Serial.printf("[log] %s\n", text.c_str()); }
 static ClockHost apiHost;
 static size_t otaSize = 1, otaGot = 0;
+static bool otaBadImage = false;                 // 第一段就不是 ESP32 韌體
 static uint32_t otaRebootAt = 0;                 // OTA 驗證通過後重開機的時間 (0 = 無)
 static DeviceApi::Api api(apiHost, alarms);
 
@@ -713,11 +714,13 @@ void setup() {
     b.set("size", Value::num((double)size));
     DeviceApi::Response r = api.handle("POST", "/api/update", MiniJson::dump(b), token.c_str());
     if (r.status == 200 && !Update.begin(size, U_FLASH)) { api.otaFail("write"); r = DeviceApi::fail(500, "write"); }
-    if (r.status == 200) { otaSize = size; otaGot = 0; ilStop(); }
+    if (r.status == 200) { otaSize = size; otaGot = 0; otaBadImage = false; ilStop(); }
     json = MiniJson::dump(r.json).c_str();
     return r.status;
   };
   net.ota.write = [](const uint8_t *buf, size_t len) {
+    // 第一段先看 ESP32 韌體標頭 (0xE9)：Update 遇到沒有標頭的檔案會當成加密韌體去解密，錯誤碼看不出是檔案不對
+    if (otaGot == 0 && len && buf[0] != 0xE9) { otaBadImage = true; return false; }
     if (Update.write(const_cast<uint8_t *>(buf), len) != len) return false;
     otaGot += len;
     api.otaProgress((int)(otaGot * 100 / otaSize));
@@ -727,7 +730,8 @@ void setup() {
     DeviceApi::Response r = DeviceApi::ok();
     if (!complete) {
       // 寫入失敗 (第一段不是 ESP32 韌體 = 驗證失敗) 或上傳中斷：放棄寫入，維持目前版本
-      const char *err = !Update.hasError() ? "aborted" : Update.getError() == UPDATE_ERROR_MAGIC_BYTE ? "verify" : "write";
+      const uint8_t e = Update.getError();
+      const char *err = otaBadImage || e == UPDATE_ERROR_MAGIC_BYTE || e == UPDATE_ERROR_DECRYPT ? "verify" : !Update.hasError() ? "aborted" : "write";
       Update.abort();
       api.otaFail(err);
       r = DeviceApi::fail(400, err);
