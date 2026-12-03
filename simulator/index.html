@@ -4484,7 +4484,7 @@
     })();
 
     let simBootSec = simNow();
-    let simVersion = 'v0.1+sim', simBuildTime = '2026-11-13 10:00';
+    let simVersion = 'v0.2+sim', simBuildTime = '2026-11-13 10:00';
     function simSystemInfo() {
       return {
         version: simVersion, buildTime: simBuildTime, ip: '192.168.1.42', host: 'ikea-pixel-clock.local', mac: '40:4C:CA:12:34:56',
@@ -4616,7 +4616,7 @@
       utcOffset: (t) => -new Date(t * 1000).getTimezoneOffset() * 60,   // 模擬器沿用瀏覽器時區
       onUpdated: (name) => {
         const d = new Date(simNow() * 1000), p2 = (n) => String(n).padStart(2, '0');
-        simVersion = `v0.1+sim（${name}）`;
+        simVersion = `v0.2+sim（${name}）`;
         simBuildTime = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
         simBootSec = simNow();
         simLog('重新開機（OTA 更新後）');
