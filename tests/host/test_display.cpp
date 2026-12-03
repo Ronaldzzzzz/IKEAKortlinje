@@ -180,6 +180,44 @@ int main() {
   fails += wfail;
   printf("works: %d/%d samples match\n", wtot - wfail, wtot);
 
+  // ---- 天氣 / 室內溫濕度頁與 SNOOZE 換頁 ----
+  {
+    int wf = 0, wn = 0;
+    for (const WeatherCase &c : WEATHER_CASES) {
+      uint8_t f[ClockFace::N] = {0};
+      const ClockFace::Weather w{c.code, c.isDay != 0, c.temp, c.pop};
+      ClockFace::renderWeather(f, c.has ? &w : nullptr, c.ms);
+      wn++;
+      if (hashOf(f) != c.hash) { wf++; printf("FAIL weather code %d temp %d pop %d ms %u\n", c.code, c.temp, c.pop, c.ms); }
+    }
+    for (const IndoorCase &c : INDOOR_CASES) {
+      uint8_t f[ClockFace::N] = {0};
+      const ClockFace::Indoor in{c.tenthsC, c.humidity};
+      ClockFace::renderIndoor(f, c.has ? &in : nullptr, c.ms);
+      wn++;
+      if (hashOf(f) != c.hash) { wf++; printf("FAIL indoor %d / %d ms %u\n", c.tenthsC, c.humidity, c.ms); }
+    }
+    ClockFace::Manual st;
+    std::string got;
+    const char *p = MANUAL_STEPS;
+    while (*p) {
+      const char op = *p++;
+      const uint32_t ms = (uint32_t)strtoul(p, (char **)&p, 10);
+      while (*p == ' ') p++;
+      if (op == 'k') ClockFace::manualKey(st, ms);
+      else {
+        const int pg = ClockFace::manualPage(st, ms);
+        if (!got.empty()) got += ' ';
+        got += std::to_string(pg) + "/" + std::to_string(pg < 0 ? 0 : ClockFace::manualSub(st, ms));
+      }
+    }
+    wn++;
+    if (got != MANUAL_EXPECT) { wf++; printf("FAIL snooze pages\n  want %s\n  got  %s\n", MANUAL_EXPECT, got.c_str()); }
+    fails += wf;
+    total += wn;
+    printf("weather / indoor / snooze pages: %d/%d match simulator\n", wn - wf, wn);
+  }
+
   // ---- 鬧鐘主題當穿插 (AlarmPlayer vs interlude.js createAlarmPlayer) ----
   {
     int afail = 0;

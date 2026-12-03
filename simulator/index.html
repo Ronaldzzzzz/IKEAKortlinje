@@ -954,6 +954,12 @@
         }
         // 穿插動畫播放中：任一鍵回到時鐘 (吃掉這次按鍵)
         if (interludePlayer) { stopInterlude('按鍵'); return; }
+        // SNOOZE (K1)：日期 → 星期 → 天氣 → 室內 → 回時鐘 (規格書第二節，作者 2026-12-03)
+        if (k === 'k1') {
+          if (infoNow.page !== 'clock') infoDismissedCycle = infoNow.cycle;
+          ClockFace.manualKey(manualPages, performance.now());
+          return;
+        }
         // 主畫面為作品、正在播作品：任一鍵顯示時間 showSec 秒 (吃掉這次按鍵)
         if (mainShowingWork) { mainKeyUntil = (ilLastSec || 0) + SIM_SETTINGS.main.showSec; mainShowingWork = false; return; }
         // 日期 / 星期輪播中：任一鍵回到時鐘 (吃掉這次按鍵)，這一輪剩下的資訊頁不再出現
@@ -3043,6 +3049,7 @@
       if (interludePlayer && currentMode !== 'CLOCK') stopInterlude('鬧鐘 / 切換模式');
       monUpdate(performance.now()); // 寵物世界不論顯示哪個模式都持續運作
       wifiTick(loopNow);
+      simWxTick();   // 天氣：有設定地點時每 30 分鐘向 Open-Meteo 取一次 (內部節流)
 
       // A. 一般時鐘模式：樣式與日期 / 星期輪播都在 clock_face.js
       if (currentMode === 'CLOCK') {
@@ -3066,6 +3073,14 @@
           interludePlayer.advance(ilDt, input);
           interludePlayer.render(buffer, input);
           if (interludePlayer.done) stopInterlude('播完');
+        } else if (ClockFace.manualPage(manualPages, loopNow)) {
+          // SNOOZE 切換的資訊頁 (優先於主畫面作品與自動輪播)
+          const mp = ClockFace.manualPage(manualPages, loopNow), since = loopNow - manualPages.since;
+          if (mp === 'date') ClockFace.renderDate(buffer, t, SIM_SETTINGS.info.dateFormat);
+          else if (mp === 'weekday') ClockFace.renderWeekday(buffer, t, SIM_SETTINGS.info.weekdayFormat);
+          else if (mp === 'weather') ClockFace.renderWeather(buffer, simWxValid() ? simWx.w : null, since);
+          else ClockFace.renderIndoor(buffer, SIM_INDOOR, since);
+          mainShowingWork = false;
         } else if (!ClockFace.mainShowsTime(SIM_SETTINGS.main, localSec, mainKeyUntil) && findWork(SIM_SETTINGS.main.work)) {
           // 主畫面為作品：循環播放；時間只在 mainShowsTime 為真時出現
           if (!mainPlayer || mainPlayer.done) mainPlayer = Interlude.createWorkPlayer(findWork(SIM_SETTINGS.main.work));
@@ -4046,7 +4061,7 @@
         k4.textContent = 'KEY 4 CYCLE (狀態 / 圖鑑)';
         document.getElementById('modeDesc').textContent = '👾 像素怪獸模式 (按鍵為暫定)：K1 餵正餐、K2 訓練 (力量條到頂再按第二下出拳) / 接受野生挑戰、K3 打掃或打針、K4 看狀態（最後一頁是圖鑑書架）。下方測試面板可快轉時間。';
       } else {
-        k1.textContent = 'KEY 1 SNOOZE (貪睡)';
+        k1.textContent = 'KEY 1 SNOOZE (貪睡 / 日期・天氣)';
         k2.textContent = 'KEY 2 ALARM (進入怪獸模式)';
         k3.textContent = 'KEY 3 BRIGHTNESS (亮度)';
         k4.textContent = 'KEY 4 CYCLE (切換時鐘樣式)';
@@ -4297,11 +4312,12 @@
     const SIM_SETTINGS = Object.assign(
       { tz: 'CST-8', brightness: 6, nightDim: { enabled: true, from: '23:00', to: '07:00', level: 1 }, wifi: { ssid: 'MyHome-2.4G', rssi: -58 },
         info: Object.assign({}, ClockFace.INFO_DEFAULT), interlude: Object.assign({}, Interlude.SCHED_DEFAULT, { ids: Interlude.SCHED_DEFAULT.ids.slice() }),
-        main: { mode: 'clock' }, petAlert: { enabled: true }, digitFont: 'default' },
+        main: { mode: 'clock' }, petAlert: { enabled: true }, digitFont: 'default', weather: null },
       (() => { try { return JSON.parse(localStorage.getItem(SIM_SETTINGS_KEY) || '{}'); } catch (e) { return {}; } })());
     function applySimSettings(b) {
       if (b.clockStyle) setClockStyle(b.clockStyle);
-      for (const k of ['tz', 'brightness', 'nightDim', 'info', 'interlude', 'main', 'petAlert', 'digitFont']) if (k in b) SIM_SETTINGS[k] = b[k];
+      for (const k of ['tz', 'brightness', 'nightDim', 'info', 'interlude', 'main', 'petAlert', 'digitFont', 'weather']) if (k in b) SIM_SETTINGS[k] = b[k];
+      if ('weather' in b) { simWx.updated = 0; simWx.next = 0; simLog(b.weather ? `天氣地點改為「${b.weather.name}」` : '天氣地點已清除'); }
       if (b.interlude) { ilSched.nextAt = null; if (typeof syncInterludeUi === 'function') syncInterludeUi(); }
       if (b.info) infoDismissedCycle = -1;
       if (b.petAlert) simLog(`怪獸提醒${b.petAlert.enabled ? '開啟' : '關閉'}`);
@@ -4450,8 +4466,30 @@
         version: simVersion, buildTime: simBuildTime, ip: '192.168.1.42', host: 'ikea-pixel-clock.local', mac: '40:4C:CA:12:34:56',
         rssi: SIM_SETTINGS.wifi.rssi, uptimeSec: simNow() - simBootSec, resetReason: 'POWERON', heapFree: 214000,
         flashUsed: 1503232, flashTotal: 1966080, otaSlot: 'app0', ntp: { synced: true, last: simBootSec }, mode: currentMode, nvsUsed: 3100, nvsTotal: 20480,
+        weather: simWxValid() ? Object.assign({}, simWx.w, { updated: simWx.updated }) : null, indoor: SIM_INDOOR,
       };
     }
+    // ---------- 天氣 (規格書第二節)：模擬器由瀏覽器直接向 Open-Meteo 取資料；室內溫濕度用固定值 ----------
+    const SIM_INDOOR = { tenthsC: 245, humidity: 58 };
+    const simWx = { w: null, updated: 0, next: 0, busy: false };
+    const simWxValid = () => !!SIM_SETTINGS.weather && ClockFace.weatherFresh(simWx.updated, simNow());
+    async function simWxTick() {
+      const p = SIM_SETTINGS.weather, now = Date.now();
+      if (!p || simWx.busy || now < simWx.next) return;
+      simWx.busy = true;
+      simWx.next = now + 5 * 60 * 1000;
+      try {
+        const u = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(4)}&longitude=${p.lon.toFixed(4)}&current=temperature_2m,weather_code,is_day&daily=precipitation_probability_max&forecast_days=1&timezone=auto`;
+        const j = await fetch(u).then((r) => r.json());
+        const pa = j.daily && j.daily.precipitation_probability_max;
+        simWx.w = { temp: Math.round(j.current.temperature_2m), code: j.current.weather_code, isDay: j.current.is_day !== 0, pop: pa && typeof pa[0] === 'number' ? pa[0] : 0 };
+        simWx.updated = simNow();
+        simWx.next = now + 30 * 60 * 1000;
+        simLog(`天氣更新：${simWx.w.temp}°、代碼 ${simWx.w.code}、降雨 ${simWx.w.pop}%`);
+      } catch (e) { simLog('天氣更新失敗，5 分鐘後重試'); }
+      simWx.busy = false;
+    }
+    const manualPages = ClockFace.createManual();   // SNOOZE 切換的資訊頁
     // 遠端測試指令 (格式已由 device_api 驗證)
     function runRemoteTest(cmd) {
       let m;

@@ -68,6 +68,11 @@
     if ('defaultSnooze' in b && !inRange(b.defaultSnooze, 1, 30)) return 'defaultSnooze';
     if ('wifi' in b && !(b.wifi && typeof b.wifi.ssid === 'string' && b.wifi.ssid.length > 0 && b.wifi.ssid.length <= 32 &&
         typeof b.wifi.pass === 'string' && b.wifi.pass.length <= 64)) return 'wifi';
+    // 天氣地點：null = 未設定；{name, lat, lon} (名稱 1~60 bytes)
+    if ('weather' in b && b.weather !== null) {
+      const w = b.weather, num = (v, lim) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= lim;
+      if (!w || typeof w !== 'object' || typeof w.name !== 'string' || !w.name.length || utf8Bytes(w.name) > 60 || !num(w.lat, 90) || !num(w.lon, 180)) return 'weather';
+    }
     return null;
   }
   const TEST_CMD = /^(theme:(\d|1[0-2])(:clip:\d{1,2})?|simple|missed|pet:(hunger|mood|poop|sick|power|snack|battle|challenge|evolve|fill|reset|skip \d{1,5})|interlude:([a-z]+|work:\d{1,4}|ticker:\d{1,4}|alarm:[a-z]+))$/;

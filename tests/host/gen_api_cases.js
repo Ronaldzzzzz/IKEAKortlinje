@@ -339,6 +339,16 @@ const cases = {
     ['req', 'GET', '/api/display', null, 0],
     ['req', 'GET', '/api/log?since=2', null, 0],
   ],
+  weather: [
+    ...pairSteps('wx'),
+    ...[5, 'Taipei', {}, { name: '', lat: 25, lon: 121 }, { name: 'x'.repeat(61), lat: 25, lon: 121 }, { name: '台北', lat: 91, lon: 121 },
+      { name: '台北', lat: 25, lon: -181 }, { name: '台北', lat: '25', lon: 121 }, { name: 5, lat: 25, lon: 121 }, { name: '台北', lat: 25 }]
+      .map((w) => ['req', 'POST', '/api/settings', { weather: w }, 0]),
+    ['req', 'POST', '/api/settings', { weather: { name: '臺北市, 臺灣', lat: 25.05306, lon: 121.52639 } }, 0],
+    ['req', 'GET', '/api/settings', null, 0],
+    ['req', 'POST', '/api/settings', { weather: null }, 0],
+    ['req', 'GET', '/api/settings', null, 0],
+  ],
   // OTA：檢查與開始 (之後的進度韌體依實際寫入回報，另在 test_device_api.cpp 測)
   update: [
     ['req', 'GET', '/api/update/status', null, null],

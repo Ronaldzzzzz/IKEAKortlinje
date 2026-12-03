@@ -49,6 +49,10 @@ const chars = C.GLYPH_CHARS;
 L.push(`const char GLYPH_CHARS[] = ${JSON.stringify(chars)};`);
 arr2('uint8_t', 'GLYPH_ROWS', [...chars].map((ch) => C.glyph9(ch).rows));
 arr1('uint8_t', 'GLYPH_W', [...chars].map((ch) => C.glyph9(ch).w));
+// 9x9 圖示 (天氣、傘、房子、水滴)：順序 = ICON_NAMES，ClockFace::Icon 列舉照這個順序
+const iconNames = Object.keys(C.ICON9);
+strs('ICON_NAMES', iconNames);
+arr2('uint16_t', 'ICON9', iconNames.map((k) => C.ICON9[k].map((r) => parseInt(r.replace(/#/g, '1').replace(/\./g, '0'), 2))));
 strs('WEEKDAYS', C.WEEKDAYS);
 strs('MONTHS', C.MONTHS);
 L.push('');

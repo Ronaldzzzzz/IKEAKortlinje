@@ -135,6 +135,39 @@ works.forEach((w, wi) => {
 });
 L.push('};');
 
+// ---------- 天氣 / 室內溫濕度頁與 SNOOZE 換頁 ----------
+L.push('struct WeatherCase { bool has; int code, isDay, temp, pop; uint32_t ms; uint32_t hash; };');
+L.push('static const WeatherCase WEATHER_CASES[] = {');
+{
+  const codes = [0, 1, 2, 3, 45, 48, 51, 61, 67, 71, 77, 80, 82, 85, 86, 95, 99, 42];
+  const ws = codes.map((c, i) => ({ code: c, isDay: i % 2, temp: [-12, -5, 0, 7, 23, 38][i % 6], pop: [0, 5, 60, 100][i % 4] })).concat([null]);
+  for (const w of ws) for (const ms of [0, 2499, 2500, 4999]) {
+    const f = new Uint8Array(N); C.renderWeather(f, w, ms);
+    L.push(w ? `  {true, ${w.code}, ${w.isDay}, ${w.temp}, ${w.pop}, ${ms}u, ${hash(f)}u},` : `  {false, 0, 0, 0, 0, ${ms}u, ${hash(f)}u},`);
+  }
+}
+L.push('};');
+L.push('struct IndoorCase { bool has; int tenthsC, humidity; uint32_t ms; uint32_t hash; };');
+L.push('static const IndoorCase INDOOR_CASES[] = {');
+for (const c of [{ tenthsC: 245, humidity: 58 }, { tenthsC: 244, humidity: 100 }, { tenthsC: -55, humidity: 3 }, { tenthsC: -54, humidity: 0 }, { tenthsC: 5, humidity: 45 }, null])
+  for (const ms of [0, 2500]) {
+    const f = new Uint8Array(N); C.renderIndoor(f, c, ms);
+    L.push(c ? `  {true, ${c.tenthsC}, ${c.humidity}, ${ms}u, ${hash(f)}u},` : `  {false, 0, 0, ${ms}u, ${hash(f)}u},`);
+  }
+L.push('};');
+{
+  // SNOOZE：按鍵 (k) 與查看 (p) 的時間序列，記錄每次查看的頁與半頁
+  const steps = [['p', 0], ['k', 1000], ['p', 1000], ['p', 3499], ['p', 3500], ['k', 4000], ['k', 4500], ['p', 7000], ['k', 8000], ['p', 12999], ['p', 13000],
+    ['k', 20000], ['k', 21000], ['k', 22000], ['k', 23000], ['p', 23000], ['k', 24000], ['p', 24000], ['p', 28999], ['p', 29000]];
+  const st = C.createManual(), out = [];
+  for (const [op, ms] of steps) {
+    if (op === 'k') C.manualKey(st, ms);
+    else { const pg = C.manualPage(st, ms); out.push(`${pg === null ? -1 : C.MANUAL_PAGES.indexOf(pg)}/${pg === null ? 0 : C.manualSub(st, ms)}`); }
+  }
+  L.push(`static const char *MANUAL_STEPS = "${steps.map(([o, m]) => o + m).join(' ')}";`);
+  L.push(`static const char *MANUAL_EXPECT = "${out.join(' ')}";`);
+}
+
 // ---------- 鬧鐘主題當穿插：每個主題 × 2 個種子，每 100ms 一格，畫面雜湊依序折成一個值 ----------
 const FC = new Function(fs.readFileSync(path.join(SIM, 'firmware_clips.js'), 'utf8') + ';return FIRMWARE_CLIPS')();
 L.push('struct AlarmRun { int theme; uint32_t seed; int clip; uint32_t duration; int steps; uint32_t fold; };');
