@@ -144,6 +144,22 @@ test('monsterShape', () => {
   assert.equal(r.json.dex.filter((d) => d.active).length, 1);
 });
 
+// 天氣地點 (規格書第二節「天氣、室內溫濕度與 SNOOZE 切換鍵」)：null 或 {name, lat, lon}
+test('settingsWeather', () => {
+  const { h, api } = mk();
+  const tok = pair(h, api);
+  let applied = null;
+  h.applySettings = (b) => { applied = b; };
+  const post = (b) => call(api, 'POST', '/api/settings', b, tok);
+  for (const w of [5, 'Taipei', {}, { name: '', lat: 25, lon: 121 }, { name: 'x'.repeat(61), lat: 25, lon: 121 }, { name: '台北', lat: 91, lon: 121 },
+    { name: '台北', lat: 25, lon: -181 }, { name: '台北', lat: '25', lon: 121 }, { name: 5, lat: 25, lon: 121 }, { name: '台北', lat: 25 }])
+    assert.equal(post({ weather: w }).json.error, 'weather', JSON.stringify(w));
+  assert.equal(post({ weather: { name: '臺北市, 臺灣', lat: 25.05306, lon: 121.52639 } }).status, 200);
+  assert.deepEqual(applied, { weather: { name: '臺北市, 臺灣', lat: 25.05306, lon: 121.52639 } });
+  assert.equal(post({ weather: null }).status, 200, 'null clears the location');
+  assert.deepEqual(applied, { weather: null });
+});
+
 test('settingsValidate', () => {
   const { h, api } = mk();
   const tok = pair(h, api);

@@ -19,6 +19,7 @@
  *   怪獸模式：SNOOZE / ALARM / BRIGHTNESS / CYCLE = K1 ~ K4 (餵食 / 訓練 / 打掃 / 狀態)，背面任一鍵回到時鐘 (作者 2026-12-03)。
  *   (實機頂部由左到右的排列是 SNOOZE、BRIGHTNESS、CYCLE、ALARM)
  *   怪獸提醒播放中：任一鍵進入怪獸模式。
+ *   SNOOZE (時鐘模式)：日期 → 星期 → 天氣 → 降雨機率 → 室內溫度 → 濕度 → 回時鐘，停 5 秒沒按自動回時鐘 (作者 2026-12-03)。
  *   配對驗證碼顯示中按任一鍵 = 作廢驗證碼 (規格書第五節第 4 點)。
  *   穿插動畫播放中、日期 / 星期輪播中：任一鍵回到時鐘 (吃掉這次按鍵，與模擬器相同)。
  *   主畫面為作品、正在播作品：任一鍵顯示時間 showSec 秒。
@@ -80,7 +81,7 @@ static const char *DEFAULT_SETTINGS =
     "{\"tz\":\"CST-8\",\"brightness\":6,\"nightDim\":{\"enabled\":true,\"from\":\"23:00\",\"to\":\"07:00\",\"level\":1},"
     "\"clockStyle\":\"hybrid\",\"info\":{\"enabled\":true,\"clockSec\":50,\"dateSec\":5,\"weekdaySec\":5,\"dateFormat\":\"num\",\"weekdayFormat\":\"en\"},"
     "\"interlude\":{\"enabled\":true,\"mode\":\"random\",\"fixedMin\":10,\"minMin\":5,\"maxMin\":15,\"ids\":[],\"hourly\":true,\"nightQuiet\":true},"
-    "\"main\":{\"mode\":\"clock\"},\"petAlert\":{\"enabled\":true},\"digitFont\":\"default\"}";
+    "\"main\":{\"mode\":\"clock\"},\"petAlert\":{\"enabled\":true},\"digitFont\":\"default\",\"weather\":null}";
 
 // 由設定換算成各模組的設定結構
 static ClockFace::InfoConfig infoCfg = ClockFace::INFO_DEFAULT;
@@ -90,6 +91,8 @@ static ClockFace::MainConfig mainCfg = {false, 0, true, 5, 10};
 static int mainLoadedId = -1;                  // 主畫面作品已載入的 id (-1 = 要重新載入)
 static int64_t mainKeyUntil = 0;               // 主畫面為作品時：按鍵後顯示時間到幾點 (當地秒)
 static int mainFailedId = -1;                  // 讀不到畫格的作品，不要每一格都重讀
+static int64_t wxUpdated = 0;                    // 天氣：最近一次成功的 epoch 秒 (0 = 沒有)
+static uint32_t wxNextTry = 0;                   // 天氣：下次抓的 millis (0 = 盡快)
 
 // 穿插清單的字串 → 排程代碼：動畫 Id、WORK_BASE + 作品 id、TICKER_BASE + 跑馬燈 id
 static int interludeCode(const std::string &s) {
@@ -171,6 +174,11 @@ static void applyEffects() {
   mainLoadedId = -1;
   mainFailedId = -1;
   mainKeyUntil = 0;
+  // 天氣地點改了：清掉舊資料、馬上重抓
+  static std::string wxKey;
+  const Value *wp = settings.get("weather");
+  const std::string k = wp ? MiniJson::dump(*wp) : "null";
+  if (k != wxKey) { wxKey = k; wxUpdated = 0; wxNextTry = 0; }
 }
 
 // 當地時間的 epoch 秒 (= 模擬器的 nowSec - getTimezoneOffset()*60)：輪播與排程都以它對齊
@@ -249,6 +257,74 @@ static bool ilStartCode(int code, const char *why);   // 定義在 api 之後
 static Interlude::Schedule sched;
 static Interlude::Rng ilRng(esp_random());
 static ClockFace::InfoResult info = {ClockFace::PAGE_CLOCK, -1};
+static ClockFace::Manual manualPages;            // SNOOZE 切換的資訊頁
+
+static void logLine(const std::string &text);
+// ---------- 天氣 (Open-Meteo，HTTP)：背景工作抓資料，主迴圈套用；每 30 分鐘更新，失敗 5 分鐘後重試 ----------
+static const uint32_t WX_EVERY_MS = 30UL * 60 * 1000, WX_RETRY_MS = 5UL * 60 * 1000;
+struct WxJob { char path[200]; volatile bool running = false, done = false, ok = false; ClockFace::Weather w{}; };
+static WxJob wxJob;
+static ClockFace::Weather wxNow{};
+// 只用 WiFiClient 送一個 HTTP/1.0 GET (HTTPClient 會連帶加進 TLS，韌體會多 120 KB)
+static const char *WX_HOST = "api.open-meteo.com";
+static bool wxGet(const char *path, std::string &body) {
+  WiFiClient c;
+  c.setTimeout(5);
+  if (!c.connect(WX_HOST, 80, 5000)) return false;
+  c.printf("GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: kortlinje-clock\r\nConnection: close\r\n\r\n", path, WX_HOST);
+  std::string resp;
+  const uint32_t start = millis();
+  while ((c.connected() || c.available()) && millis() - start < 8000 && resp.size() < 8192) {
+    if (c.available()) { char b[256]; const int n = c.read((uint8_t *)b, sizeof(b)); if (n > 0) resp.append(b, n); }
+    else delay(10);
+  }
+  c.stop();
+  if (resp.compare(0, 12, "HTTP/1.1 200") != 0 && resp.compare(0, 12, "HTTP/1.0 200") != 0) return false;
+  const size_t h = resp.find("\r\n\r\n");
+  if (h == std::string::npos) return false;
+  body = resp.substr(h + 4);
+  return true;
+}
+static void wxTask(void *) {
+  wxJob.ok = false;
+  std::string body;
+  if (wxGet(wxJob.path, body)) {
+    Value j;
+    if (MiniJson::parse(body, j) && j.isObj()) {
+      const Value *cur = j.get("current"), *daily = j.get("daily");
+      const Value *t = cur ? cur->get("temperature_2m") : nullptr, *c = cur ? cur->get("weather_code") : nullptr, *d = cur ? cur->get("is_day") : nullptr;
+      const Value *pa = daily ? daily->get("precipitation_probability_max") : nullptr;
+      if (t && t->isNum() && c && c->isNum()) {
+        wxJob.w.temp = (int)floor(t->n + 0.5);                       // 同 JS Math.round
+        wxJob.w.code = (int)c->n;
+        wxJob.w.isDay = !(d && d->isNum() && d->n == 0);
+        wxJob.w.pop = pa && pa->isArr() && !pa->arr.empty() && pa->arr[0].isNum() ? (int)pa->arr[0].n : 0;
+        wxJob.ok = true;
+      }
+    }
+  }
+  wxJob.done = true;
+  wxJob.running = false;
+  vTaskDelete(nullptr);
+}
+static const Value *wxPlace() { const Value *w = settings.get("weather"); return w && w->isObj() ? w : nullptr; }
+static void wxTick(uint32_t ms) {
+  if (wxJob.done) {
+    wxJob.done = false;
+    if (wxJob.ok) { wxNow = wxJob.w; wxUpdated = time(nullptr); wxNextTry = ms + WX_EVERY_MS; }
+    else { wxNextTry = ms + WX_RETRY_MS; logLine("天氣更新失敗，5 分鐘後重試"); }
+  }
+  const Value *p = wxPlace();
+  if (!p || wxJob.running || !WiFi.isConnected() || !NetPortal::Portal::ntpSynced()) return;
+  if (wxNextTry && (int32_t)(ms - wxNextTry) < 0) return;
+  snprintf(wxJob.path, sizeof(wxJob.path),
+           "/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,weather_code,is_day&daily=precipitation_probability_max&forecast_days=1&timezone=auto",
+           p->get("lat")->n, p->get("lon")->n);
+  wxJob.running = true;
+  wxNextTry = ms + WX_RETRY_MS;                  // 工作卡住也不會一直重開
+  if (xTaskCreate(wxTask, "weather", 8192, nullptr, 1, nullptr) != pdPASS) wxJob.running = false;
+}
+static bool wxValid() { return wxPlace() && ClockFace::weatherFresh(wxUpdated, time(nullptr)); }
 
 // ---------- 鬧鐘響鈴 (模擬器 alarmEvent / userSnooze / userDismiss) ----------
 enum Mode : uint8_t { M_CLOCK, M_ALARM, M_SIMPLE, M_MONSTER };
@@ -419,6 +495,18 @@ struct ClockHost : DeviceApi::Host {
     o.set("ntp", ntp);
     o.set("mode", Value::str(MODE_NAMES[mode]));
     o.set("fsUsed", Value::num(LittleFS.usedBytes()));
+    // 天氣與室內溫濕度 (網頁設定頁顯示)
+    if (wxValid()) {
+      Value w = Value::object();
+      w.set("temp", Value::num(wxNow.temp)); w.set("code", Value::num(wxNow.code));
+      w.set("isDay", Value::boolean(wxNow.isDay)); w.set("pop", Value::num(wxNow.pop)); w.set("updated", Value::num((double)wxUpdated));
+      o.set("weather", w);
+    } else o.set("weather", Value());
+    if (climate.valid) {
+      Value c = Value::object();
+      c.set("tenthsC", Value::num(climate.tenthsC)); c.set("humidity", Value::num(climate.humidity));
+      o.set("indoor", c);
+    } else o.set("indoor", Value());
     o.set("fsTotal", Value::num(LittleFS.totalBytes()));
     nvs_stats_t st;
     if (nvs_get_stats(nullptr, &st) == ESP_OK) {
@@ -667,6 +755,20 @@ static void renderScreen(uint32_t ms) {
     if (done) { ilStop(); apiHost.log("穿插動畫結束（播完）"); }
     return;
   }
+  // SNOOZE 切換的資訊頁 (優先於主畫面作品與自動輪播)
+  const ClockFace::ManualPage mp = ClockFace::manualPage(manualPages, ms);
+  if (mp != ClockFace::MP_NONE) {
+    const ClockFace::Weather *wx = wxValid() ? &wxNow : nullptr;
+    const ClockFace::Indoor in{climate.tenthsC, climate.humidity};
+    if (mp == ClockFace::MP_DATE) ClockFace::renderDate(frame, t, infoCfg.dateFormat);
+    else if (mp == ClockFace::MP_WEEKDAY) ClockFace::renderWeekday(frame, t, infoCfg.weekdayFormat);
+    else if (mp == ClockFace::MP_WEATHER) ClockFace::renderWeather(frame, wx);
+    else if (mp == ClockFace::MP_RAIN) ClockFace::renderRain(frame, wx);
+    else if (mp == ClockFace::MP_INDOOR) ClockFace::renderIndoor(frame, climate.valid ? &in : nullptr);
+    else ClockFace::renderHumidity(frame, climate.valid ? &in : nullptr);
+    mainShowingWork = false;
+    return;
+  }
   if (mainCfg.work && !ClockFace::mainShowsTime(mainCfg, localSec, mainKeyUntil) && mainWorkReady()) {
     // 主畫面為作品：循環播放；時間只在 mainShowsTime 為真時出現
     if (mainWork.done()) mainWork.start(mainFrames.data(), mainDelays.data(), (int)mainDelays.size());
@@ -795,6 +897,10 @@ void loop() {
     else if (alarms.missedCount()) { alarms.ackAllMissed(); logLine("錯過鬧鐘提示已在時鐘上確認"); }
     else if (ilPet) { ilStop(); apiHost.log("穿插動畫結束（按鍵 → 怪獸模式）"); enterMonster("按鍵"); }   // 怪獸提醒：任一鍵進入怪獸模式
     else if (ilActive()) { ilStop(); apiHost.log("穿插動畫結束（按鍵）"); }
+    else if (k == KEY_SNOOZE) {                                         // 資訊頁切換 (日期 → 星期 → 天氣 → 降雨 → 室內溫度 → 濕度 → 時鐘)
+      if (info.page != ClockFace::PAGE_CLOCK) infoDismissedCycle = info.cycle;
+      ClockFace::manualKey(manualPages, ms);
+    }
     else if (mainShowingWork) { mainKeyUntil = screenLocalSec + mainCfg.showSec; mainShowingWork = false; }   // 主畫面作品：按鍵顯示時間
     else if (info.page != ClockFace::PAGE_CLOCK) infoDismissedCycle = info.cycle;
     else if (k == KEY_CYCLE) {
@@ -837,6 +943,7 @@ void loop() {
   }
 
   net.loop();
+  wxTick(ms);
   if (otaRebootAt && millis() - otaRebootAt >= 1500) { Serial.println("OTA done, restarting"); delay(50); ESP.restart(); }
   static bool ntpLogged = false;
   if (!ntpLogged && NetPortal::Portal::ntpSynced()) {

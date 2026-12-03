@@ -12,6 +12,7 @@
  */
 #include <stdint.h>
 #include <string.h>
+#include <stdio.h>
 #include "DisplayData.h"
 
 namespace ClockFace {
@@ -230,6 +231,65 @@ inline bool mainShowsTime(const MainConfig &m, int64_t localSec, int64_t keyUnti
   if (!m.work) return true;
   if (localSec < keyUntil) return true;
   return m.timeShowInterval && localSec % (m.everyMin * 60) < m.showSec;
+}
+
+// ---------- SNOOZE 切換資訊頁、天氣、室內溫濕度 (clock_face.js，作者 2026-12-03) ----------
+// 每按一下：日期 → 星期 → 天氣 → 降雨機率 → 室內溫度 → 濕度 → 回時鐘；停在某頁 5 秒沒按就回時鐘
+enum ManualPage : int8_t { MP_NONE = -1, MP_DATE, MP_WEEKDAY, MP_WEATHER, MP_RAIN, MP_INDOOR, MP_HUMIDITY, MP_COUNT };
+static const uint32_t MANUAL_MS = 5000;
+struct Manual { int8_t idx = -1; uint32_t since = 0, until = 0; };
+inline ManualPage manualPage(const Manual &st, uint32_t ms) { return st.idx >= 0 && (int32_t)(ms - st.until) < 0 ? (ManualPage)st.idx : MP_NONE; }
+inline void manualKey(Manual &st, uint32_t ms) {
+  st.idx = manualPage(st, ms) == MP_NONE ? 0 : st.idx + 1;
+  if (st.idx >= MP_COUNT) { st.idx = -1; st.until = 0; return; }
+  st.since = ms;
+  st.until = ms + MANUAL_MS;
+}
+
+// 圖示代號 = DisplayData::ICON_NAMES 的順序
+enum Icon : uint8_t { ICON_SUN, ICON_MOON, ICON_PARTLY, ICON_CLOUD, ICON_FOG, ICON_RAIN, ICON_SNOW, ICON_THUNDER, ICON_UMBRELLA, ICON_HOUSE, ICON_DROP };
+inline Icon weatherIcon(int code, bool isDay) {
+  if (code == 0) return isDay ? ICON_SUN : ICON_MOON;
+  if (code == 1 || code == 2) return ICON_PARTLY;
+  if (code == 45 || code == 48) return ICON_FOG;
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return ICON_RAIN;
+  if ((code >= 71 && code <= 77) || code == 85 || code == 86) return ICON_SNOW;
+  if (code >= 95 && code <= 99) return ICON_THUNDER;
+  return ICON_CLOUD;
+}
+static const int64_t WEATHER_STALE_SEC = 3 * 3600;
+inline bool weatherFresh(int64_t updated, int64_t now) { return updated > 0 && now - updated <= WEATHER_STALE_SEC; }
+inline int roundTenths(int t) { return t >= 0 ? (t + 5) / 10 : -((-t + 5) / 10); }
+// 圖示 + 間隔 2 + 9 列高文字，整組置中 ('^' = 度數符號)
+inline void iconText(uint8_t *f, Icon icon, const char *s) {
+  const int total = 9 + 2 + textWidth(s);
+  int x = (W - total) / 2;                              // 最寬 41 欄，不會是負數
+  blit(f, DisplayData::ICON9[icon], 9, 9, x, 0);
+  x += 11;
+  for (; *s; s++) { const int gw = glyphWidth(*s); if (gw >= 0) { drawGlyph(f, *s, x); x += gw + 1; } }
+}
+struct Weather { int code; bool isDay; int temp, pop; };
+struct Indoor { int tenthsC, humidity; };
+// w / c 為 nullptr = 沒有資料
+inline void renderWeather(uint8_t *f, const Weather *w) {
+  char b[12];
+  if (w) snprintf(b, sizeof(b), "%d^", w->temp); else strcpy(b, "--^");
+  iconText(f, w ? weatherIcon(w->code, w->isDay) : ICON_CLOUD, b);
+}
+inline void renderRain(uint8_t *f, const Weather *w) {
+  char b[12];
+  if (w) snprintf(b, sizeof(b), "%d%%", w->pop); else strcpy(b, "--%");
+  iconText(f, ICON_UMBRELLA, b);
+}
+inline void renderIndoor(uint8_t *f, const Indoor *c) {
+  char b[12];
+  if (c) snprintf(b, sizeof(b), "%d^", roundTenths(c->tenthsC)); else strcpy(b, "--^");
+  iconText(f, ICON_HOUSE, b);
+}
+inline void renderHumidity(uint8_t *f, const Indoor *c) {
+  char b[12];
+  if (c) snprintf(b, sizeof(b), "%d%%", c->humidity); else strcpy(b, "--%");
+  iconText(f, ICON_DROP, b);
 }
 
 } // namespace ClockFace

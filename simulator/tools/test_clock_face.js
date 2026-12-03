@@ -174,5 +174,43 @@ check(lit(ipF(0)) === 0, 'setup ip: starts off-screen right');
 check(lit(ipF((42 + ipW + 1) * 50 - 1)) === 0 && lit(ipF((42 + ipW + 1 + 42) * 50)) > 0, 'setup ip: second pass starts again from the right');
 check(C.apHintShows && [39, 40, 44, 45].map((s) => C.apHintShows(20000 * 86400 + 600 + s)).join() === 'false,true,true,false', 'setup lost: hotspot hint at :40~:44 every minute');
 
+// ---------- SNOOZE 切換資訊頁 (規格書第二節「天氣、室內溫濕度與 SNOOZE 切換鍵」) ----------
+{
+  const st = C.createManual();
+  check(C.manualPage(st, 0) === null, 'manual: nothing shown before a key');
+  const seq = [];
+  for (let k = 0; k < 7; k++) { C.manualKey(st, k * 1000); seq.push(C.manualPage(st, k * 1000)); }
+  check(seq.join() === 'date,weekday,weather,rain,indoor,humidity,', `manual: date -> weekday -> weather -> rain -> indoor -> humidity -> clock (got ${seq.join()})`);
+  C.manualKey(st, 10000);
+  check(C.manualPage(st, 14999) === 'date' && C.manualPage(st, 15000) === null, 'manual: a page stays 5 s, then back to the clock');
+  C.manualKey(st, 16000);
+  check(C.manualPage(st, 16000) === 'date', 'manual: after timing out, the next press starts again at the date');
+}
+// 天氣圖示 (WMO 代碼)
+{
+  const I = C.weatherIcon;
+  const ok = [[0, 1, 'sun'], [0, 0, 'moon'], [1, 1, 'partly'], [2, 0, 'partly'], [3, 1, 'cloud'], [45, 1, 'fog'], [48, 1, 'fog'], [51, 1, 'rain'], [61, 1, 'rain'],
+    [67, 1, 'rain'], [80, 1, 'rain'], [82, 1, 'rain'], [71, 1, 'snow'], [77, 1, 'snow'], [85, 1, 'snow'], [86, 1, 'snow'], [95, 1, 'thunder'], [99, 1, 'thunder'], [42, 1, 'cloud']]
+    .every(([c, d, want]) => I(c, d) === want);
+  check(ok, 'weather icon: WMO codes map to sun / moon / partly / cloud / fog / rain / snow / thunder');
+  check(C.WEATHER_ICONS.every((k) => C.ICON9[k] && C.ICON9[k].length === 9), 'weather icons: 9 rows each');
+}
+// 四個資訊頁：每種內容都放得下 (不超出 42 欄)、置中；沒有資料時看得出來
+{
+  const fits = (fn) => { const f = frame(); fn(f); const c = colsLit(f); return { f, first: c.indexOf(1), last: c.lastIndexOf(1), n: lit(f) }; };
+  const good = (r) => r.n && r.first >= 0 && r.last <= 41 && Math.abs(r.first - (41 - r.last)) <= 1;
+  const ws = [{ code: 0, isDay: 1, temp: 23, pop: 60 }, { code: 95, isDay: 0, temp: -12, pop: 100 }, { code: 3, isDay: 1, temp: 8, pop: 0 }, null];
+  check(ws.every((w) => good(fits((f) => C.renderWeather(f, w)))), 'weather page: icon + temperature, inside the screen, centred (incl. -12°, no data)');
+  check(ws.every((w) => good(fits((f) => C.renderRain(f, w)))), 'rain page: umbrella + chance of rain, inside the screen, centred (incl. 100%, no data)');
+  const cs = [{ tenthsC: 245, humidity: 58 }, { tenthsC: -55, humidity: 100 }, { tenthsC: 5, humidity: 3 }, null];
+  check(cs.every((c) => good(fits((f) => C.renderIndoor(f, c)))), 'indoor page: house + temperature, inside the screen, centred');
+  check(cs.every((c) => good(fits((f) => C.renderHumidity(f, c)))), 'humidity page: drop + %, inside the screen, centred');
+  const w = { code: 0, isDay: 1, temp: 23, pop: 60 }, a = frame(), b = frame(), n = frame();
+  C.renderWeather(a, w); C.renderRain(b, w); C.renderWeather(n, null);
+  check(!same(a, b) && !same(a, n), 'weather / rain / no-data pages all differ');
+  check(C.roundTenths(245) === 25 && C.roundTenths(244) === 24 && C.roundTenths(-55) === -6 && C.roundTenths(-54) === -5, 'indoor: tenths of °C round half away from zero');
+  check(C.weatherFresh(1000, 1000 + 3 * 3600) && !C.weatherFresh(1000, 1001 + 3 * 3600) && !C.weatherFresh(0, 5), 'weather data older than 3 h (or never fetched) counts as no data');
+}
+
 console.log(`clock face: ${total - fails}/${total} passed`);
 process.exit(fails ? 1 : 0);

@@ -552,7 +552,7 @@ arduino-cli upload  --fqbn esp32:esp32:XIAO_ESP32C6 -p /dev/cu.usbmodemXXXX firm
 ### 4. 正式韌體
 
 1. 用 USB-C 連接線將 XIAO ESP32-C6 接上電腦（要同時插時鐘 USB，先插電腦、後插時鐘，見總表下方的注意事項）。
-2. 打開 `firmware/ikea_clock/ikea_clock.ino`，按下上傳燒錄（Arduino IDE 要選分區「IKEA Clock (2 x 1728 KB OTA)」；命令列：`arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32C6 --build-property upload.maximum_size=1769472 firmware/ikea_clock`，上傳同上）。目前完成：時鐘畫面與樣式、按鍵、蜂鳴器、溫濕度、配網熱點與 NTP 對時、鬧鐘（含主題動畫、貪睡、錯過提示）、穿插動畫、手機設定頁、作品與跑馬燈、怪獸模式（時鐘按頂部 `ALARM` 進入，按背面任一鍵或閒置 60 秒回到時鐘）；無線更新還在移植。
+2. 打開 `firmware/ikea_clock/ikea_clock.ino`，按下上傳燒錄（Arduino IDE 要選分區「IKEA Clock (2 x 1728 KB OTA)」；命令列：`arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32C6 --build-property upload.maximum_size=1769472 firmware/ikea_clock`，上傳同上）。目前完成：時鐘畫面與樣式、按鍵、蜂鳴器、溫濕度、配網熱點與 NTP 對時、鬧鐘（含主題動畫、貪睡、錯過提示）、穿插動畫、手機設定頁、作品與跑馬燈、怪獸模式（時鐘按頂部 `ALARM` 進入，按背面任一鍵或閒置 60 秒回到時鐘）、無線更新、天氣與室內溫濕度（時鐘按頂部 `SNOOZE` 切換）。
 3. 插上時鐘的 USB，確認時鐘畫面、8 顆按鍵與溫濕度。
 
 ### 5. 首次配網與日常使用

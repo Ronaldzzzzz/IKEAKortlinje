@@ -180,6 +180,40 @@ int main() {
   fails += wfail;
   printf("works: %d/%d samples match\n", wtot - wfail, wtot);
 
+  // ---- 天氣 / 降雨 / 室內溫度 / 濕度頁與 SNOOZE 換頁 ----
+  {
+    int wf = 0, wn = 0;
+    for (const WeatherCase &c : WEATHER_CASES) {
+      uint8_t f[ClockFace::N] = {0};
+      const ClockFace::Weather w{c.code, c.isDay != 0, c.temp, c.pop};
+      if (c.page) ClockFace::renderRain(f, c.has ? &w : nullptr); else ClockFace::renderWeather(f, c.has ? &w : nullptr);
+      wn++;
+      if (hashOf(f) != c.hash) { wf++; printf("FAIL weather page %d code %d temp %d pop %d\n", c.page, c.code, c.temp, c.pop); }
+    }
+    for (const IndoorCase &c : INDOOR_CASES) {
+      uint8_t f[ClockFace::N] = {0};
+      const ClockFace::Indoor in{c.tenthsC, c.humidity};
+      if (c.page) ClockFace::renderHumidity(f, c.has ? &in : nullptr); else ClockFace::renderIndoor(f, c.has ? &in : nullptr);
+      wn++;
+      if (hashOf(f) != c.hash) { wf++; printf("FAIL indoor page %d %d / %d\n", c.page, c.tenthsC, c.humidity); }
+    }
+    ClockFace::Manual st;
+    std::string got;
+    const char *p = MANUAL_STEPS;
+    while (*p) {
+      const char op = *p++;
+      const uint32_t ms = (uint32_t)strtoul(p, (char **)&p, 10);
+      while (*p == ' ') p++;
+      if (op == 'k') ClockFace::manualKey(st, ms);
+      else { if (!got.empty()) got += ' '; got += std::to_string((int)ClockFace::manualPage(st, ms)); }
+    }
+    wn++;
+    if (got != MANUAL_EXPECT) { wf++; printf("FAIL snooze pages\n  want %s\n  got  %s\n", MANUAL_EXPECT, got.c_str()); }
+    fails += wf;
+    total += wn;
+    printf("weather / rain / indoor / humidity / snooze pages: %d/%d match simulator\n", wn - wf, wn);
+  }
+
   // ---- 鬧鐘主題當穿插 (AlarmPlayer vs interlude.js createAlarmPlayer) ----
   {
     int afail = 0;

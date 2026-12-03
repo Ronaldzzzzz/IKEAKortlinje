@@ -318,7 +318,11 @@ const STR = {
     devices: '已配對裝置', thisDevice: '（這台）', lastUsed: (t) => `最後使用 ${t}`, revoke: '取消配對', revokeSure: '再按一次確認',
     saved: '已儲存',
     errors: { tz: '時區不正確', brightness: '亮度需為 1～8', nightDim: '夜間時段不正確', clockStyle: '時鐘樣式不正確',
-      ringMin: '每次響鈴需為 1～10 分鐘', maxAuto: '自動貪睡需為 0～5 輪', defaultSnooze: '貪睡需為 1～30 分鐘', wifi: '請輸入網路名稱' },
+      ringMin: '每次響鈴需為 1～10 分鐘', maxAuto: '自動貪睡需為 0～5 輪', defaultSnooze: '貪睡需為 1～30 分鐘', wifi: '請輸入網路名稱', weather: '地點不正確' },
+    wx: '天氣地點', wxNow: '目前地點', wxNone: '未設定', wxReading: '天氣', wxSearch: '搜尋', wxClear: '清除地點', wxPh: '例如：台北市、高雄市、Taipei',
+    wxNoResult: '找不到這個地點', wxOffline: '無法連到地名搜尋（這台裝置需要能上網）', wxWaiting: '等待更新…',
+    wxValue: (w, at) => `${w.temp}°・降雨 ${w.pop}%（${at} 更新）`,
+    wxHint: '天氣資料來自 Open-Meteo，時鐘每 30 分鐘更新；搜尋地名由這台手機 / 電腦直接查詢。按時鐘頂部的 SNOOZE 鍵可依序看日期、星期、天氣與室內溫濕度。',
   },
   upd: {
     title: '更新韌體', current: '目前版本', built: '編譯時間', pick: '選擇電腦編譯好的 .bin 檔', start: '開始更新', hint: '更新失敗時會繼續使用目前版本。鬧鐘響鈴中無法更新。',
@@ -903,7 +907,17 @@ function renderSettings(c, sys, devs) {
       <div class="field"><span>${T.defaultSnooze}</span><select data-k="defaultSnooze">${opts(range(1, 30, STR.minutes), c.defaultSnooze)}</select></div>
     </div>
     <p class="foot">${T.alarmHint(c.ringMin, c.maxAuto, c.defaultSnooze)}</p>
-    <div class="actions"><button class="btn primary block" data-act="saveGeneral">${STR.save}</button><div class="ok" data-msg="general"></div></div>`)}
+    <div class="actions"><button class="btn primary block" data-act="saveGeneral">${STR.save}</button><div class="ok" data-msg="general"></div></div>
+    <h3 class="sec">${T.wx}</h3>
+    <div class="card list">
+      <div class="kv"><span>${T.wxNow}</span><span>${c.weather ? esc(c.weather.name) : T.wxNone}</span></div>
+      ${c.weather ? `<div class="kv"><span>${T.wxReading}</span><span>${sys.weather ? esc(T.wxValue(sys.weather, fmtTime(sys.weather.updated).slice(-5))) : T.wxWaiting}</span></div>` : ''}
+      <div class="field"><span>${T.wxSearch}</span><input type="text" data-wx="q" maxlength="40" placeholder="${T.wxPh}"></div>
+    </div>
+    <div class="card list hidden" id="wxResults"></div>
+    <div class="btns" style="margin:-2px 0 10px"><button class="btn" data-act="wxSearch">${T.wxSearch}</button>${c.weather ? `<button class="btn" data-act="wxClear">${T.wxClear}</button>` : ''}</div>
+    <div class="ok" data-msg="wx"></div>
+    <p class="foot">${T.wxHint}</p>`)}
     ${pane('net', `
     <h3 class="sec">Wi-Fi</h3>
     <div class="card list">
@@ -960,6 +974,39 @@ async function postSettings(body, msgKey) {
   flash(msgKey, r.status === 200 ? STR.set.saved : (STR.set.errors[r.json && r.json.error] || errText(r.json && r.json.error)));
   return r.status === 200;
 }
+// 天氣地點：用 Open-Meteo 的地名搜尋 (由這台裝置的瀏覽器直接查)，選一個存到時鐘 (規格書第二節)
+let wxFound = [];
+async function wxSearch() {
+  const B = $('settingsBox'), q = B.querySelector('[data-wx=q]').value.trim(), box = $('wxResults');
+  if (!q) return;
+  box.classList.remove('hidden');
+  box.innerHTML = `<div class="kv"><span class="sub">${STR.setup.scanning}</span></div>`;
+  let list = null;
+  try {
+    const find = (name) => fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=6&language=zh&format=json`).then((r) => r.json()).then((j) => j.results || []);
+    let found = await find(q);
+    // 地名搜尋只認完整名稱：中文找不到時再試「市」「縣」(台北 → 台北市)
+    if (!found.length && /[\u4e00-\u9fff]$/.test(q) && !/[市縣县]$/.test(q)) found = (await find(q + '市')).concat(await find(q + '縣'));
+    list = found.map((r) => {
+      const parts = [];
+      for (const raw of [r.name, r.admin1, r.country]) { const x = raw && raw.split(' or ')[0]; if (x && !parts.includes(x)) parts.push(x); }   // 「臺灣省 or 台灣省」只取第一個
+      let name = parts.join(', ');
+      while (utf8Len(name) > 60) name = name.slice(0, -1);
+      return { name, lat: Math.round(r.latitude * 1e4) / 1e4, lon: Math.round(r.longitude * 1e4) / 1e4 };
+    });
+  } catch (e) { list = null; }
+  wxFound = list || [];
+  box.innerHTML = list === null ? `<div class="kv"><span class="sub">${STR.set.wxOffline}</span></div>`
+    : list.length ? list.map((x, i) => `<div class="field net" data-wxr="${i}"><span>${esc(x.name)}</span><span class="sub">${x.lat.toFixed(2)}, ${x.lon.toFixed(2)}</span></div>`).join('')
+    : `<div class="kv"><span class="sub">${STR.set.wxNoResult}</span></div>`;
+}
+$('settingsBox').addEventListener('click', async (e) => {
+  const r = e.target.closest('[data-wxr]');
+  if (!r) return;
+  if (await postSettings({ weather: wxFound[+r.dataset.wxr] }, 'wx')) loadSettings();
+});
+$('settingsBox').addEventListener('keydown', (e) => { if (e.target.dataset && e.target.dataset.wx === 'q' && e.key === 'Enter') wxSearch(); });
+
 // 更換 Wi-Fi：和配網畫面相同的掃描清單 (規格書第八節)；點一個網路填入名稱，隱藏網路仍可手動輸入
 let wNets = [];
 async function wifiScan() {
@@ -1000,6 +1047,8 @@ $('settingsBox').addEventListener('click', async (e) => {
     return;
   }
   if (b.dataset.act === 'wifiScan') { wifiScan(); return; }
+  if (b.dataset.act === 'wxSearch') { wxSearch(); return; }
+  if (b.dataset.act === 'wxClear') { if (await postSettings({ weather: null }, 'wx')) loadSettings(); return; }
   if (b.dataset.act === 'saveGeneral') {   // 一般、夜間調暗、鬧鐘全域設定共用一個儲存鍵
     if (await postSettings({ tz: v('[data-k=tz]').value, brightness: +v('[data-k=brightness]').value,
       nightDim: { enabled: v('[data-n=enabled]').checked, from: v('[data-n=from]').value, to: v('[data-n=to]').value, level: +v('[data-n=level]').value },

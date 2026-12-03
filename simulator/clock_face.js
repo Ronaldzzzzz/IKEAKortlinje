@@ -96,6 +96,10 @@
     V: [99, 99, 99, 99, 99, 99, 54, 28, 8], Y: [51, 51, 51, 51, 51, 30, 12, 12, 12],
     ' ': [0, 0, 0, 0, 0, 0, 0, 0, 0],
     '/': rowsOf(['....#', '....#', '...#.', '...#.', '..#..', '.#...', '.#...', '#....', '#....']),
+    // 天氣 / 室內溫濕度頁用 (2026-12-03)。度數符號用 ASCII 的 '^' 當代號 (韌體字元表一個字元一個 byte)
+    '^': rowsOf(['.##.', '#..#', '#..#', '.##.', '....', '....', '....', '....', '....']),
+    '%': rowsOf(['##....#', '##...##', '....##.', '...##..', '..##...', '.##....', '##...##', '#....##', '.......']),
+    '-': rowsOf(['.....', '.....', '.....', '.....', '#####', '#####', '.....', '.....', '.....']),
   };
   const glyph9 = (ch) => {
     if (ch >= '0' && ch <= '9') return KORTLINJE_FONT_7x9[+ch];
@@ -337,6 +341,63 @@
   }
 
   // 主畫面對調：作品當主畫面時，這一秒要不要顯示時間。
+  // ---------- SNOOZE 切換資訊頁、天氣、室內溫濕度 (規格書第二節，作者 2026-12-03) ----------
+  // 每按一下：日期 → 星期 → 天氣 → 降雨機率 → 室內溫度 → 濕度 → 回時鐘；停在某頁 5 秒沒按就回時鐘
+  const MANUAL_PAGES = ['date', 'weekday', 'weather', 'rain', 'indoor', 'humidity'];
+  const MANUAL_MS = 5000;
+  function createManual() { return { idx: -1, since: 0, until: 0 }; }
+  function manualPage(st, ms) { return st.idx >= 0 && ms < st.until ? MANUAL_PAGES[st.idx] : null; }
+  function manualKey(st, ms) {
+    st.idx = manualPage(st, ms) === null ? 0 : st.idx + 1;
+    if (st.idx >= MANUAL_PAGES.length) { st.idx = -1; st.until = 0; return; }
+    st.since = ms;
+    st.until = ms + MANUAL_MS;
+  }
+
+  // 9×9 圖示：天氣 (WMO 代碼)、降雨機率 (傘)、室內 (房子)、濕度 (水滴)
+  const ICON9 = {
+    sun: ['....#....', '.#.....#.', '...###...', '..#####..', '#.#####.#', '..#####..', '...###...', '.#.....#.', '....#....'],
+    moon: ['...####..', '..##.....', '.##......', '##.......', '##.......', '##.......', '.##......', '..##.....', '...####..'],
+    partly: ['#.#......', '.###.....', '#####....', '.###.##..', '#.######.', '..######.', '.########', '.########', '.........'],
+    cloud: ['.........', '...###...', '..#####..', '.######..', '.#######.', '#########', '#########', '.#######.', '.........'],
+    fog: ['.........', '#######..', '.........', '..#######', '.........', '#######..', '.........', '..#######', '.........'],
+    rain: ['...###...', '..#####..', '.#######.', '#########', '.#######.', '.........', '.#..#..#.', '#..#..#..', '.........'],
+    snow: ['...###...', '..#####..', '.#######.', '#########', '.#######.', '.........', '#..#..#..', '.........', '..#..#..#'],
+    thunder: ['...###...', '..#####..', '.#######.', '#########', '.##.####.', '...##....', '..##.....', '...##....', '....#....'],
+    umbrella: ['....#....', '..#####..', '.#######.', '#########', '....#....', '....#....', '....#....', '..#.#....', '...#.....'],
+    house: ['....#....', '...###...', '..#####..', '.#######.', '#########', '.#.....#.', '.#.##..#.', '.#.##..#.', '.#######.'],
+    drop: ['....#....', '....#....', '...###...', '..#####..', '..#####..', '.#######.', '.#######.', '..#####..', '...###...'],
+  };
+  const ICON9_ROWS = Object.fromEntries(Object.entries(ICON9).map(([k, v]) => [k, rowsOf(v)]));
+  const WEATHER_ICONS = ['sun', 'moon', 'partly', 'cloud', 'fog', 'rain', 'snow', 'thunder'];
+  function weatherIcon(code, isDay) {
+    if (code === 0) return isDay ? 'sun' : 'moon';
+    if (code === 1 || code === 2) return 'partly';
+    if (code === 45 || code === 48) return 'fog';
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'rain';
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+    if (code >= 95 && code <= 99) return 'thunder';
+    return 'cloud';
+  }
+  const WEATHER_STALE_SEC = 3 * 3600;
+  const weatherFresh = (updated, now) => updated > 0 && now - updated <= WEATHER_STALE_SEC;
+  // 十分之一度 → 整數 (四捨五入，負數往遠離 0 的方向)
+  const roundTenths = (t) => (t >= 0 ? Math.floor((t + 5) / 10) : -Math.floor((-t + 5) / 10));
+  // 圖示 + 間隔 2 + 9 列高文字，整組置中
+  function iconText(f, icon, s) {
+    const total = 9 + 2 + textWidth(s);
+    let x = Math.floor((W - total) / 2);
+    blit(f, ICON9_ROWS[icon], 9, x, 0);
+    x += 11;
+    for (const ch of s) { const g = glyph9(ch); if (g) { blit(f, g.rows, g.w, x, 0); x += g.w + 1; } }
+  }
+  // w = { code, isDay, temp, pop } 或 null (沒有資料)
+  function renderWeather(f, w) { iconText(f, w ? weatherIcon(w.code, w.isDay) : 'cloud', w ? `${w.temp}^` : '--^'); }
+  function renderRain(f, w) { iconText(f, 'umbrella', w ? `${w.pop}%` : '--%'); }
+  // c = { tenthsC, humidity } 或 null (感測器讀不到)
+  function renderIndoor(f, c) { iconText(f, 'house', c ? `${roundTenths(c.tenthsC)}^` : '--^'); }
+  function renderHumidity(f, c) { iconText(f, 'drop', c ? `${c.humidity}%` : '--%'); }
+
   // interval = 每 everyMin 分鐘 (對齊整點) 顯示 showSec 秒；key = 只在按鍵後顯示到 keyUntil；兩種都會因按鍵顯示
   function mainShowsTime(main, localSec, keyUntil) {
     if (!main || main.mode !== 'work') return true;
@@ -348,6 +409,8 @@
     W, H, STYLES, STYLE_IDS, DIGIT_FONTS, FONT_STYLES, WEEKDAYS, WEEKDAY_FORMATS, FP10, weekdayText, dateWidth, MONTHS, DATE_FORMATS, INFO_DEFAULT,
     FONTS: { KORTLINJE_FONT_7x9, KORTLINJE_BOLD_6x9, TINY_SECONDS_3x5, WIDE_9x9, SEG7_5x9, TINY_3x4 },
     WIFI_ROWS, renderWifi, renderText9, renderSetupAp, renderConnecting, renderIp, ipScrollMs, IP_COL_MS, apHintShows,
+    MANUAL_PAGES, MANUAL_MS, createManual, manualPage, manualKey,
+    ICON9, WEATHER_ICONS, weatherIcon, weatherFresh, roundTenths, renderWeather, renderRain, renderIndoor, renderHumidity,
     render, renderDate, renderWeekday, dateText, infoPage, mainShowsTime, missedPixels, textWidth, glyph9, GLYPH_CHARS: Object.keys(GLYPHS_9).join(''),
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
