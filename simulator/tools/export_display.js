@@ -64,6 +64,9 @@ arr2('uint16_t', 'WIFI_ROWS', C.WIFI_ROWS);
 L.push('// ---- 穿插動畫 (順序 = Interlude::Id) ----');
 strs('ANIM_IDS', I.IDS);
 strs('ANIM_NAMES', I.IDS.map((id) => I.ANIMS[id].name));
+// 鬧鐘主題當穿插：id = alarm:<key>，順序 = 鬧鐘主題編號 (韌體代碼 ALARM_BASE + 編號)
+strs('ALARM_IL_IDS', I.ALARM_IL.map((x) => x.id));
+strs('ALARM_IL_NAMES', I.ALARM_IL.map((x) => x.name));
 L.push('// 正弦表：SIN[i] = round(sin(2πi/256) * 127)');
 arr1('int8_t', 'SIN', I.SIN);
 L.push('// 心電圖一拍 (相對基線，負 = 往上)');

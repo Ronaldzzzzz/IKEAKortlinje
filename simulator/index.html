@@ -539,6 +539,8 @@
   <script src="alarm_core.js"></script>
   <script src="clock_face.js"></script>
   <script src="interlude.js"></script>
+  <!-- 鬧鐘主題當穿插：用匯出給韌體的同一份畫格 (export_firmware.js 產生) -->
+  <script src="firmware_clips.js"></script>
   <script src="device_api.js"></script>
   <script>
     /* =====================================================================
@@ -4294,7 +4296,7 @@
     const SIM_SETTINGS_KEY = 'kortlinje_settings_v1';
     const SIM_SETTINGS = Object.assign(
       { tz: 'CST-8', brightness: 6, nightDim: { enabled: true, from: '23:00', to: '07:00', level: 1 }, wifi: { ssid: 'MyHome-2.4G', rssi: -58 },
-        info: Object.assign({}, ClockFace.INFO_DEFAULT), interlude: Object.assign({}, Interlude.SCHED_DEFAULT, { ids: Interlude.IDS.slice() }),
+        info: Object.assign({}, ClockFace.INFO_DEFAULT), interlude: Object.assign({}, Interlude.SCHED_DEFAULT, { ids: Interlude.SCHED_DEFAULT.ids.slice() }),
         main: { mode: 'clock' }, petAlert: { enabled: true }, digitFont: 'default' },
       (() => { try { return JSON.parse(localStorage.getItem(SIM_SETTINGS_KEY) || '{}'); } catch (e) { return {}; } })());
     function applySimSettings(b) {
@@ -4323,6 +4325,7 @@
     const findWork = (id) => DEVICE.works().find((w) => w.id === id);
     const findTicker = (id) => DEVICE.tickers().find((t) => t.id === id);
     const interludeName = (id) => (Interlude.ANIMS[id] ? Interlude.ANIMS[id].name
+      : id.startsWith('alarm:') ? (Interlude.ALARM_IL.find((x) => x.id === id) || { name: id }).name
       : id.startsWith('ticker:') ? `跑馬燈「${(findTicker(+id.slice(7)) || {}).text || '?'}」` : `作品「${(findWork(+id.slice(5)) || {}).name || '?'}」`);
     function startInterlude(id, why) {
       if (id.startsWith('ticker:')) {
@@ -4335,6 +4338,12 @@
         if (!w) return;
         if (currentMode !== 'CLOCK') switchMode('CLOCK');
         interludePlayer = Interlude.createWorkPlayer(w);
+      } else if (id.startsWith('alarm:')) {
+        // 鬧鐘主題當穿插：靜音，隨機一段＋反轉彩蛋 (作者 2026-12-03)
+        const p = typeof FIRMWARE_CLIPS !== 'undefined' ? Interlude.createAlarmPlayer(FIRMWARE_CLIPS, id, ilRng.next()) : null;
+        if (!p) return;
+        if (currentMode !== 'CLOCK') switchMode('CLOCK');
+        interludePlayer = p;
       } else if (Interlude.PET_IDS.includes(id)) {
         // 怪獸提醒 (規格書第四節第 7 點；野生挑戰上門也用這一段)
         if (currentMode !== 'CLOCK') switchMode('CLOCK');
@@ -4409,7 +4418,7 @@
       const el = (id) => document.getElementById(id);
       const c = SIM_SETTINGS.interlude;
       if ((c.ids || []).includes('aurora') && !c.ids.includes('electric')) c.ids.push('electric');   // 舊設定：極光已改為電流
-      c.ids = (c.ids || []).filter((id) => Interlude.ANIMS[id] || id.startsWith('work:') || id.startsWith('ticker:'));
+      c.ids = (c.ids || []).filter((id) => Interlude.ANIMS[id] || Interlude.ALARM_IL.some((x) => x.id === id) || id.startsWith('work:') || id.startsWith('ticker:'));
       const list = el('ilList');
       for (const id of Interlude.IDS) {
         const a = Interlude.ANIMS[id];
@@ -4418,6 +4427,14 @@
         b.textContent = a.name;
         b.title = `來源：${a.source}`;
         b.onclick = () => startInterlude(id, '手動');
+        list.appendChild(b);
+      }
+      for (const x of Interlude.ALARM_IL) {   // 鬧鐘主題當穿插
+        const b = document.createElement('button');
+        b.className = 'opt-btn'; b.dataset.id = x.id;
+        b.textContent = x.name;
+        b.title = '鬧鐘主題（靜音，隨機一段＋反轉彩蛋）';
+        b.onclick = () => startInterlude(x.id, '手動');
         list.appendChild(b);
       }
       // 未勾選的變暗 (勾選在設定網頁改)

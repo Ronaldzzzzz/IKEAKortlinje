@@ -366,7 +366,8 @@ test('displayGet', () => {
   assert.equal(d.digitFont, 'default');
   assert.deepEqual(d.fonts.map((x) => x.id), CF.DIGIT_FONTS.map((x) => x.id));
   assert.ok(d.fonts.every((x) => x.name));
-  assert.deepEqual(d.anims.map((a) => a.id), IL.IDS);
+  assert.deepEqual(d.anims.map((a) => a.id), IL.IDS.concat(IL.ALARM_IL.map((x) => x.id)), '21 animations, then the 13 alarm themes');
+  assert.equal(d.anims.find((a) => a.id === 'alarm:pong').name, '鬧鐘・乒乓球');
   assert.ok(d.anims.every((a) => a.name));
   assert.deepEqual(d.styles, DeviceApi.CLOCK_STYLES);
   assert.deepEqual(d.works, []);

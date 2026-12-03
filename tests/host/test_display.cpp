@@ -180,6 +180,27 @@ int main() {
   fails += wfail;
   printf("works: %d/%d samples match\n", wtot - wfail, wtot);
 
+  // ---- 鬧鐘主題當穿插 (AlarmPlayer vs interlude.js createAlarmPlayer) ----
+  {
+    int afail = 0;
+    for (const AlarmRun &r : ALARM_RUNS) {
+      Interlude::AlarmPlayer p;
+      p.start(r.theme, r.seed);
+      uint8_t out[ClockFace::N];
+      uint32_t fold = 0x811c9dc5u;
+      int steps = 0;
+      while (!p.done()) { memset(out, 0, sizeof(out)); p.render(out); fold = (fold ^ hashOf(out)) * 0x01000193u; p.advance(100); steps++; }
+      if (p.clip() != r.clip || p.duration() != r.duration || steps != r.steps || fold != r.fold) {
+        afail++;
+        printf("FAIL alarm interlude theme %d seed %u: clip %d/%d duration %u/%u steps %d/%d\n", r.theme, r.seed, p.clip(), r.clip, p.duration(), r.duration, steps, r.steps);
+      }
+    }
+    const int an = sizeof(ALARM_RUNS) / sizeof(ALARM_RUNS[0]);
+    fails += afail;
+    total += an;
+    printf("alarm interludes: %d/%d runs match simulator frame by frame\n", an - afail, an);
+  }
+
   // ---- 排程 ----
   for (const SchedCase &s : SCHED_CASES) {
     Interlude::SchedConfig c;
