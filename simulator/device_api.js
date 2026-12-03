@@ -23,6 +23,8 @@
   const PROTECTED = ['/api/settings', '/api/system', '/api/log', '/api/test', '/api/devices', '/api/update', '/api/display', '/api/works', '/api/tickers'];
   // 作品 (塗鴉 / 自訂動畫)：每格 42×9 = 378 位元 → 48 bytes，以 base64 (64 字元) 傳輸；位元順序 idx = y*42+x，byte = idx>>3，bit = idx&7
   const WORKS_KEY = 'kortlinje_works_v1', MAX_WORKS = 32, MAX_FRAMES = 300, WORK_NAME_BYTES = 24, DELAY_MIN = 20, DELAY_MAX = 5000;
+  // 全部作品合計的格數上限 (檔案區 576 KB；每格 48 bytes + 每格時間 2 bytes，7000 格約 342 KB，留給檔案系統與跑馬燈)
+  const MAX_TOTAL_FRAMES = 7000;
   const FRAME_B64 = /^[A-Za-z0-9+/]{64}$/;
   // 跑馬燈：網頁轉好的點陣條 (w×h，位元 idx = y*w+x)；最多 5 則
   const TICKERS_KEY = 'kortlinje_tickers_v1', MAX_TICKERS = 5, TICKER_TEXT_BYTES = 300, TICKER_MAX_W = 1200, TICKER_MAX_H = 16;
@@ -140,6 +142,7 @@
     try { works = JSON.parse(host.storage.get(WORKS_KEY) || '[]'); } catch (e) { works = []; }
     const saveWorks = () => { try { host.storage.set(WORKS_KEY, JSON.stringify(works)); } catch (e) { /* 忽略 */ } };
     const workIds = () => works.map((w) => w.id);
+    const usedFrames = () => works.reduce((s, w) => s + w.frames.length, 0);
     let tickers = [];
     try { tickers = JSON.parse(host.storage.get(TICKERS_KEY) || '[]'); } catch (e) { tickers = []; }
     const saveTickers = () => { try { host.storage.set(TICKERS_KEY, JSON.stringify(tickers)); } catch (e) { /* 忽略 */ } };
@@ -280,7 +283,7 @@
       return ok(Object.assign(out, {
         styles: CLOCK_STYLES, fonts: CF.DIGIT_FONTS.map((x) => ({ id: x.id, name: x.name })), fontStyles: CF.FONT_STYLES, anims: IL.IDS.map((id) => ({ id, name: IL.ANIMS[id].name })),
         works: works.map(workSummary), tickers: tickers.map(tickerSummary),
-        limits: { works: MAX_WORKS, frames: MAX_FRAMES, nameBytes: WORK_NAME_BYTES, tickers: MAX_TICKERS, tickerBytes: TICKER_TEXT_BYTES, tickerWidth: TICKER_MAX_W },
+        limits: { works: MAX_WORKS, frames: MAX_FRAMES, totalFrames: MAX_TOTAL_FRAMES, nameBytes: WORK_NAME_BYTES, tickers: MAX_TICKERS, tickerBytes: TICKER_TEXT_BYTES, tickerWidth: TICKER_MAX_W },
       }));
     });
     route('POST', '/api/display', (_, body) => {
@@ -305,6 +308,7 @@
       const err = validateWork(b, false);
       if (err) return fail(400, err);
       if (works.length >= MAX_WORKS) return fail(400, 'full');
+      if (usedFrames() + b.frames.length > MAX_TOTAL_FRAMES) return fail(400, 'space');
       const id = works.reduce((m, w) => Math.max(m, w.id), 0) + 1;
       works.push({ id, name: b.name.trim(), frames: b.frames.slice(), delays: b.delays.slice() });
       saveWorks();
@@ -400,7 +404,7 @@
       return host.runTest(cmd) === false ? fail(409, 'busy') : ok();
     });
     // OTA 更新 (模擬)：上傳 4 秒 → 驗證 1 秒 → 重開機 2 秒 → 完成。韌體版改為接收二進位檔並寫入 Update，回報同一組 phase
-    const OTA_MAX_BYTES = 1920 * 1024;
+    const OTA_MAX_BYTES = 1728 * 1024;   // 韌體分區 1728 KB × 2
     let ota = null;   // { name, start }
     let otaLast = { phase: 'idle', pct: 0, error: null };
     function otaStatus() {

@@ -4,8 +4,9 @@
  * tests/host/test_device_api.cpp 以 gen_api_cases.js 從 JS 錄下的請求 / 回應逐步比對。
  *
  * 已移植：/api/state、鬧鐘新增 / 修改 / 刪除、錯過處理、配對 (start / cancel / confirm)、
- *   設定、畫面設定 (/api/display)、遠端測試 (/api/test)、系統資訊、Log、已配對裝置。
- * 尚未移植 (回 404)：作品、跑馬燈、OTA (作品 / 跑馬燈清單暫時是空的)；/api/monster 回 503 unavailable。
+ *   設定、畫面設定 (/api/display)、作品 (/api/works)、跑馬燈 (/api/tickers)、遠端測試 (/api/test)、系統資訊、Log、已配對裝置。
+ * 尚未移植 (回 404)：OTA；/api/monster 回 503 unavailable。
+ * 作品與跑馬燈存在檔案區 (Host::fileGet / fileSet)：/works.json = 作品摘要、/w<id>.bin = 每件作品的畫格、/tickers.json = 跑馬燈。
  * /api/net 與 /api/wifi/... 由 NetPortal.h 處理 (需配對時呼叫 authorize)。
  *
  * 不依賴 Arduino：時間、儲存、亂數、時鐘螢幕都由 Host 提供。
@@ -31,6 +32,9 @@ static const char *const THEMES[13] = {"小精靈", "恐龍", "瑪利歐", "太�
 static const char *const PROTECTED[9] = {"/api/settings", "/api/system", "/api/log", "/api/test", "/api/devices", "/api/update", "/api/display", "/api/works", "/api/tickers"};
 static const char *const DISPLAY_KEYS[6] = {"clockStyle", "digitFont", "info", "interlude", "main", "petAlert"};
 static const int MAX_WORKS = 32, MAX_FRAMES = 300, WORK_NAME_BYTES = 24, MAX_TICKERS = 5, TICKER_TEXT_BYTES = 300, TICKER_MAX_W = 1200;
+static const int MAX_TOTAL_FRAMES = 7000, DELAY_MIN = 20, DELAY_MAX = 5000, TICKER_MAX_H = 16, WORK_FRAME_BYTES = 48;
+static const char *const WORKS_FILE = "/works.json";
+static const char *const TICKERS_FILE = "/tickers.json";
 static const char *const SETUP_ROUTES[7] = {"/api/net", "/api/wifi/scan", "/api/wifi/status", "/api/wifi/connect", "/api/pair/start", "/api/pair/cancel", "/api/pair/confirm"};
 
 struct Response { int status; Value json; };
@@ -84,7 +88,73 @@ struct Host {
   virtual void onAlarmEvents(const AlarmSchedule::Event *, uint8_t) {}
   virtual bool apMode() { return false; }                      // 熱點模式 (只開放配網與配對)
   virtual bool runTest(const std::string &) { return true; }   // 遠端測試；回傳 false = 忙碌 (409)
+  // 檔案區 (作品 / 跑馬燈)：讀不到回傳空字串；寫入失敗 (空間不足) 回傳 false
+  virtual std::string fileGet(const char *) { return ""; }
+  virtual bool fileSet(const char *, const std::string &) { return false; }
+  virtual void fileRemove(const char *) {}
 };
+
+// ---------- base64 (作品每格 48 bytes = 64 字元；跑馬燈點陣條) ----------
+static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+inline std::string b64Encode(const uint8_t *p, size_t n) {
+  std::string o;
+  for (size_t i = 0; i < n; i += 3) {
+    const uint32_t v = (uint32_t)p[i] << 16 | (i + 1 < n ? (uint32_t)p[i + 1] << 8 : 0) | (i + 2 < n ? p[i + 2] : 0);
+    o += B64[v >> 18 & 63]; o += B64[v >> 12 & 63];
+    o += i + 1 < n ? B64[v >> 6 & 63] : '=';
+    o += i + 2 < n ? B64[v & 63] : '=';
+  }
+  return o;
+}
+inline int b64Val(char c) {
+  if (c >= 'A' && c <= 'Z') return c - 'A';
+  if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+  if (c >= '0' && c <= '9') return c - '0' + 52;
+  return c == '+' ? 62 : c == '/' ? 63 : -1;
+}
+inline std::vector<uint8_t> b64Decode(const std::string &s) {
+  std::vector<uint8_t> o;
+  uint32_t acc = 0;
+  int bits = 0;
+  for (char c : s) {
+    const int v = b64Val(c);
+    if (v < 0) break;
+    acc = acc << 6 | (uint32_t)v; bits += 6;
+    if (bits >= 8) { bits -= 8; o.push_back((uint8_t)(acc >> bits)); }
+  }
+  return o;
+}
+// /^[A-Za-z0-9+/]*={0,2}$/
+inline bool b64Chars(const std::string &s) {
+  size_t i = 0;
+  while (i < s.size() && b64Val(s[i]) >= 0) i++;
+  const size_t pad = s.size() - i;
+  if (pad > 2) return false;
+  for (; i < s.size(); i++) if (s[i] != '=') return false;
+  return true;
+}
+
+// JS String.prototype.trim (空白與換行、全形空白等)
+inline bool jsSpaceAt(const std::string &s, size_t i, size_t &len) {
+  const unsigned char c = (unsigned char)s[i];
+  if (c == ' ' || (c >= 0x09 && c <= 0x0d)) { len = 1; return true; }
+  static const char *const U[] = {"\xc2\xa0", "\xe1\x9a\x80", "\xe2\x80\x80", "\xe2\x80\x81", "\xe2\x80\x82", "\xe2\x80\x83", "\xe2\x80\x84",
+    "\xe2\x80\x85", "\xe2\x80\x86", "\xe2\x80\x87", "\xe2\x80\x88", "\xe2\x80\x89", "\xe2\x80\x8a", "\xe2\x80\xa8", "\xe2\x80\xa9",
+    "\xe2\x80\xaf", "\xe2\x81\x9f", "\xe3\x80\x80", "\xef\xbb\xbf"};
+  for (const char *u : U) { const size_t n = strlen(u); if (s.compare(i, n, u) == 0) { len = n; return true; } }
+  return false;
+}
+inline std::string jsTrim(const std::string &s) {
+  size_t a = 0, len;
+  while (a < s.size() && jsSpaceAt(s, a, len)) a += len;
+  size_t z = s.size();
+  for (;;) {     // 從尾端往回找：試每個可能的起點
+    bool cut = false;
+    for (size_t k = 1; k <= 3 && k <= z - a; k++) if (jsSpaceAt(s, z - k, len) && len == k) { z -= k; cut = true; break; }
+    if (!cut) break;
+  }
+  return s.substr(a, z - a);
+}
 
 // ---------- 驗證 ----------
 inline bool hhmm(const Value *v) {
@@ -213,6 +283,59 @@ inline bool validTestCmd(const std::string &c) {
   return false;
 }
 
+// validateWork：回傳錯誤欄位名或 nullptr；partial = PUT (只改名稱 / 穿插)
+inline bool frameB64(const Value &f) {   // /^[A-Za-z0-9+/]{64}$/
+  if (!f.isStr() || f.s.size() != 64) return false;
+  for (char c : f.s) if (b64Val(c) < 0) return false;
+  return true;
+}
+inline const char *validateWork(const Value &b, bool partial) {
+  if (!partial || b.has("name")) {
+    const Value *n = b.get("name");
+    if (!n || !n->isStr() || jsTrim(n->s).empty() || n->s.size() > (size_t)WORK_NAME_BYTES) return "name";
+  }
+  if (partial && b.has("interlude") && !isBool(b.get("interlude"))) return "interlude";
+  if (partial) return nullptr;
+  const Value *fr = b.get("frames"), *de = b.get("delays");
+  if (!fr || !fr->isArr() || fr->arr.empty() || fr->arr.size() > (size_t)MAX_FRAMES) return "frames";
+  for (const Value &f : fr->arr) if (!frameB64(f)) return "frames";
+  if (!de || !de->isArr() || de->arr.size() != fr->arr.size()) return "delays";
+  for (const Value &d : de->arr) if (!d.isInt(DELAY_MIN, DELAY_MAX)) return "delays";
+  return nullptr;
+}
+
+// validateTicker：PUT 時只改 at / interlude 可以單獨送；文字或點陣有改就要整組重送
+static const char *const TICKER_BITMAP_KEYS[8] = {"text", "px", "mode", "speed", "w", "h", "b64", "breaks"};
+static const char *const TICKER_MODES[2] = {"page", "scroll"};
+static const char *const TICKER_SPEEDS[3] = {"slow", "mid", "fast"};
+inline const char *validateTicker(const Value &b, bool partial) {
+  bool any = false, all = true;
+  for (const char *k : TICKER_BITMAP_KEYS) { if (b.has(k)) any = true; else all = false; }
+  const bool full = !partial || any;
+  if (const Value *at = b.get("at")) if (!at->isNull() && !hhmm(at)) return "at";
+  if (partial && b.has("interlude") && !isBool(b.get("interlude"))) return "interlude";
+  if (!full) return nullptr;
+  if (partial && !all) return "bitmap";
+  const Value *t = b.get("text");
+  if (!t || !t->isStr() || jsTrim(t->s).empty() || t->s.size() > (size_t)TICKER_TEXT_BYTES) return "text";
+  const Value *px = b.get("px");
+  if (!px || !px->isNum() || !(px->n == 8 || px->n == 10 || px->n == 12)) return "px";
+  if (!oneOf(b.get("speed"), TICKER_SPEEDS, 3)) return "speed";
+  if (!oneOf(b.get("mode"), TICKER_MODES, 2)) return "mode";
+  const Value *w = b.get("w"), *h = b.get("h"), *s = b.get("b64");
+  if (!inRange(w, 1, TICKER_MAX_W) || !inRange(h, 1, TICKER_MAX_H) || !s || !s->isStr()) return "bitmap";
+  const long long bytes = (w->asInt() * h->asInt() + 7) / 8;
+  if ((long long)s->s.size() != 4 * ((bytes + 2) / 3) || !b64Chars(s->s)) return "bitmap";
+  if (b.get("mode")->s == "scroll" && h->n > 9) return "mode";
+  const Value *br = b.get("breaks");
+  if (!br || !br->isArr() || br->arr.empty() || br->arr.size() > 200 || !br->arr[0].isNum() || br->arr[0].n != 0) return "breaks";
+  for (size_t i = 0; i < br->arr.size(); i++) {
+    const Value &x = br->arr[i];
+    if (!x.isInt(-9e15, 9e15) || x.n >= w->n || (i > 0 && !(x.n > br->arr[i - 1].n))) return "breaks";
+  }
+  return nullptr;
+}
+
 // alarm_core.js validate()：回傳錯誤欄位名或 nullptr
 inline const char *validateAlarm(const Value &f) {
   if (!inRange(f.get("hour"), 0, 23)) return "hour";
@@ -271,6 +394,34 @@ public:
     if (MiniJson::parse(host.storageGet(DEVICES_KEY), d) && d.isArr()) devices = d;
     lastSaved.clear();
     for (const Value &x : devices.arr) lastSaved.push_back({(int)x.get("id")->asInt(), (uint32_t)x.get("lastUsed")->n});
+    works_.clear();
+    Value w;
+    if (MiniJson::parse(host.fileGet(WORKS_FILE), w) && w.isArr())
+      for (const Value &x : w.arr) {
+        const Value *id = x.get("id"), *nm = x.get("name"), *fr = x.get("frames"), *th = x.get("thumb");
+        if (id && id->isNum() && nm && nm->isStr() && fr && fr->isNum() && th && th->isStr()) works_.push_back({(int)id->asInt(), nm->s, (int)fr->asInt(), th->s});
+      }
+    tickers_ = Value::array();
+    Value t;
+    if (MiniJson::parse(host.fileGet(TICKERS_FILE), t) && t.isArr()) tickers_ = t;
+  }
+
+  // ---- 給主程式：作品 / 跑馬燈清單與作品畫格 ----
+  struct WorkMeta { int id; std::string name; int frames; std::string thumb; };
+  const std::vector<WorkMeta> &works() const { return works_; }
+  const Value &tickers() const { return tickers_; }
+  const WorkMeta *findWork(long long id) const { for (const WorkMeta &w : works_) if (w.id == id) return &w; return nullptr; }
+  const Value *findTicker(long long id) const { for (const Value &t : tickers_.arr) if (t.get("id")->asInt() == id) return &t; return nullptr; }
+  // /w<id>.bin = 格數 (uint16) + 每格毫秒 (uint16 × n) + 畫格 (48 bytes × n)，little-endian
+  bool loadWork(int id, std::vector<uint8_t> &frames, std::vector<uint16_t> &delays) const {
+    const std::string d = host.fileGet(workPath(id).c_str());
+    if (d.size() < 2) return false;
+    const size_t n = (uint8_t)d[0] | (size_t)(uint8_t)d[1] << 8;
+    if (!n || d.size() != 2 + n * 2 + n * WORK_FRAME_BYTES) return false;
+    delays.resize(n);
+    for (size_t i = 0; i < n; i++) delays[i] = (uint16_t)((uint8_t)d[2 + 2 * i] | (uint8_t)d[3 + 2 * i] << 8);
+    frames.assign(d.begin() + 2 + 2 * n, d.end());
+    return true;
   }
 
   // 回傳已配對裝置的索引，-1 = 未配對
@@ -324,6 +475,60 @@ private:
   struct Pair { bool active = false; std::string code; uint32_t started = 0, expires = 0; int tries = 0; bool locked = false; } pair;
   std::vector<uint32_t> pairFails;
   uint32_t pairLockedUntil = 0;
+
+  std::vector<WorkMeta> works_;
+  Value tickers_ = Value::array();
+
+  static std::string workPath(int id) { return "/w" + std::to_string(id) + ".bin"; }
+  bool saveWorks() {
+    Value a = Value::array();
+    for (const WorkMeta &w : works_) {
+      Value x = Value::object();
+      x.set("id", Value::num(w.id)); x.set("name", Value::str(w.name)); x.set("frames", Value::num(w.frames)); x.set("thumb", Value::str(w.thumb));
+      a.push(x);
+    }
+    return host.fileSet(WORKS_FILE, MiniJson::dump(a));
+  }
+  bool saveTickers() { return host.fileSet(TICKERS_FILE, MiniJson::dump(tickers_)); }
+  std::vector<int> workIds() const { std::vector<int> v; for (const WorkMeta &w : works_) v.push_back(w.id); return v; }
+  std::vector<int> tickerIds() const { std::vector<int> v; for (const Value &t : tickers_.arr) v.push_back((int)t.get("id")->asInt()); return v; }
+  int usedFrames() const { int n = 0; for (const WorkMeta &w : works_) n += w.frames; return n; }
+  // 穿插動畫清單裡有沒有 key (work:<id> / ticker:<id>)
+  bool inInterlude(const std::string &key) {
+    const Value cur = host.getSettings();
+    const Value *il = cur.get("interlude"), *ids = il ? il->get("ids") : nullptr;
+    if (ids) for (const Value &x : ids->arr) if (x.isStr() && x.s == key) return true;
+    return false;
+  }
+  void setInterlude(const std::string &key, bool on) {
+    const Value cur = host.getSettings();
+    const Value *il = cur.get("interlude");
+    if (!il || !il->get("ids")) return;
+    if (inInterlude(key) == on) return;
+    Value next = *il, ids = Value::array();
+    for (const Value &x : il->get("ids")->arr) if (!(x.isStr() && x.s == key)) ids.push(x);
+    if (on) ids.push(Value::str(key));
+    next.set("ids", ids);
+    Value rest = Value::object();
+    rest.set("interlude", next);
+    host.applySettings(rest);
+  }
+  Value workSummary(const WorkMeta &w) {
+    Value x = Value::object();
+    x.set("id", Value::num(w.id)); x.set("name", Value::str(w.name)); x.set("frames", Value::num(w.frames));
+    x.set("interlude", Value::boolean(inInterlude("work:" + std::to_string(w.id)))); x.set("thumb", Value::str(w.thumb));
+    return x;
+  }
+  Value tickerSummary(const Value &t) {
+    Value x = Value::object();
+    for (const char *k : {"id", "text", "px", "mode", "speed", "at"}) x.set(k, *t.get(k));
+    x.set("interlude", Value::boolean(inInterlude("ticker:" + std::to_string(t.get("id")->asInt()))));
+    return x;
+  }
+  static void tickerFields(Value &t, const Value &b) {
+    t.set("text", Value::str(jsTrim(b.get("text")->s)));
+    for (const char *k : {"px", "mode", "speed", "w", "h", "b64", "breaks"}) t.set(k, *b.get(k));
+  }
 
   uint32_t lastSavedOf(int id) const { for (const auto &x : lastSaved) if (x.first == id) return x.second; return 0; }
   void setLastSaved(int id, uint32_t t) { for (auto &x : lastSaved) if (x.first == id) { x.second = t; return; } lastSaved.push_back({id, t}); }
@@ -580,16 +785,20 @@ private:
         anims.push(a);
       }
       o.set("anims", anims);
-      o.set("works", Value::array());       // 作品、跑馬燈尚未移植
-      o.set("tickers", Value::array());
+      Value wl = Value::array();
+      for (const WorkMeta &w : works_) wl.push(workSummary(w));
+      o.set("works", wl);
+      Value tl = Value::array();
+      for (const Value &t : tickers_.arr) tl.push(tickerSummary(t));
+      o.set("tickers", tl);
       Value lim = Value::object();
-      lim.set("works", Value::num(MAX_WORKS)); lim.set("frames", Value::num(MAX_FRAMES)); lim.set("nameBytes", Value::num(WORK_NAME_BYTES));
+      lim.set("works", Value::num(MAX_WORKS)); lim.set("frames", Value::num(MAX_FRAMES)); lim.set("totalFrames", Value::num(MAX_TOTAL_FRAMES)); lim.set("nameBytes", Value::num(WORK_NAME_BYTES));
       lim.set("tickers", Value::num(MAX_TICKERS)); lim.set("tickerBytes", Value::num(TICKER_TEXT_BYTES)); lim.set("tickerWidth", Value::num(TICKER_MAX_W));
       o.set("limits", lim);
       return ok(o);
     }
     if (method == "POST" && p == "/api/display") {
-      if (const char *err = validateDisplay(b, {}, {})) return fail(400, err);
+      if (const char *err = validateDisplay(b, workIds(), tickerIds())) return fail(400, err);
       Value rest = Value::object();
       std::string keys;
       for (const char *k : DISPLAY_KEYS) if (const Value *v = b.get(k)) { rest.set(k, *v); if (!keys.empty()) keys += ", "; keys += k; }
@@ -602,15 +811,136 @@ private:
       const std::string cmd = c && c->isStr() ? c->s : "";
       if (!validTestCmd(cmd)) return fail(400, "cmd");
       if (cmd.rfind("interlude:", 0) == 0) {
-        // 動畫要存在；作品 / 跑馬燈尚未移植 (清單是空的)，一律不存在
+        // 動畫 / 作品 / 跑馬燈要存在
         const std::string id = cmd.substr(10);
         bool known = false;
         for (const char *x : DisplayData::ANIM_IDS) if (id == x) known = true;
+        long long n;
+        if (prefixedId(id, "work:", n)) known = hasId(workIds(), n);
+        else if (prefixedId(id, "ticker:", n)) known = hasId(tickerIds(), n);
         if (!known) return fail(400, "cmd");
       }
       host.log("遠端測試：" + cmd);
       return host.runTest(cmd) ? ok() : fail(409, "busy");
     }
+    // ---- 作品 ----
+    if (method == "POST" && p == "/api/works") {
+      if (const char *err = validateWork(b, false)) return fail(400, err);
+      if ((int)works_.size() >= MAX_WORKS) return fail(400, "full");
+      const Value &fr = *b.get("frames"), &de = *b.get("delays");
+      const size_t n = fr.arr.size();
+      if (usedFrames() + (int)n > MAX_TOTAL_FRAMES) return fail(400, "space");
+      int newId = 0;
+      for (const WorkMeta &w : works_) if (w.id > newId) newId = w.id;
+      newId++;
+      std::string data;
+      data.reserve(2 + n * 2 + n * WORK_FRAME_BYTES);
+      data += (char)(n & 255); data += (char)(n >> 8);
+      for (const Value &d : de.arr) { const int v = (int)d.asInt(); data += (char)(v & 255); data += (char)(v >> 8); }
+      for (const Value &f : fr.arr) { const std::vector<uint8_t> bytes = b64Decode(f.s); data.append((const char *)bytes.data(), bytes.size()); }
+      const std::string name = jsTrim(b.get("name")->s);
+      if (!host.fileSet(workPath(newId).c_str(), data)) { host.fileRemove(workPath(newId).c_str()); return fail(400, "space"); }
+      works_.push_back({newId, name, (int)n, fr.arr[0].s});
+      if (!saveWorks()) { works_.pop_back(); host.fileRemove(workPath(newId).c_str()); return fail(400, "space"); }
+      host.log("網頁新增作品 #" + std::to_string(newId) + "「" + name + "」（" + std::to_string(n) + " 格）");
+      Value o = Value::object();
+      o.set("id", Value::num(newId));
+      return ok(o);
+    }
+    if (method == "GET" && idAfter(p, "/api/works/", raw, id)) {
+      const WorkMeta *w = findWork(id);
+      std::vector<uint8_t> frames;
+      std::vector<uint16_t> delays;
+      if (!w || !loadWork(w->id, frames, delays)) return fail(404, "notfound");
+      Value o = Value::object(), fl = Value::array(), dl = Value::array();
+      for (size_t i = 0; i < delays.size(); i++) { fl.push(Value::str(b64Encode(frames.data() + i * WORK_FRAME_BYTES, WORK_FRAME_BYTES))); dl.push(Value::num(delays[i])); }
+      o.set("id", Value::num(w->id)); o.set("name", Value::str(w->name)); o.set("frames", fl); o.set("delays", dl);
+      o.set("interlude", Value::boolean(inInterlude("work:" + std::to_string(w->id))));
+      return ok(o);
+    }
+    if (method == "PUT" && idAfter(p, "/api/works/", raw, id)) {
+      WorkMeta *w = nullptr;
+      for (WorkMeta &x : works_) if (x.id == id) w = &x;
+      if (!w) return fail(404, "notfound");
+      if (const char *err = validateWork(b, true)) return fail(400, err);
+      if (const Value *nm = b.get("name")) w->name = jsTrim(nm->s);
+      if (const Value *il = b.get("interlude")) setInterlude("work:" + std::to_string(w->id), il->b);
+      saveWorks();
+      return ok();
+    }
+    if (method == "DELETE" && idAfter(p, "/api/works/", raw, id)) {
+      size_t i = 0;
+      while (i < works_.size() && works_[i].id != id) i++;
+      if (i == works_.size()) return fail(404, "notfound");
+      const WorkMeta w = works_[i];
+      works_.erase(works_.begin() + i);
+      saveWorks();
+      host.fileRemove(workPath(w.id).c_str());
+      setInterlude("work:" + std::to_string(w.id), false);
+      const Value cur = host.getSettings();
+      const Value *m = cur.get("main");
+      const Value *mm = m ? m->get("mode") : nullptr, *mw = m ? m->get("work") : nullptr;
+      if (mm && mm->isStr() && mm->s == "work" && mw && mw->isNum() && mw->n == w.id) {   // 主畫面作品被刪 → 回到時鐘
+        Value rest = Value::object(), clock = Value::object();
+        clock.set("mode", Value::str("clock"));
+        rest.set("main", clock);
+        host.applySettings(rest);
+      }
+      host.log("網頁刪除作品 #" + std::to_string(w.id) + "「" + w.name + "」");
+      return ok();
+    }
+
+    // ---- 跑馬燈 ----
+    if (method == "POST" && p == "/api/tickers") {
+      if (const char *err = validateTicker(b, false)) return fail(400, err);
+      if ((int)tickers_.arr.size() >= MAX_TICKERS) return fail(400, "full");
+      long long newId = 0;
+      for (const Value &t : tickers_.arr) if (t.get("id")->asInt() > newId) newId = t.get("id")->asInt();
+      newId++;
+      Value t = Value::object();
+      t.set("id", Value::num((double)newId));
+      const Value *at = b.get("at");
+      t.set("at", at && MiniJson::truthy(*at) ? *at : Value());
+      tickerFields(t, b);
+      tickers_.push(t);
+      if (!saveTickers()) { tickers_.arr.pop_back(); return fail(400, "space"); }
+      host.log("網頁新增跑馬燈 #" + std::to_string(newId) + "「" + t.get("text")->s + "」");
+      Value o = Value::object();
+      o.set("id", Value::num((double)newId));
+      return ok(o);
+    }
+    if (method == "GET" && idAfter(p, "/api/tickers/", raw, id)) {
+      const Value *t = findTicker(id);
+      if (!t) return fail(404, "notfound");
+      Value o = *t;
+      o.set("interlude", Value::boolean(inInterlude("ticker:" + std::to_string(id))));
+      return ok(o);
+    }
+    if (method == "PUT" && idAfter(p, "/api/tickers/", raw, id)) {
+      Value *t = nullptr;
+      for (Value &x : tickers_.arr) if (x.get("id")->asInt() == id) t = &x;
+      if (!t) return fail(404, "notfound");
+      if (const char *err = validateTicker(b, true)) return fail(400, err);
+      bool bitmap = false;
+      for (const char *k : TICKER_BITMAP_KEYS) if (b.has(k)) bitmap = true;
+      if (bitmap) tickerFields(*t, b);
+      if (const Value *at = b.get("at")) t->set("at", *at);
+      if (const Value *il = b.get("interlude")) setInterlude("ticker:" + std::to_string(id), il->b);
+      saveTickers();
+      return ok();
+    }
+    if (method == "DELETE" && idAfter(p, "/api/tickers/", raw, id)) {
+      size_t i = 0;
+      while (i < tickers_.arr.size() && tickers_.arr[i].get("id")->asInt() != id) i++;
+      if (i == tickers_.arr.size()) return fail(404, "notfound");
+      const Value t = tickers_.arr[i];
+      tickers_.arr.erase(tickers_.arr.begin() + i);
+      saveTickers();
+      setInterlude("ticker:" + std::to_string(id), false);
+      host.log("網頁刪除跑馬燈 #" + std::to_string(id) + "「" + t.get("text")->s + "」");
+      return ok();
+    }
+
     if (method == "GET" && p == "/api/system") return ok(host.system());
     if (method == "GET" && p == "/api/log") {
       uint32_t since = 0;
