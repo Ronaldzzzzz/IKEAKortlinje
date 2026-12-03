@@ -170,6 +170,7 @@
 
   <section id="tab-alarms">
     <div id="alarmList"></div>
+    <div class="err" id="listErr" role="alert"></div>
     <button class="btn block add" id="addBtn"></button>
   </section>
 
@@ -366,7 +367,8 @@ const STR = {
   errors: {
     hour: '時間不正確', minute: '時間不正確', days: '重複設定不正確', style: '響法不正確', theme: '請選擇主題',
     snooze: '貪睡需為 1～30 分鐘', label: '名稱太長（最多 15 bytes，約 5 個中文字）', full: '鬧鐘已滿（最多 64 個）',
-    notfound: '鬧鐘已不存在', network: '連不上時鐘', unknown: '發生錯誤',
+    notfound: '鬧鐘已不存在', network: '連不上時鐘', unknown: '發生錯誤', enabled: '開關設定不正確',
+    origin: '請直接在瀏覽器開啟時鐘的網址再操作',
   },
 };
 
@@ -585,6 +587,15 @@ const hm = (a) => `${pad(a.hour)}:${pad(a.minute)}`;
 const utf8Len = (s) => new TextEncoder().encode(s).length;
 const errText = (code) => STR.errors[code] || STR.errors.unknown;
 let S = null;   // 最新的 /api/state
+// 時鐘所在時區的日期時間 (用 /api/state 的 utcOffset，不用瀏覽器的時區；舊韌體沒有這欄就退回瀏覽器時區)
+function clockTime(t) {
+  if (!S || !Number.isInteger(S.utcOffset)) {
+    const d = new Date(t * 1000);
+    return { y: d.getFullYear(), mo: d.getMonth() + 1, d: d.getDate(), h: d.getHours(), mi: d.getMinutes(), s: d.getSeconds() };
+  }
+  const d = new Date((t + S.utcOffset) * 1000);
+  return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes(), s: d.getUTCSeconds() };
+}
 
 function daysText(d) {
   if (d === 0) return STR.daysText.once;
@@ -660,7 +671,13 @@ $('alarmList').addEventListener('click', async (e) => {
   const sw = e.target.closest('[data-toggle]');
   if (sw) {
     if (e.target.tagName !== 'INPUT') return;   // label 的點擊會再觸發一次 input 的點擊
-    await api('PUT', `/api/alarms/${sw.dataset.toggle}`, { enabled: e.target.checked });
+    const box = e.target, want = box.checked;
+    box.disabled = true;
+    const r = await api('PUT', `/api/alarms/${sw.dataset.toggle}`, { enabled: want });
+    box.disabled = false;
+    // 失敗：開關退回原狀並說明原因 (規格書第八節「開關失敗沒有提示」)
+    if (r.status !== 200) { box.checked = !want; $('listErr').textContent = errText(r.json && r.json.error); }
+    else $('listErr').textContent = '';
     refresh();
     return;
   }
@@ -697,8 +714,8 @@ function openEditor(a) {
   editing = a ? a.id : null;
   $('edTheme').innerHTML = S.themes.map((t, i) => `<option value="${i}">${esc(t)}</option>`).join('');
   $('edTitle').textContent = a ? STR.editAlarm : STR.newAlarm;
-  const now = new Date(S.now * 1000);
-  $('edTime').value = a ? hm(a) : `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const now = clockTime(S.now);
+  $('edTime').value = a ? hm(a) : `${pad(now.h)}:${pad(now.mi)}`;
   edDays = a ? a.days : 0;
   renderDays();
   $('edStyle').value = a ? a.style : 0;
@@ -795,6 +812,7 @@ function showPairing(target, onPaired) {
     clearTimeout(pairRetryTimer);
     const r = await api('POST', '/api/pair/start');
     const code = r.json && r.json.error;
+    if (r.status === 200) pairCancelKey = r.json.cancelKey || '';
     q('err').textContent = r.status === 200 ? '' : (P.startErrors[code] || errText(code));
     // 冷卻中 (例如剛切回這個畫面)：時間到自動再要一次
     if (code === 'wait' && r.json.retryAfter) pairRetryTimer = setTimeout(() => { if (pairingVisible()) start(); }, r.json.retryAfter * 1000);
@@ -811,13 +829,14 @@ function showPairing(target, onPaired) {
   start();
 }
 // 配對表單顯示中，手機切到別的 App / 關螢幕：通知時鐘收起驗證碼；回來時重新要一組
-let pairing = null, pairRetryTimer = null;
+let pairing = null, pairRetryTimer = null, pairCancelKey = '';   // cancelKey：只有這個頁面能收起自己要的驗證碼
 const pairingVisible = () => pairing && !document.hidden && !pairing.target.classList.contains('hidden') &&
   !pairing.target.closest('section').classList.contains('hidden');
 function cancelPairCode() {
   clearTimeout(pairRetryTimer);
-  if (API_MODE === 'http' && navigator.sendBeacon) navigator.sendBeacon('/api/pair/cancel');   // 頁面關閉中也送得出去
-  else api('POST', '/api/pair/cancel');
+  const body = { key: pairCancelKey };
+  if (API_MODE === 'http' && navigator.sendBeacon) navigator.sendBeacon('/api/pair/cancel', JSON.stringify(body));   // 頁面關閉中也送得出去
+  else api('POST', '/api/pair/cancel', body);
 }
 const pairingShown = () => pairing && !pairing.target.classList.contains('hidden') && !pairing.target.closest('section').classList.contains('hidden');
 document.addEventListener('visibilitychange', () => {
@@ -842,7 +861,7 @@ const TZ_PRESETS = [['CST-8', '台北 (UTC+8)'], ['JST-9', '東京 (UTC+9)'], ['
 let logNext = 0, logPaused = false, logText = '';
 let revokeArmed = null;
 let setPane = 'general';
-const fmtTime = (t) => { const d = new Date(t * 1000); return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const fmtTime = (t) => { const d = clockTime(t); return `${d.y}/${pad(d.mo)}/${pad(d.d)} ${pad(d.h)}:${pad(d.mi)}`; };
 const fmtDur = (sec) => { const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60); return STR.set.dur(d, h, m); };
 const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
 const opts = (list, cur) => list.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(t)}</option>`).join('');
@@ -853,6 +872,7 @@ async function loadSettings() {
   if (rs.status === 401 || ry.status === 401) return false;
   if (rs.status !== 200) { $('settingsBox').innerHTML = `<div class="placeholder">${STR.errors.network}</div>`; return true; }
   renderSettings(rs.json, ry.json, rd.json || []);
+  if (setPane === 'net') wifiScan();
   return true;
 }
 function renderSettings(c, sys, devs) {
@@ -890,6 +910,8 @@ function renderSettings(c, sys, devs) {
       <div class="kv"><span>${T.wifiNow}</span><span>${esc(c.wifi ? c.wifi.ssid : '-')}（${c.wifi ? c.wifi.rssi : '-'} dBm）</span></div>
     </div>
     <h3 class="sec">${T.connect}</h3>
+    <div class="card list" id="wNets"></div>
+    <div class="btns" style="margin:-2px 0 10px"><button class="btn" data-act="wifiScan">${STR.setup.rescan}</button></div>
     <div class="card list">
       <div class="field"><span>${T.ssid}</span><input type="text" data-w="ssid" maxlength="32" placeholder="SSID"></div>
       <div class="field"><span>${T.pass}</span><input type="password" data-w="pass" maxlength="64"></div>
@@ -938,6 +960,30 @@ async function postSettings(body, msgKey) {
   flash(msgKey, r.status === 200 ? STR.set.saved : (STR.set.errors[r.json && r.json.error] || errText(r.json && r.json.error)));
   return r.status === 200;
 }
+// 更換 Wi-Fi：和配網畫面相同的掃描清單 (規格書第八節)；點一個網路填入名稱，隱藏網路仍可手動輸入
+let wNets = [];
+async function wifiScan() {
+  const box = $('wNets');
+  if (!box) return;
+  box.innerHTML = `<div class="kv"><span class="sub">${STR.setup.scanning}</span></div>`;
+  const r = await api('GET', '/api/wifi/scan');
+  wNets = r.status === 200 ? r.json.networks : [];
+  if (!$('wNets')) return;
+  const cur = (($('settingsBox').querySelector('[data-w=ssid]') || {}).value || '');
+  $('wNets').innerHTML = wNets.length ? wNets.map((x, i) => `<div class="field net ${x.ssid === cur ? 'on' : ''}" data-wnet="${i}"><span>${esc(x.ssid)}</span>
+      <span class="bars">${x.secure ? '🔒 ' : ''}${bars(x.rssi)}</span></div>`).join('')
+    : `<div class="kv"><span class="sub">${r.status === 200 ? STR.setup.none : errText(r.json && r.json.error)}</span></div>`;
+}
+$('settingsBox').addEventListener('click', (e) => {
+  const n = e.target.closest('[data-wnet]');
+  if (!n) return;
+  const B = $('settingsBox'), x = wNets[+n.dataset.wnet];
+  B.querySelector('[data-w=ssid]').value = x.ssid;
+  for (const el of B.querySelectorAll('[data-wnet]')) el.classList.toggle('on', el === n);
+  const pw = B.querySelector('[data-w=pass]');
+  pw.value = '';
+  if (x.secure) pw.focus();
+});
 $('settingsBox').addEventListener('click', async (e) => {
   const B = $('settingsBox');
   const v = (sel) => B.querySelector(sel);
@@ -950,8 +996,10 @@ $('settingsBox').addEventListener('click', async (e) => {
     for (const el of B.querySelectorAll('[data-pane-btn]')) el.classList.toggle('on', el.dataset.paneBtn === setPane);
     window.scrollTo(0, 0);
     if (setPane === 'debug') { const box = $('logBox'); box.scrollTop = box.scrollHeight; }
+    if (setPane === 'net') wifiScan();
     return;
   }
+  if (b.dataset.act === 'wifiScan') { wifiScan(); return; }
   if (b.dataset.act === 'saveGeneral') {   // 一般、夜間調暗、鬧鐘全域設定共用一個儲存鍵
     if (await postSettings({ tz: v('[data-k=tz]').value, brightness: +v('[data-k=brightness]').value,
       nightDim: { enabled: v('[data-n=enabled]').checked, from: v('[data-n=from]').value, to: v('[data-n=to]').value, level: +v('[data-n=level]').value },
@@ -991,7 +1039,7 @@ async function pollLog() {
   const r = await api('GET', `/api/log?since=${logNext}`);
   if (r.status !== 200) return;
   if (r.json.lines.length) {
-    logText += r.json.lines.map((l) => { const d = new Date(l.t * 1000); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}  ${l.text}`; }).join('\n') + '\n';
+    logText += r.json.lines.map((l) => { const d = clockTime(l.t); return `${pad(d.h)}:${pad(d.mi)}:${pad(d.s)}  ${l.text}`; }).join('\n') + '\n';
     if (logText.length > 32768) logText = logText.slice(-32768);
     const box = $('logBox');
     if (box) { const atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4; box.textContent = logText; if (atEnd) box.scrollTop = box.scrollHeight; }
@@ -1646,8 +1694,8 @@ async function refresh() {
   if (setupOn) return;   // 連線成功畫面：等使用者按「好」
   if (r.status !== 200) { $('clock').innerHTML = `<b>${STR.title}</b>${STR.errors.network}`; return; }
   S = r.json;
-  const d = new Date(S.now * 1000);
-  $('clock').innerHTML = `<b>${STR.title}</b>${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const d = clockTime(S.now);
+  $('clock').innerHTML = `<b>${STR.title}</b>${pad(d.h)}:${pad(d.mi)}`;
   renderMissed();
   if (editing == null && $('editor').classList.contains('hidden')) renderAlarms();
   if (tab === 'monster') refreshMonster();

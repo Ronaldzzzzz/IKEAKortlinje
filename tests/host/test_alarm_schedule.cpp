@@ -46,6 +46,8 @@ int main() {
   for (const AlarmCase &c : ALARM_CASES) {
     if (std::string(c.name) != cur) {
       cur = c.name;
+      setenv("TZ", "CST-8", 1);
+      tzset();
       g_nvs.clear();
       delete s;
       s = new Scheduler();
@@ -76,6 +78,7 @@ int main() {
     else if (op == "ackall") s->ackAllMissed();
     else if (op == "set") { Settings st; st.ringMin = a[0]; st.maxAuto = a[1]; st.defaultSnooze = a[2]; s->setSettings(st); }
     else if (op == "reload") { delete s; s = new Scheduler(); s->begin(); }
+    else if (op == "tz") { setenv("TZ", c.label, 1); tzset(); }
     std::string got = res + "#" + snap(*s, ev, n);
     total++;
     if (got != c.expected) {

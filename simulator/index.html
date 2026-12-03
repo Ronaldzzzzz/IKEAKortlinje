@@ -4534,6 +4534,7 @@
       logSince: (n) => SIM_LOG.since(n),
       runTest: runRemoteTest,
       isRinging: () => currentMode === 'ALARM' || currentMode === 'SIMPLE',
+      utcOffset: (t) => -new Date(t * 1000).getTimezoneOffset() * 60,   // 模擬器沿用瀏覽器時區
       onUpdated: (name) => {
         const d = new Date(simNow() * 1000), p2 = (n) => String(n).padStart(2, '0');
         simVersion = `v0.1+sim（${name}）`;

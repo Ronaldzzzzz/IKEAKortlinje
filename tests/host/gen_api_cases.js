@@ -27,7 +27,7 @@ const IL0 = () => Object.assign({}, IL.SCHED_DEFAULT, { ids: ['rain', 'snow'] })
 
 function run(steps) {
   rng = 0x12345678;
-  let now = T0, ap = false, code = '';
+  let now = T0, ap = false, code = '', key = '';
   const st = AC.createState();
   const settings = JSON.parse(JSON.stringify(SETTINGS0));
   const store = new Map();
@@ -48,6 +48,7 @@ function run(steps) {
     logSince: (n) => LOG.since(n),
     runTest: () => true,
     isRinging: () => false,
+    utcOffset: () => 8 * 3600,   // C++ 端 TZ=CST-8
   });
   const out = [];
   for (const s of steps) {
@@ -57,11 +58,12 @@ function run(steps) {
     const [, method, p, body, tok, dt = 0] = s;
     now += dt;
     const bodyText = body == null ? '' : JSON.stringify(body);
-    const sent = bodyText ? JSON.parse(bodyText.split('"$code"').join(JSON.stringify(code))) : null;
+    const sent = bodyText ? JSON.parse(bodyText.split('"$code"').join(JSON.stringify(code)).split('"$key"').join(JSON.stringify(key))) : null;
     const tokIdx = tok == null ? -1 : tok === 'bogus' ? -2 : tok;
     const token = tokIdx === -1 ? null : tokIdx === -2 ? 'deadbeefdeadbeefdeadbeefdeadbeef' : toks[tokIdx];
     const r = api.handle(method, p, sent, token);
     if (p === '/api/pair/confirm' && r.status === 200) toks.push(r.json.token);
+    if (p === '/api/pair/start' && r.status === 200) key = r.json.cancelKey;
     out.push({ kind, method, path: p, body: bodyText, tok: tokIdx, dt, status: r.status, json: JSON.stringify(r.json) });
   }
   return out;
@@ -94,11 +96,16 @@ const cases = {
     ['req', 'POST', '/api/alarms', alarm({ label: 'abcdefghijklmnop' }), null],
     ['req', 'POST', '/api/alarms', alarm({ label: 'abcdefghijklmno' }), null],
     ['req', 'POST', '/api/alarms', { minute: 5, days: 0, style: 1 }, null],
+    ...[{ enabled: 'yes' }, { enabled: 1 }, { enabled: null }, { theme: 'x' }, { theme: 13 }, { theme: -1 }, { label: 5 }]
+      .map((f) => ['req', 'POST', '/api/alarms', alarm(f), null]),
     ['req', 'POST', '/api/alarms', null, null],
     ['req', 'GET', '/api/state', null, null, 5],
     ['req', 'PUT', '/api/alarms/1', { hour: 6, label: '早起' }, null, 60],
     ['req', 'PUT', '/api/alarms/1', { style: 2 }, null],
     ['req', 'PUT', '/api/alarms/1', { style: 2, theme: 12 }, null],
+    ['req', 'PUT', '/api/alarms/1', { enabled: 'false' }, null],
+    ['req', 'PUT', '/api/alarms/1', { theme: '2' }, null],
+    ['req', 'PUT', '/api/alarms/1', { enabled: false }, null],
     ['req', 'PUT', '/api/alarms/99', { hour: 6 }, null],
     ['req', 'PUT', '/api/alarms/300', { hour: 6 }, null],
     ['req', 'PUT', '/api/alarms/abc', { hour: 6 }, null],
@@ -163,6 +170,9 @@ const cases = {
     ['req', 'POST', '/api/pair/confirm', { code: '$code' }, null],
     ['req', 'POST', '/api/pair/start', null, null],
     ['req', 'POST', '/api/pair/cancel', null, null, 1],
+    ['req', 'POST', '/api/pair/cancel', { key: 'deadbeefdeadbeef' }, null],
+    ['req', 'POST', '/api/pair/cancel', { key: '$key' }, null],
+    ['req', 'POST', '/api/pair/cancel', { key: '$key' }, null],
     ['req', 'POST', '/api/pair/start', null, null, 1],
     ['req', 'POST', '/api/pair/start', null, null, 1],
     ['req', 'POST', '/api/pair/confirm', { code: '$code' }, null, 31],

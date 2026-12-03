@@ -41,6 +41,7 @@ struct TestHost : DeviceApi::Host {
   bool monster(Value &out) override { if (mon.isNull()) return false; out = mon; return true; }
   bool ringing = false;
   bool isRinging() override { return ringing; }
+  int32_t utcOffset(uint32_t) override { return 8 * 3600; }   // TZ=CST-8 (gen_api_cases.js 相同)
 };
 
 static std::string replaceAll(std::string s, const std::string &from, const std::string &to) {
@@ -65,16 +66,18 @@ int main() {
     DeviceApi::Api api(host, alarms);
     api.begin();
     std::vector<std::string> toks;
+    std::string key;
     for (; i < N && name == API_CASES[i].name; i++) {
       const ApiStep &s = API_CASES[i];
       const std::string kind = s.kind;
       if (kind == "ap") { host.ap = s.tok != 0; continue; }
       host.t += s.dt;
       if (kind == "key") { api.cancelPair("按鍵"); continue; }
-      const std::string body = replaceAll(s.body, "\"$code\"", "\"" + host.code + "\"");
+      const std::string body = replaceAll(replaceAll(s.body, "\"$code\"", "\"" + host.code + "\""), "\"$key\"", "\"" + key + "\"");
       const std::string token = s.tok == -1 ? "" : s.tok == -2 ? "deadbeefdeadbeefdeadbeefdeadbeef" : (s.tok < (int)toks.size() ? toks[s.tok] : "");
       DeviceApi::Response r = api.handle(s.method, s.path, body, token);
       if (std::string(s.path) == "/api/pair/confirm" && r.status == 200) toks.push_back(r.json.get("token")->s);
+      if (std::string(s.path) == "/api/pair/start" && r.status == 200) key = r.json.get("cancelKey")->s;
       Value expect;
       MiniJson::parse(s.json, expect);
       total++;

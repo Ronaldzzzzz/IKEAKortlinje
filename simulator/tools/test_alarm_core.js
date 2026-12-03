@@ -158,15 +158,15 @@ test('backwardJumpNoRepeat', () => {
 
 test('validation', () => {
   const st = fresh();
-  assert.equal(AC.validate({ hour: 7, minute: 0, days: 0, style: 0, snooze: 0 }), 'snooze');
-  assert.equal(AC.validate({ hour: 7, minute: 0, days: 0, style: 0, snooze: 31 }), 'snooze');
-  assert.equal(AC.validate({ hour: 24, minute: 0, days: 0, style: 0, snooze: 9 }), 'hour');
-  assert.equal(AC.validate({ hour: 7, minute: 60, days: 0, style: 0, snooze: 9 }), 'minute');
-  assert.equal(AC.validate({ hour: 7, minute: 0, days: 128, style: 0, snooze: 9 }), 'days');
-  assert.equal(AC.validate({ hour: 7, minute: 0, days: 0, style: 3, snooze: 9 }), 'style');
-  assert.equal(AC.validate({ hour: 7, minute: 0, days: 0, style: 2, theme: 13, snooze: 9 }), 'theme');
-  assert.equal(AC.validate({ hour: 7, minute: 0, days: 0, style: 0, snooze: 9, label: '一二三四五六' }), 'label');
-  assert.equal(AC.validate({ hour: 7, minute: 0, days: 0, style: 0, snooze: 9, label: '一二三四五' }), null);
+  assert.equal(AC.validate({ enabled: true, hour: 7, minute: 0, days: 0, theme: 0, style: 0, snooze: 0 }), 'snooze');
+  assert.equal(AC.validate({ enabled: true, hour: 7, minute: 0, days: 0, theme: 0, style: 0, snooze: 31 }), 'snooze');
+  assert.equal(AC.validate({ enabled: true, hour: 24, minute: 0, days: 0, theme: 0, style: 0, snooze: 9 }), 'hour');
+  assert.equal(AC.validate({ enabled: true, hour: 7, minute: 60, days: 0, theme: 0, style: 0, snooze: 9 }), 'minute');
+  assert.equal(AC.validate({ enabled: true, hour: 7, minute: 0, days: 128, theme: 0, style: 0, snooze: 9 }), 'days');
+  assert.equal(AC.validate({ enabled: true, hour: 7, minute: 0, days: 0, theme: 0, style: 3, snooze: 9 }), 'style');
+  assert.equal(AC.validate({ enabled: true, hour: 7, minute: 0, days: 0, style: 2, theme: 13, snooze: 9 }), 'theme');
+  assert.equal(AC.validate({ enabled: true, hour: 7, minute: 0, days: 0, theme: 0, style: 0, snooze: 9, label: '一二三四五六' }), 'label');
+  assert.equal(AC.validate({ enabled: true, hour: 7, minute: 0, days: 0, theme: 0, style: 0, snooze: 9, label: '一二三四五' }), null);
   assert.equal(AC.addAlarm(st, { hour: 7, minute: 0, days: 0, style: 0, snooze: 0 }, T(0, 0, 0)).error, 'snooze');
   for (let i = 0; i < 64; i++) add(st, { minute: i % 60 });
   assert.equal(AC.addAlarm(st, { hour: 7, minute: 0, days: 0, style: 0 }, T(0, 0, 0)).error, 'full');
@@ -215,6 +215,50 @@ test('sameMinuteOneShotDisabled', () => {
   const st = fresh(); add(st, {}); add(st, { days: 0 });
   tick(st, T(0, 7, 10));
   assert.equal(alarm(st, 2).enabled, false);
+});
+
+// 欄位型別 (規格書第八節「欄位型別檢查」)：enabled 必須是布林；theme 不論響法都要是 0..12 的整數
+test('fieldTypes', () => {
+  const st = fresh();
+  const base = { hour: 7, minute: 10, days: DAILY, style: AC.STYLE.RANDOM };
+  for (const [f, err] of [[{ enabled: 'yes' }, 'enabled'], [{ enabled: 1 }, 'enabled'], [{ enabled: null }, 'enabled'],
+    [{ theme: 'x' }, 'theme'], [{ theme: 13 }, 'theme'], [{ theme: -1 }, 'theme'], [{ theme: 1.5 }, 'theme'], [{ label: 5 }, 'label']])
+    assert.equal(AC.addAlarm(st, Object.assign({}, base, f), T(-1, 12, 0)).error, err, JSON.stringify(f));
+  const id = add(st, { enabled: false, theme: 3 });
+  assert.equal(AC.updateAlarm(st, id, { enabled: 'false' }, T(-1, 12, 0)).error, 'enabled');
+  assert.equal(AC.updateAlarm(st, id, { theme: '2' }, T(-1, 12, 0)).error, 'theme');
+  assert.equal(alarm(st, id).enabled, false);
+  assert.equal(AC.updateAlarm(st, id, { enabled: true }, T(-1, 12, 0)).ok, true);
+});
+
+// 夏令時間 (規格書第八節)：切換當天鬧鐘仍在當地的 HH:MM 響；跳過的時刻 (02:30) 順延一小時
+const zoneParts = (tz) => {
+  const f = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const WD = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
+  return (t) => {
+    const p = Object.fromEntries(f.formatToParts(t * 1000).map((x) => [x.type, x.value]));
+    const h = +p.hour, m = +p.minute, sec = +p.second;
+    return { wday: WD[p.weekday], hour: h, minute: m, midnight: t - (h * 3600 + m * 60 + sec) };
+  };
+};
+test('dstBerlin', () => {
+  const lp = zoneParts('Europe/Berlin');
+  const U = (mo, d, h, m) => Date.UTC(2026, mo - 1, d, h, m) / 1000;
+  const ringsAt = (hour, minute, from, to) => {
+    const st = fresh();
+    add(st, { hour, minute }, from);
+    const out = [];
+    for (let t = from; t <= to; t += 30) for (const e of AC.tick(st, t, lp)) if (e.type === 'ring') { out.push(t); AC.dismiss(st, t); }
+    return out;
+  };
+  // 3/29 02:00 → 03:00 (CET → CEST)：07:00 = 05:00 UTC；前一天 07:00 = 06:00 UTC
+  assert.deepEqual(ringsAt(7, 0, U(3, 27, 12, 0), U(3, 30, 0, 0)), [U(3, 28, 6, 0), U(3, 29, 5, 0)]);
+  // 不存在的 02:30 順延到 03:30 (= 01:30 UTC)
+  assert.deepEqual(ringsAt(2, 30, U(3, 28, 12, 0), U(3, 30, 0, 0)), [U(3, 29, 1, 30)]);
+  // 10/25 03:00 → 02:00 (CEST → CET)：07:00 = 06:00 UTC；前一天 07:00 = 05:00 UTC
+  assert.deepEqual(ringsAt(7, 0, U(10, 23, 12, 0), U(10, 26, 0, 0)), [U(10, 24, 5, 0), U(10, 25, 6, 0)]);
+  // 重複的 02:30 只響第一次 (00:30 UTC)
+  assert.deepEqual(ringsAt(2, 30, U(10, 24, 12, 0), U(10, 26, 0, 0)), [U(10, 25, 0, 30)]);
 });
 
 console.log(`${passed} passed`);
