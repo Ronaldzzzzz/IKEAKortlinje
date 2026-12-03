@@ -701,7 +701,7 @@ struct Pong : Anim {
 
 // ===================================================================== 怪獸提醒 (規格書第四節第 7 點)
 
-// sick = 生病 (驚嘆號與 + 交替)；enemy / durationMs 給野生挑戰 (durationMs = 挑戰剩下的時間，0 = 20 秒)
+// sick = 生病 (驚嘆號與 + 交替)
 struct PetEnv { bool sick; };
 
 inline void blitStr(uint8_t *out, const char *const *rows, int n, int x, int y) {

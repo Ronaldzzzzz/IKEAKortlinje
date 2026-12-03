@@ -993,6 +993,7 @@
     const MON_ULT_MIN = 13 * 1440;       // 滿 13 天：成熟期 -> 完全體 (第 14 天起，最終型態)
     const MON_EVOLVE_AT = [MON_EGG_MIN, MON_CHILD_MIN, MON_ADULT_MIN, MON_ULT_MIN]; // 各階段 -> 下一階段的年齡門檻 (分鐘)
     const MON_STAGE_NAMES = ['蛋', '幼年期', '成長期', '成熟期', '完全體'];
+    const MON_CHALLENGE_MS = 60000;   // 野生挑戰等多久沒接受就離開 (作者 2026-12-03：20 → 60 秒，時鐘上的提醒動畫會佔掉一段時間)
     const MON_CATCHUP_MAX_MIN = 24 * 60; // 離線補算上限 (關機很久回來不會累積懲罰)
     const MON_DEX_MAX = 12;              // 圖鑑上限 = 物種數，每種最多養一次
 
@@ -1270,7 +1271,7 @@
 
       // 野生挑戰：白天、成長期以上、健康時，平均約每 4 小時一次
       if (!silent && monStage() >= 2 && !monSleeping() && !MON.sick && !monView.challenge && !monView.action && Math.random() < 1 / 240) {
-        monView.challenge = { enemy: Math.random() < 0.5 ? 'slime' : 'bat', until: performance.now() + 20000 };
+        monView.challenge = { enemy: Math.random() < 0.5 ? 'slime' : 'bat', until: performance.now() + MON_CHALLENGE_MS };
         if (monAutoSfx()) playMelody([[880, 60, 40], [880, 60, 40], [1320, 120, 0]]);
       }
     }
@@ -1772,7 +1773,7 @@
       if (cmd === 'power') MON.power = Math.min(99, MON.power + 5);
       if (cmd === 'snack') monFeed(true);
       if (cmd === 'battle') monStartBattle(Math.random() < 0.5 ? 'slime' : 'bat');
-      if (cmd === 'challenge' && monStage() >= 1) monView.challenge = { enemy: Math.random() < 0.5 ? 'slime' : 'bat', until: performance.now() + 20000 };
+      if (cmd === 'challenge' && monStage() >= 1) monView.challenge = { enemy: Math.random() < 0.5 ? 'slime' : 'bat', until: performance.now() + MON_CHALLENGE_MS };
       if (cmd === 'evolve') {
         if (monStage() <= 3 && !MON.pendingForm) { MON.ageMin = Math.max(MON.ageMin, MON_EVOLVE_AT[monStage()] - 1); monSkipMinutes(1); }
       }
