@@ -13,6 +13,7 @@
  */
 #include <stdint.h>
 #include <string.h>
+#include <ctype.h>
 
 namespace NetSetup {
 
@@ -25,6 +26,21 @@ enum Mode : uint8_t { STA, AP };
 enum Reason : uint8_t { NEW, LOST };
 enum Phase : uint8_t { IDLE, CONNECTING, OK, FAIL };
 enum Error : uint8_t { ERR_NONE, ERR_AUTH, ERR_NOTFOUND };
+// 寫入類請求的來源檢查 (CSRF)：瀏覽器帶的 Origin 必須就是這台時鐘 (Host)。沒有 Origin (curl 等非瀏覽器) 放行；
+// 驗證碼 / token 本來就要求配對，這裡擋的是「別的網站趁使用者開著頁面，替他送出新增鬧鐘之類的請求」。
+inline bool sameOrigin(const char *origin, const char *host) {
+  if (!origin || !*origin) return true;
+  if (!host || !*host) return false;
+  const char *o = origin;
+  if (!strncmp(o, "http://", 7)) o += 7;
+  else if (!strncmp(o, "https://", 8)) o += 8;
+  else return false;
+  const size_t n = strlen(host);
+  if (strlen(o) != n) return false;
+  for (size_t i = 0; i < n; i++) if (tolower((unsigned char)o[i]) != tolower((unsigned char)host[i])) return false;
+  return true;
+}
+
 // 時鐘畫面要顯示什麼 (與模擬器 renderWifiScreen 的判斷順序相同)
 enum Screen : uint8_t { SCR_NONE, SCR_IP, SCR_CONNECTING, SCR_SETUP_AP, SCR_AP_HINT };
 

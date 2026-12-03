@@ -95,6 +95,7 @@ struct Host {
   virtual bool runTest(const std::string &) { return true; }   // 遠端測試；回傳 false = 忙碌 (409)
   virtual bool monster(Value &) { return false; }               // 怪獸分頁 (唯讀)；false = 沒有怪獸 (503)
   virtual bool isRinging() { return false; }                   // 鬧鐘響鈴中不接受 OTA
+  virtual int32_t utcOffset(uint32_t) { return 0; }            // 時鐘時區在某時刻的 UTC 偏移秒數 (網頁顯示時間用)
   // 檔案區 (作品 / 跑馬燈)：讀不到回傳空字串；寫入失敗 (空間不足) 回傳 false
   virtual std::string fileGet(const char *) { return ""; }
   virtual bool fileSet(const char *, const std::string &) { return false; }
@@ -349,8 +350,9 @@ inline const char *validateAlarm(const Value &f) {
   if (!inRange(f.get("minute"), 0, 59)) return "minute";
   if (!inRange(f.get("days"), 0, 127)) return "days";
   if (!inRange(f.get("style"), 0, 2)) return "style";
-  if (f.get("style")->asInt() == AlarmSchedule::STYLE_THEME && !inRange(f.get("theme"), 0, AlarmSchedule::THEME_COUNT - 1)) return "theme";
+  if (!inRange(f.get("theme"), 0, AlarmSchedule::THEME_COUNT - 1)) return "theme";   // 不論響法都檢查
   if (!inRange(f.get("snooze"), 1, 30)) return "snooze";
+  if (!isBool(f.get("enabled"))) return "enabled";
   const Value *l = f.get("label");
   if (l && !l->isNull() && (!l->isStr() || l->s.size() > AlarmSchedule::LABEL_MAX_BYTES)) return "label";
   return nullptr;
@@ -495,7 +497,7 @@ private:
   AlarmSchedule::Scheduler &alarms;
   Value devices = Value::array();
   std::vector<std::pair<int, uint32_t>> lastSaved;
-  struct Pair { bool active = false; std::string code; uint32_t started = 0, expires = 0; int tries = 0; bool locked = false; } pair;
+  struct Pair { bool active = false; std::string code, key; uint32_t started = 0, expires = 0; int tries = 0; bool locked = false; } pair;
   std::vector<uint32_t> pairFails;
   uint32_t pairLockedUntil = 0;
 
@@ -614,7 +616,9 @@ private:
 
   Value stateJson() {
     Value o = Value::object();
-    o.set("now", Value::num(host.now()));
+    const uint32_t now = host.now();
+    o.set("now", Value::num(now));
+    o.set("utcOffset", Value::num(host.utcOffset(now)));
     o.set("timeValid", Value::boolean(host.timeValid()));
     Value list = Value::array();
     for (uint8_t i = 0; i < alarms.count(); i++) list.push(alarmToJson(alarms.at(i)));
@@ -724,6 +728,7 @@ private:
       }
       pair.active = true;
       pair.code = randomCode();
+      pair.key = randomHex(8);     // cancelKey：只有要求配對的那個網頁知道 (別台裝置不能收起驗證碼)
       pair.started = now;
       pair.expires = now + PAIR_SECONDS;
       pair.tries = 0;
@@ -732,9 +737,16 @@ private:
       host.log("網頁要求配對");
       Value o = Value::object();
       o.set("seconds", Value::num(PAIR_SECONDS));
+      o.set("cancelKey", Value::str(pair.key));
       return ok(o);
     }
-    if (method == "POST" && p == "/api/pair/cancel") { cancelPair("網頁離開"); return ok(); }
+    if (method == "POST" && p == "/api/pair/cancel") {
+      if (!pair.active) return ok();
+      const Value *k = body.isNull() ? nullptr : body.get("key");
+      if (!k || !k->isStr() || k->s != pair.key) return fail(403, "key");
+      cancelPair("網頁離開");
+      return ok();
+    }
     if (method == "POST" && p == "/api/pair/confirm") {
       if (!pair.active) return fail(403, "expired");
       if (pair.locked) return fail(403, "locked");

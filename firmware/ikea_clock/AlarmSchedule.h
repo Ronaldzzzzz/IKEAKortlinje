@@ -213,17 +213,32 @@ public:
   // 最近一次應觸發時間 (≤ now 且 > now - 24h)，沒有則回傳 0
   static uint32_t latestOccurrence(const Alarm &a, uint32_t now) {
     if (a.days == 0) {
-      uint32_t t = at(a, midnightOf(a.armedAt));
-      if (t < a.armedAt) t = at(a, midnightOf(a.armedAt + DAY));
+      uint32_t t = occurrenceOn(a, a.armedAt);
+      if (t < a.armedAt) t = occurrenceOn(a, a.armedAt + DAY);
       return (t <= now && t + DAY > now) ? t : 0;
     }
     for (uint32_t back : {(uint32_t)0, DAY}) {
       uint32_t day = now - back;
       if (!(a.days & (1 << (wdayOf(day) - 1)))) continue;
-      uint32_t t = at(a, midnightOf(day));
+      uint32_t t = occurrenceOn(a, day);
       if (t <= now && t + DAY > now) return t;
     }
     return 0;
+  }
+
+  // ref 所在那一天的 HH:MM (alarm_core.js occurrenceOn)：夏令時間切換當天依實際當地時間校正；
+  // 不存在的時刻取較晚的 (順延一小時)，出現兩次的時刻取第一次
+  static uint32_t occurrenceOn(const Alarm &a, uint32_t ref) {
+    const int want = a.hour * 60 + a.minute;
+    auto localMin = [](uint32_t t) { struct tm m; parts(t, m); return m.tm_hour * 60 + m.tm_min; };
+    uint32_t t = midnightOf(ref) + want * 60u;
+    if (localMin(t) != want) {
+      const int diff = ((localMin(t) - want) % 1440 + 1440 + 720) % 1440 - 720;
+      const uint32_t t2 = t - diff * 60;
+      t = localMin(t2) == want ? t2 : (t2 > t ? t2 : t);
+    }
+    if (localMin(t - 3600) == want) t -= 3600;
+    return t;
   }
 
 private:
@@ -235,7 +250,6 @@ private:
   Active act;
   Missed missed[MAX_ALARMS];
 
-  static uint32_t at(const Alarm &a, uint32_t midnight) { return midnight + a.hour * 3600u + a.minute * 60u; }
   static void parts(uint32_t t, struct tm &tmv) { time_t tt = t; localtime_r(&tt, &tmv); }
   static uint32_t midnightOf(uint32_t t) { struct tm m; parts(t, m); return t - (m.tm_hour * 3600u + m.tm_min * 60u + m.tm_sec); }
   static uint8_t wdayOf(uint32_t t) { struct tm m; parts(t, m); return m.tm_wday == 0 ? 7 : m.tm_wday; }

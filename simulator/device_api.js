@@ -4,7 +4,7 @@
  * 網頁介面 simulator/webui/index.html 只依賴這份路由表；日後韌體的 Web 伺服器照抄同一組路徑與 JSON。
  * DeviceApi.create(host).handle(method, path, body, token) -> { status, json }；.cancelPair(reason) 給時鐘按鍵用
  * host 由模擬器 (或 Node 測試) 提供：now() / state() / save() / showPairCode(code, sec) / hidePairCode() /
- *   log(text) / storage {get,set} / getSettings() / applySettings(obj) / monster() / system() / logSince(seq) / runTest(cmd)
+ *   log(text) / storage {get,set} / getSettings() / applySettings(obj) / monster() / system() / logSince(seq) / runTest(cmd) / utcOffset(t)
  * ===================================================================== */
 (function (root) {
   const NODE = typeof module !== 'undefined' && module.exports;
@@ -175,7 +175,9 @@
     // ---- 不需配對 ----
     route('GET', '/api/state', () => {
       const st = host.state();
-      return ok({ now: host.now(), timeValid: true, alarms: st.alarms, settings: st.settings, active: st.active, missed: st.missed, themes: THEMES });
+      const now = host.now();
+      // utcOffset：時鐘設定的時區在 now 的 UTC 偏移 (秒)，網頁顯示時間用它而不是瀏覽器的時區
+      return ok({ now, utcOffset: host.utcOffset ? host.utcOffset(now) : 0, timeValid: true, alarms: st.alarms, settings: st.settings, active: st.active, missed: st.missed, themes: THEMES });
     });
 
     route('POST', '/api/alarms', (_, body) => {
@@ -217,10 +219,12 @@
       const now = host.now();
       if (pairLocked(now)) return fail(429, 'locked');
       if (pair && now < pair.started + PAIR_COOLDOWN) return { status: 429, json: { error: 'wait', retryAfter: Math.ceil(pair.started + PAIR_COOLDOWN - now) } };
-      pair = { code: randomCode(), started: now, expires: now + PAIR_SECONDS, tries: 0, locked: false };
+      const code = randomCode();
+      // cancelKey：只有要求配對的那個網頁知道，用來收起驗證碼 (別台裝置不能干擾)
+      pair = { code, key: randomHex(8), started: now, expires: now + PAIR_SECONDS, tries: 0, locked: false };
       host.showPairCode(pair.code, PAIR_SECONDS);
       host.log('網頁要求配對');
-      return ok({ seconds: PAIR_SECONDS });
+      return ok({ seconds: PAIR_SECONDS, cancelKey: pair.key });
     });
     // 取消驗證碼：時鐘任一實體鍵、或網頁離開畫面時。保留 started，冷卻照算
     function cancelPair(reason) {
@@ -230,7 +234,12 @@
       pair.expires = now - 1;
       host.log(`配對驗證碼已取消（${reason}）`);
     }
-    route('POST', '/api/pair/cancel', () => { cancelPair('網頁離開'); return ok(); });
+    route('POST', '/api/pair/cancel', (_, body) => {
+      if (!pair) return ok();
+      if (!body || body.key !== pair.key) return fail(403, 'key');
+      cancelPair('網頁離開');
+      return ok();
+    });
     route('POST', '/api/pair/confirm', (_, body) => {
       if (!pair) return fail(403, 'expired');
       if (pair.locked) return fail(403, 'locked');

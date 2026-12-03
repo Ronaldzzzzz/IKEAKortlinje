@@ -261,6 +261,9 @@ private:
     if (captive()) return;
     server.sendHeader("Content-Encoding", "gzip");
     server.sendHeader("Cache-Control", "no-cache");
+    // 不可被其他網站以 iframe 嵌入 (規格書第八節)；只限制嵌入，CDN 字型等照常載入
+    server.sendHeader("X-Frame-Options", "DENY");
+    server.sendHeader("Content-Security-Policy", "frame-ancestors 'none'");
     server.send_P(200, "text/html; charset=utf-8", (const char *)WEBUI_GZ, WEBUI_GZ_LEN);
   }
 
@@ -317,6 +320,7 @@ private:
   }
 
   void handleConnect() {
+    if (!originOk()) { sendError(403, "origin"); return; }
     const String body = server.arg("plain");
     String s, p;
     if (!jsonString(body, "ssid", s) || utf8Len(s) < 1 || utf8Len(s) > 32) { sendError(400, "ssid"); return; }
@@ -329,10 +333,13 @@ private:
   }
 
   bool authorized() { return authorizer && authorizer(server.header(TOKEN_HEADER)); }
+  // 寫入類請求 (非 GET) 的 Origin 必須是這台時鐘，擋掉其他網站代送的請求 (規格書第八節 CSRF)
+  bool originOk() { return server.method() == HTTP_GET || NetSetup::sameOrigin(server.header("Origin").c_str(), server.hostHeader().c_str()); }
 
   void handleNotFound() {
     const String uri = server.uri();
     if (uri.startsWith("/api/")) {
+      if (!originOk()) { sendError(403, "origin"); return; }
       if (!apiHandler) { sendError(503, "unavailable"); return; }
       // 重組查詢字串 (例如 /api/log?since=12)
       String full = uri, q;
@@ -372,6 +379,7 @@ private:
       otaAccepted = otaFailed = false;
       otaJson = "";
       if (apMode()) { otaCode = 503; otaJson = "{\"error\":\"setup\"}"; return; }
+      if (!originOk()) { otaCode = 403; otaJson = "{\"error\":\"origin\"}"; return; }
       if (!ota.begin) { otaCode = 503; otaJson = "{\"error\":\"unavailable\"}"; return; }
       const int len = server.clientContentLength();
       otaCode = ota.begin(urlDecode(server.header(FILE_NAME_HEADER)), len > 0 ? (size_t)len : 0, server.header(TOKEN_HEADER), otaJson);
@@ -384,8 +392,8 @@ private:
   }
 
   void setupRoutes() {
-    const char *headers[] = {TOKEN_HEADER, FILE_NAME_HEADER};
-    server.collectHeaders(headers, 2);
+    const char *headers[] = {TOKEN_HEADER, FILE_NAME_HEADER, "Origin"};
+    server.collectHeaders(headers, 3);
     server.on("/api/update", HTTP_POST, [this] { sendJson(otaCode ? otaCode : 400, otaJson.length() ? otaJson : String("{\"error\":\"size\"}")); otaCode = 0; },
               [this] { otaRaw(); });
     server.on("/", HTTP_GET, [this] { handleRoot(); });

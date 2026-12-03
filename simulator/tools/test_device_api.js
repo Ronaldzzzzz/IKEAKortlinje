@@ -45,6 +45,14 @@ test('stateShape', () => {
   assert.deepEqual(r.json.settings, { ringMin: 2, maxAuto: 3, defaultSnooze: 9 });
 });
 
+// 網頁用時鐘設定的時區顯示時間 (規格書第八節「時區」)：state 帶目前的 UTC 偏移秒數
+test('stateUtcOffset', () => {
+  const { h, api } = mk();
+  assert.equal(call(api, 'GET', '/api/state').json.utcOffset, 0, 'host without a time zone → 0');
+  h.utcOffset = (t) => (t === h.t ? 8 * 3600 : -1);
+  assert.equal(call(api, 'GET', '/api/state').json.utcOffset, 28800, 'offset at the current time');
+});
+
 test('crudAlarm', () => {
   const { h, api } = mk();
   const c = call(api, 'POST', '/api/alarms', { hour: 7, minute: 10, days: 0x1F, style: 0, label: '上班' });
@@ -309,11 +317,20 @@ test('pairCancelByClockKey', () => {
 test('pairCancelRoute', () => {
   const { h, api } = mk();
   assert.equal(call(api, 'POST', '/api/pair/cancel').status, 200, 'cancel with nothing pending is harmless');
-  call(api, 'POST', '/api/pair/start');
+  const start = call(api, 'POST', '/api/pair/start').json;
+  assert.match(start.cancelKey, /^[0-9a-f]{16}$/, 'start returns a key only the requesting page knows');
   const code = h.shownCode, hidden = h.hidden;
-  assert.equal(call(api, 'POST', '/api/pair/cancel').status, 200);
+  // 別台裝置不能收起驗證碼 (規格書第八節：/api/pair/cancel 不需登入)
+  for (const b of [null, {}, { key: 'deadbeefdeadbeef' }, { key: 5 }]) {
+    const r = call(api, 'POST', '/api/pair/cancel', b);
+    assert.equal(r.status, 403, JSON.stringify(b));
+    assert.equal(r.json.error, 'key');
+  }
+  assert.equal(h.hidden, hidden, 'code still shown');
+  assert.equal(call(api, 'POST', '/api/pair/cancel', { key: start.cancelKey }).status, 200);
   assert.equal(h.hidden, hidden + 1);
   assert.equal(call(api, 'POST', '/api/pair/confirm', { code, name: 'x' }).json.error, 'expired');
+  assert.equal(call(api, 'POST', '/api/pair/cancel', { key: start.cancelKey }).status, 200, 'cancelling again is harmless');
 });
 
 test('unknownRoute', () => {

@@ -339,6 +339,12 @@ struct ClockHost : DeviceApi::Host {
   void begin() { prefs.begin("api", false); }
   uint32_t now() override { return (uint32_t)time(nullptr); }
   bool isRinging() override { return mode == M_ALARM || mode == M_SIMPLE; }
+  int32_t utcOffset(uint32_t t) override {
+    const time_t tt = t;
+    struct tm lt;
+    localtime_r(&tt, &lt);
+    return (int32_t)(localEpoch(lt) - (int64_t)t);
+  }
   bool timeValid() override { return net.timeValid(); }
   void log(const std::string &text) override { logLine(text); }
   void showPairCode(const std::string &code, int sec) override { pairCode = code; pairTotal = sec * 1000u; pairUntil = millis() + pairTotal; }

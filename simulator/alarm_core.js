@@ -26,8 +26,9 @@
     if (!isInt(f.minute, 0, 59)) return 'minute';
     if (!isInt(f.days, 0, 127)) return 'days';
     if (!isInt(f.style, 0, 2)) return 'style';
-    if (f.style === STYLE.THEME && !isInt(f.theme, 0, THEME_COUNT - 1)) return 'theme';
+    if (!isInt(f.theme, 0, THEME_COUNT - 1)) return 'theme';   // 不論響法都檢查 (存成 uint8)
     if (!isInt(f.snooze, 1, 30)) return 'snooze';
+    if (typeof f.enabled !== 'boolean') return 'enabled';
     if (f.label != null && (typeof f.label !== 'string' || utf8Len(f.label) > LABEL_MAX_BYTES)) return 'label';
     return null;
   }
@@ -89,18 +90,34 @@
   }
 
   // 最近一次應觸發時間 (≤ now 且 > now - 24h)，沒有則回傳 0
+  // ref 所在那一天的 HH:MM (epoch)。夏令時間切換當天 (規格書第八節)：
+  //   先用 ref 當下的偏移算，再看實際落在當地幾點，差多少就移多少；
+  //   不存在的時刻 (往前跳的那一小時) 取較晚的那個 (順延一小時)；出現兩次的時刻 (往回撥) 取第一次。
+  function occurrenceOn(a, ref, localParts) {
+    const want = a.hour * 60 + a.minute;
+    const hits = (t) => { const q = localParts(t); return q.hour * 60 + q.minute === want; };
+    let t = localParts(ref).midnight + want * 60;
+    if (!hits(t)) {
+      const q = localParts(t);
+      const diff = ((q.hour * 60 + q.minute - want) % 1440 + 1440 + 720) % 1440 - 720;
+      const t2 = t - diff * 60;
+      t = hits(t2) ? t2 : Math.max(t, t2);
+    }
+    if (hits(t - 3600)) t -= 3600;
+    return t;
+  }
+
   function latestOccurrence(a, now, localParts) {
-    const at = (midnight) => midnight + a.hour * 3600 + a.minute * 60;
     if (a.days === 0) {
       // 只響一次：armedAt 之後第一次符合的 HH:MM
-      let t = at(localParts(a.armedAt).midnight);
-      if (t < a.armedAt) t = at(localParts(a.armedAt + DAY).midnight);
+      let t = occurrenceOn(a, a.armedAt, localParts);
+      if (t < a.armedAt) t = occurrenceOn(a, a.armedAt + DAY, localParts);
       return t <= now && t > now - DAY ? t : 0;
     }
     for (const back of [0, DAY]) {
       const p = localParts(now - back);
       if (!(a.days & (1 << (p.wday - 1)))) continue;
-      const t = at(p.midnight);
+      const t = occurrenceOn(a, now - back, localParts);
       if (t <= now && t > now - DAY) return t;
     }
     return 0;

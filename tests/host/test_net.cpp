@@ -88,7 +88,22 @@ static void testLostWebConnectFails() {
   check(n.wantAp(), "still AP after failure");
 }
 
+// 寫入類請求的來源檢查 (規格書第八節「CSRF / 被嵌入防護」)：Origin 與 Host 必須是同一台
+static void testSameOrigin() {
+  check(sameOrigin("", "192.168.1.116"), "no Origin header (curl, old browsers) -> allowed");
+  check(sameOrigin("http://192.168.1.116", "192.168.1.116"), "same host");
+  check(sameOrigin("http://IKEA-Pixel-Clock.local", "ikea-pixel-clock.local"), "host compare ignores case");
+  check(sameOrigin("http://192.168.4.1", "192.168.4.1"), "setup hotspot");
+  check(sameOrigin("http://192.168.1.116:80", "192.168.1.116:80"), "with port");
+  check(!sameOrigin("http://evil.example", "192.168.1.116"), "other site");
+  check(!sameOrigin("https://192.168.1.116.evil.example", "192.168.1.116"), "prefix trick");
+  check(!sameOrigin("http://192.168.1.11", "192.168.1.116"), "shorter host");
+  check(!sameOrigin("null", "192.168.1.116"), "sandboxed iframe / file:// (Origin: null)");
+  check(!sameOrigin("http://192.168.1.116", ""), "missing Host");
+}
+
 int main() {
+  testSameOrigin();
   testFirstSetup();
   testConnectTimeout();
   testLost();
