@@ -4,7 +4,7 @@
 
 目前已在實機上運作的畫面。GIF 由模擬器產生，畫面與韌體逐像素相同；實機的蜂鳴器聲音與 AM / PM、鬧鐘等指示燈不在 GIF 裡。
 
-還在移植中的功能（像素怪獸、塗鴉與自訂動畫、跑馬燈等）先在[瀏覽器模擬器](../README.md#先在瀏覽器試玩不需要硬體)試玩。
+像素怪獸的養成畫面、塗鴉與自訂動畫、跑馬燈因為內容依使用者而不同，這裡沒有列出，可以在[瀏覽器模擬器](../README.md#先在瀏覽器試玩不需要硬體)試玩。
 
 ## 時鐘畫面
 
@@ -38,7 +38,7 @@
 
 ## 穿插動畫
 
-時鐘畫面每隔一段時間插播一段。怪獸串場要等像素怪獸移植後才會加入。
+時鐘畫面每隔一段時間插播一段。上面 13 個鬧鐘主題也可以勾進穿插清單（靜音，隨機一段劇本加上反轉彩蛋），畫面同上一節。
 
 <table>
 <tr><td align="center" width="50%"><img src="images/gallery/interlude-rain.gif" width="100%"><br>下雨</td><td align="center" width="50%"><img src="images/gallery/interlude-leaf.gif" width="100%"><br>落葉</td></tr>
@@ -51,6 +51,7 @@
 <tr><td align="center" width="50%"><img src="images/gallery/interlude-crumble.gif" width="100%"><br>數字崩解</td><td align="center" width="50%"><img src="images/gallery/interlude-meteor.gif" width="100%"><br>流星</td></tr>
 <tr><td align="center" width="50%"><img src="images/gallery/interlude-electric.gif" width="100%"><br>電流</td><td align="center" width="50%"><img src="images/gallery/interlude-firefly.gif" width="100%"><br>螢火蟲</td></tr>
 <tr><td align="center" width="50%"><img src="images/gallery/interlude-snake.gif" width="100%"><br>自動貪食蛇</td><td align="center" width="50%"><img src="images/gallery/interlude-pong.gif" width="100%"><br>自動乒乓</td></tr>
+<tr><td align="center" width="50%"><img src="images/gallery/interlude-monster.gif" width="100%"><br>怪獸串場</td><td></td></tr>
 </table>
 
 > 重新產生 GIF：`node simulator/tools/export_gallery.js`
