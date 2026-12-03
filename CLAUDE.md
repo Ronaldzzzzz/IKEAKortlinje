@@ -28,6 +28,11 @@
   ```
 * 模擬器在瀏覽器測試：`python3 simulator/tools/serve.py`（不快取，改完重新整理就是新版），開 `http://127.0.0.1:8765/`。
 
+## 版本號
+* 韌體版本只寫在 `firmware/ikea_clock/ikea_clock.ino` 的 `FW_VERSION`（設定網頁「更新」與 `/api/system` 顯示）。
+* **發佈**（作者說要發佈時）：`CHANGELOG.md` 的「未發佈」改成 `## vX.Y —— 日期（一句話）`、`FW_VERSION` 改成 `vX.Y`、規格書開頭的版本行同步，合併到 `main` 後打 git tag `vX.Y`（推上 GitHub 照樣先問作者）。
+* **發佈之後**下一個提交就把 `FW_VERSION` 改成下一版加 `-dev`（例如 `v0.3-dev`），開發中的韌體以編譯時間區分。
+
 ## 文件與圖片
 * 英文版：`README.en.md`、`ikea_clock_modding_guide.en.md`。改中文版時同步更新英文版（標題錨點要和 README 的連結一致）。規格書與開發文件目前只有中文。
 * 文件中的圖片 / 示意圖**不放句子、不放中文**：可以用編號、✗ / ✓、板上印的零件與腳位名稱（`U3`、`R31`、`TOP-KEY`、`VDD`、`D5`…）和單一簡單英文字（`REMOVE`、`KEEP`），說明寫在 Markdown 表格裡（中英文版共用同一張圖）。
