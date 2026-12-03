@@ -234,9 +234,9 @@ inline bool mainShowsTime(const MainConfig &m, int64_t localSec, int64_t keyUnti
 }
 
 // ---------- SNOOZE 切換資訊頁、天氣、室內溫濕度 (clock_face.js，作者 2026-12-03) ----------
-// 每按一下：日期 → 星期 → 天氣 → 室內 → 回時鐘；停在某頁 5 秒沒按就回時鐘。天氣 / 室內頁每 2.5 秒換另一半
-enum ManualPage : int8_t { MP_NONE = -1, MP_DATE, MP_WEEKDAY, MP_WEATHER, MP_INDOOR, MP_COUNT };
-static const uint32_t MANUAL_MS = 5000, MANUAL_SUB_MS = 2500;
+// 每按一下：日期 → 星期 → 天氣 → 降雨機率 → 室內溫度 → 濕度 → 回時鐘；停在某頁 5 秒沒按就回時鐘
+enum ManualPage : int8_t { MP_NONE = -1, MP_DATE, MP_WEEKDAY, MP_WEATHER, MP_RAIN, MP_INDOOR, MP_HUMIDITY, MP_COUNT };
+static const uint32_t MANUAL_MS = 5000;
 struct Manual { int8_t idx = -1; uint32_t since = 0, until = 0; };
 inline ManualPage manualPage(const Manual &st, uint32_t ms) { return st.idx >= 0 && (int32_t)(ms - st.until) < 0 ? (ManualPage)st.idx : MP_NONE; }
 inline void manualKey(Manual &st, uint32_t ms) {
@@ -245,7 +245,6 @@ inline void manualKey(Manual &st, uint32_t ms) {
   st.since = ms;
   st.until = ms + MANUAL_MS;
 }
-inline int manualSub(const Manual &st, uint32_t ms) { return (int)(((ms - st.since) / MANUAL_SUB_MS) % 2); }
 
 // 圖示代號 = DisplayData::ICON_NAMES 的順序
 enum Icon : uint8_t { ICON_SUN, ICON_MOON, ICON_PARTLY, ICON_CLOUD, ICON_FOG, ICON_RAIN, ICON_SNOW, ICON_THUNDER, ICON_UMBRELLA, ICON_HOUSE, ICON_DROP };
@@ -271,26 +270,26 @@ inline void iconText(uint8_t *f, Icon icon, const char *s) {
 }
 struct Weather { int code; bool isDay; int temp, pop; };
 struct Indoor { int tenthsC, humidity; };
-// w / c 為 nullptr = 沒有資料；ms = 進入這一頁後經過的毫秒
-inline void renderWeather(uint8_t *f, const Weather *w, uint32_t ms) {
+// w / c 為 nullptr = 沒有資料
+inline void renderWeather(uint8_t *f, const Weather *w) {
   char b[12];
-  if ((ms / MANUAL_SUB_MS) % 2 == 0) {
-    if (w) snprintf(b, sizeof(b), "%d^", w->temp); else strcpy(b, "--^");
-    iconText(f, w ? weatherIcon(w->code, w->isDay) : ICON_CLOUD, b);
-  } else {
-    if (w) snprintf(b, sizeof(b), "%d%%", w->pop); else strcpy(b, "--%");
-    iconText(f, ICON_UMBRELLA, b);
-  }
+  if (w) snprintf(b, sizeof(b), "%d^", w->temp); else strcpy(b, "--^");
+  iconText(f, w ? weatherIcon(w->code, w->isDay) : ICON_CLOUD, b);
 }
-inline void renderIndoor(uint8_t *f, const Indoor *c, uint32_t ms) {
+inline void renderRain(uint8_t *f, const Weather *w) {
   char b[12];
-  if ((ms / MANUAL_SUB_MS) % 2 == 0) {
-    if (c) snprintf(b, sizeof(b), "%d^", roundTenths(c->tenthsC)); else strcpy(b, "--^");
-    iconText(f, ICON_HOUSE, b);
-  } else {
-    if (c) snprintf(b, sizeof(b), "%d%%", c->humidity); else strcpy(b, "--%");
-    iconText(f, ICON_DROP, b);
-  }
+  if (w) snprintf(b, sizeof(b), "%d%%", w->pop); else strcpy(b, "--%");
+  iconText(f, ICON_UMBRELLA, b);
+}
+inline void renderIndoor(uint8_t *f, const Indoor *c) {
+  char b[12];
+  if (c) snprintf(b, sizeof(b), "%d^", roundTenths(c->tenthsC)); else strcpy(b, "--^");
+  iconText(f, ICON_HOUSE, b);
+}
+inline void renderHumidity(uint8_t *f, const Indoor *c) {
+  char b[12];
+  if (c) snprintf(b, sizeof(b), "%d%%", c->humidity); else strcpy(b, "--%");
+  iconText(f, ICON_DROP, b);
 }
 
 } // namespace ClockFace

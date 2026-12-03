@@ -179,14 +179,12 @@ check(C.apHintShows && [39, 40, 44, 45].map((s) => C.apHintShows(20000 * 86400 +
   const st = C.createManual();
   check(C.manualPage(st, 0) === null, 'manual: nothing shown before a key');
   const seq = [];
-  for (let k = 0; k < 5; k++) { C.manualKey(st, k * 1000); seq.push(C.manualPage(st, k * 1000)); }
-  check(seq.join() === 'date,weekday,weather,indoor,', `manual: date -> weekday -> weather -> indoor -> clock (got ${seq.join()})`);
+  for (let k = 0; k < 7; k++) { C.manualKey(st, k * 1000); seq.push(C.manualPage(st, k * 1000)); }
+  check(seq.join() === 'date,weekday,weather,rain,indoor,humidity,', `manual: date -> weekday -> weather -> rain -> indoor -> humidity -> clock (got ${seq.join()})`);
   C.manualKey(st, 10000);
   check(C.manualPage(st, 14999) === 'date' && C.manualPage(st, 15000) === null, 'manual: a page stays 5 s, then back to the clock');
   C.manualKey(st, 16000);
   check(C.manualPage(st, 16000) === 'date', 'manual: after timing out, the next press starts again at the date');
-  C.manualKey(st, 17000); C.manualKey(st, 18000);
-  check(C.manualSub(st, 18000) === 0 && C.manualSub(st, 20499) === 0 && C.manualSub(st, 20500) === 1, 'manual: weather / indoor halves swap every 2.5 s from entering the page');
 }
 // 天氣圖示 (WMO 代碼)
 {
@@ -197,29 +195,19 @@ check(C.apHintShows && [39, 40, 44, 45].map((s) => C.apHintShows(20000 * 86400 +
   check(ok, 'weather icon: WMO codes map to sun / moon / partly / cloud / fog / rain / snow / thunder');
   check(C.WEATHER_ICONS.every((k) => C.ICON9[k] && C.ICON9[k].length === 9), 'weather icons: 9 rows each');
 }
-// 天氣頁、室內頁：每種內容都放得下 (不超出 42 欄)、置中、兩半輪流
+// 四個資訊頁：每種內容都放得下 (不超出 42 欄)、置中；沒有資料時看得出來
 {
-  const fits = (fn) => { const f = frame(); fn(f); const c = colsLit(f); const first = c.indexOf(1), last = c.lastIndexOf(1); return { f, first, last, n: lit(f) }; };
-  let ok = true;
-  for (const w of [{ code: 0, isDay: 1, temp: 23, pop: 60 }, { code: 95, isDay: 0, temp: -12, pop: 100 }, { code: 3, isDay: 1, temp: 8, pop: 0 }, null])
-    for (const ms of [0, 2600]) {
-      const r = fits((f) => C.renderWeather(f, w, ms));
-      if (!r.n || r.first < 0 || r.last > 41 || Math.abs(r.first - (41 - r.last)) > 1) ok = false;
-    }
-  check(ok, 'weather page: icon + text drawn, inside the screen, centred (incl. -12°, 100%, no data)');
-  const a = frame(), b = frame();
-  C.renderWeather(a, { code: 0, isDay: 1, temp: 23, pop: 60 }, 0); C.renderWeather(b, { code: 0, isDay: 1, temp: 23, pop: 60 }, 2500);
-  check(!same(a, b), 'weather page: temperature half and rain half differ');
-  const n1 = frame(), n2 = frame();
-  C.renderWeather(n1, null, 0); C.renderWeather(n2, { code: 3, isDay: 1, temp: 23, pop: 60 }, 0);
-  check(!same(n1, n2), 'weather page: no data looks different (--°)');
-  let ok2 = true;
-  for (const c of [{ tenthsC: 245, humidity: 58 }, { tenthsC: -55, humidity: 100 }, { tenthsC: 5, humidity: 3 }, null])
-    for (const ms of [0, 2600]) {
-      const r = fits((f) => C.renderIndoor(f, c, ms));
-      if (!r.n || r.last > 41 || Math.abs(r.first - (41 - r.last)) > 1) ok2 = false;
-    }
-  check(ok2, 'indoor page: drawn, inside the screen, centred');
+  const fits = (fn) => { const f = frame(); fn(f); const c = colsLit(f); return { f, first: c.indexOf(1), last: c.lastIndexOf(1), n: lit(f) }; };
+  const good = (r) => r.n && r.first >= 0 && r.last <= 41 && Math.abs(r.first - (41 - r.last)) <= 1;
+  const ws = [{ code: 0, isDay: 1, temp: 23, pop: 60 }, { code: 95, isDay: 0, temp: -12, pop: 100 }, { code: 3, isDay: 1, temp: 8, pop: 0 }, null];
+  check(ws.every((w) => good(fits((f) => C.renderWeather(f, w)))), 'weather page: icon + temperature, inside the screen, centred (incl. -12°, no data)');
+  check(ws.every((w) => good(fits((f) => C.renderRain(f, w)))), 'rain page: umbrella + chance of rain, inside the screen, centred (incl. 100%, no data)');
+  const cs = [{ tenthsC: 245, humidity: 58 }, { tenthsC: -55, humidity: 100 }, { tenthsC: 5, humidity: 3 }, null];
+  check(cs.every((c) => good(fits((f) => C.renderIndoor(f, c)))), 'indoor page: house + temperature, inside the screen, centred');
+  check(cs.every((c) => good(fits((f) => C.renderHumidity(f, c)))), 'humidity page: drop + %, inside the screen, centred');
+  const w = { code: 0, isDay: 1, temp: 23, pop: 60 }, a = frame(), b = frame(), n = frame();
+  C.renderWeather(a, w); C.renderRain(b, w); C.renderWeather(n, null);
+  check(!same(a, b) && !same(a, n), 'weather / rain / no-data pages all differ');
   check(C.roundTenths(245) === 25 && C.roundTenths(244) === 24 && C.roundTenths(-55) === -6 && C.roundTenths(-54) === -5, 'indoor: tenths of °C round half away from zero');
   check(C.weatherFresh(1000, 1000 + 3 * 3600) && !C.weatherFresh(1000, 1001 + 3 * 3600) && !C.weatherFresh(0, 5), 'weather data older than 3 h (or never fetched) counts as no data');
 }

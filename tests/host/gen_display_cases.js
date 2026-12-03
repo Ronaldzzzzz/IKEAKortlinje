@@ -135,34 +135,34 @@ works.forEach((w, wi) => {
 });
 L.push('};');
 
-// ---------- 天氣 / 室內溫濕度頁與 SNOOZE 換頁 ----------
-L.push('struct WeatherCase { bool has; int code, isDay, temp, pop; uint32_t ms; uint32_t hash; };');
+// ---------- 天氣 / 降雨 / 室內溫度 / 濕度頁與 SNOOZE 換頁 ----------
+L.push('struct WeatherCase { int page; bool has; int code, isDay, temp, pop; uint32_t hash; };');   // page 0 = 天氣、1 = 降雨
 L.push('static const WeatherCase WEATHER_CASES[] = {');
 {
   const codes = [0, 1, 2, 3, 45, 48, 51, 61, 67, 71, 77, 80, 82, 85, 86, 95, 99, 42];
   const ws = codes.map((c, i) => ({ code: c, isDay: i % 2, temp: [-12, -5, 0, 7, 23, 38][i % 6], pop: [0, 5, 60, 100][i % 4] })).concat([null]);
-  for (const w of ws) for (const ms of [0, 2499, 2500, 4999]) {
-    const f = new Uint8Array(N); C.renderWeather(f, w, ms);
-    L.push(w ? `  {true, ${w.code}, ${w.isDay}, ${w.temp}, ${w.pop}, ${ms}u, ${hash(f)}u},` : `  {false, 0, 0, 0, 0, ${ms}u, ${hash(f)}u},`);
+  for (const w of ws) for (const page of [0, 1]) {
+    const f = new Uint8Array(N); if (page) C.renderRain(f, w); else C.renderWeather(f, w);
+    L.push(w ? `  {${page}, true, ${w.code}, ${w.isDay}, ${w.temp}, ${w.pop}, ${hash(f)}u},` : `  {${page}, false, 0, 0, 0, 0, ${hash(f)}u},`);
   }
 }
 L.push('};');
-L.push('struct IndoorCase { bool has; int tenthsC, humidity; uint32_t ms; uint32_t hash; };');
+L.push('struct IndoorCase { int page; bool has; int tenthsC, humidity; uint32_t hash; };');   // page 0 = 溫度、1 = 濕度
 L.push('static const IndoorCase INDOOR_CASES[] = {');
 for (const c of [{ tenthsC: 245, humidity: 58 }, { tenthsC: 244, humidity: 100 }, { tenthsC: -55, humidity: 3 }, { tenthsC: -54, humidity: 0 }, { tenthsC: 5, humidity: 45 }, null])
-  for (const ms of [0, 2500]) {
-    const f = new Uint8Array(N); C.renderIndoor(f, c, ms);
-    L.push(c ? `  {true, ${c.tenthsC}, ${c.humidity}, ${ms}u, ${hash(f)}u},` : `  {false, 0, 0, ${ms}u, ${hash(f)}u},`);
+  for (const page of [0, 1]) {
+    const f = new Uint8Array(N); if (page) C.renderHumidity(f, c); else C.renderIndoor(f, c);
+    L.push(c ? `  {${page}, true, ${c.tenthsC}, ${c.humidity}, ${hash(f)}u},` : `  {${page}, false, 0, 0, ${hash(f)}u},`);
   }
 L.push('};');
 {
-  // SNOOZE：按鍵 (k) 與查看 (p) 的時間序列，記錄每次查看的頁與半頁
-  const steps = [['p', 0], ['k', 1000], ['p', 1000], ['p', 3499], ['p', 3500], ['k', 4000], ['k', 4500], ['p', 7000], ['k', 8000], ['p', 12999], ['p', 13000],
-    ['k', 20000], ['k', 21000], ['k', 22000], ['k', 23000], ['p', 23000], ['k', 24000], ['p', 24000], ['p', 28999], ['p', 29000]];
+  // SNOOZE：按鍵 (k) 與查看 (p) 的時間序列，記錄每次查看的頁
+  const steps = [['p', 0], ['k', 1000], ['p', 1000], ['p', 5999], ['p', 6000], ['k', 7000], ['k', 7500], ['p', 9000], ['k', 10000], ['k', 10500], ['k', 11000], ['p', 15999],
+    ['k', 16000], ['p', 16000], ['k', 17000], ['p', 17000], ['p', 22000], ['k', 30000], ['p', 30000]];
   const st = C.createManual(), out = [];
   for (const [op, ms] of steps) {
     if (op === 'k') C.manualKey(st, ms);
-    else { const pg = C.manualPage(st, ms); out.push(`${pg === null ? -1 : C.MANUAL_PAGES.indexOf(pg)}/${pg === null ? 0 : C.manualSub(st, ms)}`); }
+    else { const pg = C.manualPage(st, ms); out.push(pg === null ? -1 : C.MANUAL_PAGES.indexOf(pg)); }
   }
   L.push(`static const char *MANUAL_STEPS = "${steps.map(([o, m]) => o + m).join(' ')}";`);
   L.push(`static const char *MANUAL_EXPECT = "${out.join(' ')}";`);

@@ -954,7 +954,7 @@
         }
         // 穿插動畫播放中：任一鍵回到時鐘 (吃掉這次按鍵)
         if (interludePlayer) { stopInterlude('按鍵'); return; }
-        // SNOOZE (K1)：日期 → 星期 → 天氣 → 室內 → 回時鐘 (規格書第二節，作者 2026-12-03)
+        // SNOOZE (K1)：日期 → 星期 → 天氣 → 降雨 → 室內溫度 → 濕度 → 回時鐘 (規格書第二節，作者 2026-12-03)
         if (k === 'k1') {
           if (infoNow.page !== 'clock') infoDismissedCycle = infoNow.cycle;
           ClockFace.manualKey(manualPages, performance.now());
@@ -3075,11 +3075,13 @@
           if (interludePlayer.done) stopInterlude('播完');
         } else if (ClockFace.manualPage(manualPages, loopNow)) {
           // SNOOZE 切換的資訊頁 (優先於主畫面作品與自動輪播)
-          const mp = ClockFace.manualPage(manualPages, loopNow), since = loopNow - manualPages.since;
+          const mp = ClockFace.manualPage(manualPages, loopNow), wx = simWxValid() ? simWx.w : null;
           if (mp === 'date') ClockFace.renderDate(buffer, t, SIM_SETTINGS.info.dateFormat);
           else if (mp === 'weekday') ClockFace.renderWeekday(buffer, t, SIM_SETTINGS.info.weekdayFormat);
-          else if (mp === 'weather') ClockFace.renderWeather(buffer, simWxValid() ? simWx.w : null, since);
-          else ClockFace.renderIndoor(buffer, SIM_INDOOR, since);
+          else if (mp === 'weather') ClockFace.renderWeather(buffer, wx);
+          else if (mp === 'rain') ClockFace.renderRain(buffer, wx);
+          else if (mp === 'indoor') ClockFace.renderIndoor(buffer, SIM_INDOOR);
+          else ClockFace.renderHumidity(buffer, SIM_INDOOR);
           mainShowingWork = false;
         } else if (!ClockFace.mainShowsTime(SIM_SETTINGS.main, localSec, mainKeyUntil) && findWork(SIM_SETTINGS.main.work)) {
           // 主畫面為作品：循環播放；時間只在 mainShowsTime 為真時出現

@@ -19,7 +19,7 @@
  *   怪獸模式：SNOOZE / ALARM / BRIGHTNESS / CYCLE = K1 ~ K4 (餵食 / 訓練 / 打掃 / 狀態)，背面任一鍵回到時鐘 (作者 2026-12-03)。
  *   (實機頂部由左到右的排列是 SNOOZE、BRIGHTNESS、CYCLE、ALARM)
  *   怪獸提醒播放中：任一鍵進入怪獸模式。
- *   SNOOZE (時鐘模式)：日期 → 星期 → 天氣 → 室內溫濕度 → 回時鐘，停 5 秒沒按自動回時鐘 (作者 2026-12-03)。
+ *   SNOOZE (時鐘模式)：日期 → 星期 → 天氣 → 降雨機率 → 室內溫度 → 濕度 → 回時鐘，停 5 秒沒按自動回時鐘 (作者 2026-12-03)。
  *   配對驗證碼顯示中按任一鍵 = 作廢驗證碼 (規格書第五節第 4 點)。
  *   穿插動畫播放中、日期 / 星期輪播中：任一鍵回到時鐘 (吃掉這次按鍵，與模擬器相同)。
  *   主畫面為作品、正在播作品：任一鍵顯示時間 showSec 秒。
@@ -758,11 +758,14 @@ static void renderScreen(uint32_t ms) {
   // SNOOZE 切換的資訊頁 (優先於主畫面作品與自動輪播)
   const ClockFace::ManualPage mp = ClockFace::manualPage(manualPages, ms);
   if (mp != ClockFace::MP_NONE) {
-    const uint32_t since = ms - manualPages.since;
+    const ClockFace::Weather *wx = wxValid() ? &wxNow : nullptr;
+    const ClockFace::Indoor in{climate.tenthsC, climate.humidity};
     if (mp == ClockFace::MP_DATE) ClockFace::renderDate(frame, t, infoCfg.dateFormat);
     else if (mp == ClockFace::MP_WEEKDAY) ClockFace::renderWeekday(frame, t, infoCfg.weekdayFormat);
-    else if (mp == ClockFace::MP_WEATHER) ClockFace::renderWeather(frame, wxValid() ? &wxNow : nullptr, since);
-    else { const ClockFace::Indoor in{climate.tenthsC, climate.humidity}; ClockFace::renderIndoor(frame, climate.valid ? &in : nullptr, since); }
+    else if (mp == ClockFace::MP_WEATHER) ClockFace::renderWeather(frame, wx);
+    else if (mp == ClockFace::MP_RAIN) ClockFace::renderRain(frame, wx);
+    else if (mp == ClockFace::MP_INDOOR) ClockFace::renderIndoor(frame, climate.valid ? &in : nullptr);
+    else ClockFace::renderHumidity(frame, climate.valid ? &in : nullptr);
     mainShowingWork = false;
     return;
   }
@@ -894,7 +897,7 @@ void loop() {
     else if (alarms.missedCount()) { alarms.ackAllMissed(); logLine("錯過鬧鐘提示已在時鐘上確認"); }
     else if (ilPet) { ilStop(); apiHost.log("穿插動畫結束（按鍵 → 怪獸模式）"); enterMonster("按鍵"); }   // 怪獸提醒：任一鍵進入怪獸模式
     else if (ilActive()) { ilStop(); apiHost.log("穿插動畫結束（按鍵）"); }
-    else if (k == KEY_SNOOZE) {                                         // 資訊頁切換 (日期 → 星期 → 天氣 → 室內 → 時鐘)
+    else if (k == KEY_SNOOZE) {                                         // 資訊頁切換 (日期 → 星期 → 天氣 → 降雨 → 室內溫度 → 濕度 → 時鐘)
       if (info.page != ClockFace::PAGE_CLOCK) infoDismissedCycle = info.cycle;
       ClockFace::manualKey(manualPages, ms);
     }

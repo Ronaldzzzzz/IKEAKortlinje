@@ -342,9 +342,9 @@
 
   // 主畫面對調：作品當主畫面時，這一秒要不要顯示時間。
   // ---------- SNOOZE 切換資訊頁、天氣、室內溫濕度 (規格書第二節，作者 2026-12-03) ----------
-  // 每按一下：日期 → 星期 → 天氣 → 室內 → 回時鐘；停在某頁 5 秒沒按就回時鐘。天氣 / 室內頁每 2.5 秒換另一半
-  const MANUAL_PAGES = ['date', 'weekday', 'weather', 'indoor'];
-  const MANUAL_MS = 5000, MANUAL_SUB_MS = 2500;
+  // 每按一下：日期 → 星期 → 天氣 → 降雨機率 → 室內溫度 → 濕度 → 回時鐘；停在某頁 5 秒沒按就回時鐘
+  const MANUAL_PAGES = ['date', 'weekday', 'weather', 'rain', 'indoor', 'humidity'];
+  const MANUAL_MS = 5000;
   function createManual() { return { idx: -1, since: 0, until: 0 }; }
   function manualPage(st, ms) { return st.idx >= 0 && ms < st.until ? MANUAL_PAGES[st.idx] : null; }
   function manualKey(st, ms) {
@@ -353,7 +353,6 @@
     st.since = ms;
     st.until = ms + MANUAL_MS;
   }
-  const manualSub = (st, ms) => Math.floor((ms - st.since) / MANUAL_SUB_MS) % 2;
 
   // 9×9 圖示：天氣 (WMO 代碼)、降雨機率 (傘)、室內 (房子)、濕度 (水滴)
   const ICON9 = {
@@ -392,16 +391,12 @@
     x += 11;
     for (const ch of s) { const g = glyph9(ch); if (g) { blit(f, g.rows, g.w, x, 0); x += g.w + 1; } }
   }
-  // w = { code, isDay, temp, pop } 或 null (沒有資料)；ms = 進入這一頁後經過的毫秒
-  function renderWeather(f, w, ms) {
-    if (Math.floor(ms / MANUAL_SUB_MS) % 2 === 0) iconText(f, w ? weatherIcon(w.code, w.isDay) : 'cloud', w ? `${w.temp}^` : '--^');
-    else iconText(f, 'umbrella', w ? `${w.pop}%` : '--%');
-  }
+  // w = { code, isDay, temp, pop } 或 null (沒有資料)
+  function renderWeather(f, w) { iconText(f, w ? weatherIcon(w.code, w.isDay) : 'cloud', w ? `${w.temp}^` : '--^'); }
+  function renderRain(f, w) { iconText(f, 'umbrella', w ? `${w.pop}%` : '--%'); }
   // c = { tenthsC, humidity } 或 null (感測器讀不到)
-  function renderIndoor(f, c, ms) {
-    if (Math.floor(ms / MANUAL_SUB_MS) % 2 === 0) iconText(f, 'house', c ? `${roundTenths(c.tenthsC)}^` : '--^');
-    else iconText(f, 'drop', c ? `${c.humidity}%` : '--%');
-  }
+  function renderIndoor(f, c) { iconText(f, 'house', c ? `${roundTenths(c.tenthsC)}^` : '--^'); }
+  function renderHumidity(f, c) { iconText(f, 'drop', c ? `${c.humidity}%` : '--%'); }
 
   // interval = 每 everyMin 分鐘 (對齊整點) 顯示 showSec 秒；key = 只在按鍵後顯示到 keyUntil；兩種都會因按鍵顯示
   function mainShowsTime(main, localSec, keyUntil) {
@@ -414,8 +409,8 @@
     W, H, STYLES, STYLE_IDS, DIGIT_FONTS, FONT_STYLES, WEEKDAYS, WEEKDAY_FORMATS, FP10, weekdayText, dateWidth, MONTHS, DATE_FORMATS, INFO_DEFAULT,
     FONTS: { KORTLINJE_FONT_7x9, KORTLINJE_BOLD_6x9, TINY_SECONDS_3x5, WIDE_9x9, SEG7_5x9, TINY_3x4 },
     WIFI_ROWS, renderWifi, renderText9, renderSetupAp, renderConnecting, renderIp, ipScrollMs, IP_COL_MS, apHintShows,
-    MANUAL_PAGES, MANUAL_MS, MANUAL_SUB_MS, createManual, manualPage, manualKey, manualSub,
-    ICON9, WEATHER_ICONS, weatherIcon, weatherFresh, roundTenths, renderWeather, renderIndoor,
+    MANUAL_PAGES, MANUAL_MS, createManual, manualPage, manualKey,
+    ICON9, WEATHER_ICONS, weatherIcon, weatherFresh, roundTenths, renderWeather, renderRain, renderIndoor, renderHumidity,
     render, renderDate, renderWeekday, dateText, infoPage, mainShowsTime, missedPixels, textWidth, glyph9, GLYPH_CHARS: Object.keys(GLYPHS_9).join(''),
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
