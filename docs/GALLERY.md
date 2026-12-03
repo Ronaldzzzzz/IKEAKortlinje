@@ -16,6 +16,15 @@
 <tr><td align="center" width="50%"><img src="images/gallery/clock-missed.gif" width="100%"><br>錯過鬧鐘提示（閃爍小點）</td></tr>
 </table>
 
+## SNOOZE 資訊頁、天氣與全靜音
+
+時鐘模式按頂部 SNOOZE 鍵依序切換：日期 → 星期 → 天氣 → 降雨機率 → 室內溫度 → 濕度 → 回時鐘（示範資料）。長按 ALARM 2 秒切換全靜音。
+
+<table>
+<tr><td align="center" width="50%"><img src="images/gallery/snooze-pages.gif" width="100%"><br>SNOOZE 資訊頁</td><td align="center" width="50%"><img src="images/gallery/weather-icons.gif" width="100%"><br>天氣圖示：晴 / 夜晴 / 晴時多雲 / 陰 / 霧 / 雨 / 雪 / 雷雨</td></tr>
+<tr><td align="center" width="50%"><img src="images/gallery/silent-mode.gif" width="100%"><br>全靜音：開 / 關</td><td></td></tr>
+</table>
+
 ## 連網與配對
 
 <table>
