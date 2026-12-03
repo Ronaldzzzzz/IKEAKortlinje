@@ -7,7 +7,7 @@ The hardware reverse-engineering data in this guide follows the [wiki](https://g
 For the approach with the fewest wires, see [`Pixel-Propeller/FLYGLINJE`](https://github.com/Pixel-Propeller/FLYGLINJE) (ESP32 DevKit, [wiring notes](https://github.com/Pixel-Propeller/FLYGLINJE/blob/main/docs/wiring.md)): it keeps `U3`, wires the display lines straight to the ESP32, uses an external temperature / humidity module and has no light sensor. How it differs from this guide is covered in step 5, "Level shifter or not?".
 
 > [!IMPORTANT]
-> **Hardware verification status**: I have finished soldering my own unit and used the hardware test firmware (`firmware/hwtest/`) to confirm that the display, all 8 buttons, the buzzer, temperature / humidity and Wi-Fi work. The light sensor's pull-up resistor is still to be fitted and verified. In the main firmware, the clock, Wi-Fi setup, alarms, the phone settings page, artworks / tickers and the monster mode already run on the real clock; wireless updates are still being ported. Values marked "measured on my unit" are for reference only; batches may differ. I took the photos during the mod; the numbers and labels in them are explained in the table under each photo. For the upstream wiring diagrams, refer directly to the [VIPnytt wiki](https://github.com/VIPnytt/Kortlinje/wiki). For the risks of the mod, see the disclaimer in `README.en.md`.
+> **Hardware verification status**: I have finished soldering my own unit and used the hardware test firmware (`firmware/hwtest/`) to confirm that the display, all 8 buttons, the buzzer, temperature / humidity and Wi-Fi work. The light sensor's pull-up resistor is still to be fitted and verified. In the main firmware, the clock, Wi-Fi setup, alarms, the phone settings page, artworks / tickers and the monster mode already run on the real clock; wireless updates are done and awaiting a check on the clock. Values marked "measured on my unit" are for reference only; batches may differ. I took the photos during the mod; the numbers and labels in them are explained in the table under each photo. For the upstream wiring diagrams, refer directly to the [VIPnytt wiki](https://github.com/VIPnytt/Kortlinje/wiki). For the risks of the mod, see the disclaimer in `README.en.md`.
 
 ---
 
@@ -546,4 +546,9 @@ After soldering, flash `firmware/hwtest/hwtest.ino` first. It needs no Wi-Fi cre
 4. Once connected, the clock scrolls its IP address across the screen (for example `192.168.1.23`) and sets its time automatically. Switch your phone back to your home Wi-Fi; from then on, open it from your phone or computer at:
    `http://ikea-pixel-clock.local/` (if some Android phones can't open it, use the IP shown on the clock)
 5. The first time you open the settings page from a phone or computer, enter the 6-digit code shown on the clock to pair.
-6. **Wireless (OTA) updates**: still in development; for now, firmware updates still need a USB-C connection to the XIAO.
+6. **Wireless (OTA) updates**: after the first USB-C flash, updates can go over Wi-Fi:
+   1. Export the compiled firmware on your computer: in Arduino IDE choose **Sketch → Export Compiled Binary** and find `ikea_clock.ino.bin` in the sketch folder's `build/`; on the command line, add `--output-dir build` to the compile command.
+   2. Open the clock's settings page on your phone or computer → **Update** tab → choose `ikea_clock.ino.bin` → **Start update**.
+   3. The upload takes about 20 seconds (progress bar). After verification the clock restarts by itself, and the page shows the new build time. The clock face pauses during the upload; that is normal.
+   4. If the file is wrong, the upload is interrupted or writing fails, the clock keeps running the current version and the page shows why. Updates are refused while an alarm is ringing.
+   * Pick `ikea_clock.ino.bin` only; files with `merged`, `bootloader` or `partitions` in the name are for USB flashing.
