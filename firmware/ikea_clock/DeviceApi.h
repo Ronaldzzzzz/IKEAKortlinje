@@ -5,7 +5,9 @@
  *
  * 已移植：/api/state、鬧鐘新增 / 修改 / 刪除、錯過處理、配對 (start / cancel / confirm)、
  *   設定、畫面設定 (/api/display)、作品 (/api/works)、跑馬燈 (/api/tickers)、遠端測試 (/api/test)、系統資訊、Log、已配對裝置。
- * 尚未移植 (回 404)：OTA。/api/monster 由 Host::monster 提供 (沒有怪獸時回 503 unavailable)。
+ * /api/monster 由 Host::monster 提供 (沒有怪獸時回 503 unavailable)。
+ * OTA：POST /api/update {name, size} 只做檢查與開始 (與模擬器相同)；韌體的二進位內容由 NetPortal 串流寫入，
+ *   主程式用 otaProgress / otaVerify / otaFail / otaReboot 回報進度，重開機後 otaBooted 顯示完成。
  * 作品與跑馬燈存在檔案區 (Host::fileGet / fileSet)：/works.json = 作品摘要、/w<id>.bin = 每件作品的畫格、/tickers.json = 跑馬燈。
  * /api/net 與 /api/wifi/... 由 NetPortal.h 處理 (需配對時呼叫 authorize)。
  *
@@ -14,6 +16,8 @@
 #include <stdint.h>
 #include <string>
 #include <vector>
+#include <cstring>
+#include <cctype>
 #include "MiniJson.h"
 #include "AlarmSchedule.h"
 #include "DisplayData.h"
@@ -35,6 +39,7 @@ static const int MAX_WORKS = 32, MAX_FRAMES = 300, WORK_NAME_BYTES = 24, MAX_TIC
 static const int MAX_TOTAL_FRAMES = 7000, DELAY_MIN = 20, DELAY_MAX = 5000, TICKER_MAX_H = 16, WORK_FRAME_BYTES = 48;
 static const char *const WORKS_FILE = "/works.json";
 static const char *const TICKERS_FILE = "/tickers.json";
+static const long OTA_MAX_BYTES = 1728L * 1024;   // 韌體分區 1728 KB × 2
 static const char *const SETUP_ROUTES[7] = {"/api/net", "/api/wifi/scan", "/api/wifi/status", "/api/wifi/connect", "/api/pair/start", "/api/pair/cancel", "/api/pair/confirm"};
 
 struct Response { int status; Value json; };
@@ -89,6 +94,7 @@ struct Host {
   virtual bool apMode() { return false; }                      // 熱點模式 (只開放配網與配對)
   virtual bool runTest(const std::string &) { return true; }   // 遠端測試；回傳 false = 忙碌 (409)
   virtual bool monster(Value &) { return false; }               // 怪獸分頁 (唯讀)；false = 沒有怪獸 (503)
+  virtual bool isRinging() { return false; }                   // 鬧鐘響鈴中不接受 OTA
   // 檔案區 (作品 / 跑馬燈)：讀不到回傳空字串；寫入失敗 (空間不足) 回傳 false
   virtual std::string fileGet(const char *) { return ""; }
   virtual bool fileSet(const char *, const std::string &) { return false; }
@@ -468,6 +474,22 @@ public:
     return route(method, p, path, body, dev);
   }
 
+  // ---------- OTA 進度 (主程式寫入韌體時回報；狀態由 GET /api/update/status 讀取) ----------
+  bool otaActive() const { return ota.active; }
+  const std::string &otaName() const { return ota.name; }
+  void otaProgress(int pct) { if (ota.active) { ota.phase = "upload"; ota.pct = pct < 0 ? 0 : pct > 100 ? 100 : pct; } }
+  void otaVerify() { if (ota.active) { ota.phase = "verify"; ota.pct = 100; } }
+  void otaReboot() { if (ota.active) { ota.phase = "reboot"; ota.pct = 100; host.log("OTA 驗證通過，重新開機"); } }
+  void otaFail(const std::string &err) {
+    ota.active = false; ota.phase = "error"; ota.error = err;
+    host.log("OTA 更新失敗（" + err + "），繼續使用目前版本");
+  }
+  // 重開機後：上一次 OTA 完成 (名稱由主程式存在 NVS)
+  void otaBooted(const std::string &name) {
+    ota = {false, "done", 100, "", name};
+    host.log("OTA 更新完成：" + name);
+  }
+
 private:
   Host &host;
   AlarmSchedule::Scheduler &alarms;
@@ -479,6 +501,21 @@ private:
 
   std::vector<WorkMeta> works_;
   Value tickers_ = Value::array();
+
+  struct Ota { bool active = false; std::string phase = "idle"; int pct = 0; std::string error, name; } ota;
+  Value otaStatusJson() const {
+    Value o = Value::object();
+    o.set("phase", Value::str(ota.phase));
+    o.set("pct", Value::num(ota.pct));
+    o.set("error", ota.error.empty() ? Value() : Value::str(ota.error));
+    return o;
+  }
+  static bool iequalsTail(const std::string &s, const char *tail) {
+    const size_t n = strlen(tail);
+    if (s.size() < n) return false;
+    for (size_t i = 0; i < n; i++) if (tolower((unsigned char)s[s.size() - n + i]) != tail[i]) return false;
+    return true;
+  }
 
   static std::string workPath(int id) { return "/w" + std::to_string(id) + ".bin"; }
   bool saveWorks() {
@@ -810,6 +847,18 @@ private:
       host.log("網頁修改畫面設定：" + keys);
       return ok();
     }
+    // OTA (模擬器 device_api.js 的檢查與訊息；進度改由實際寫入回報)
+    if (method == "POST" && p == "/api/update") {
+      if (ota.active) return fail(409, "busy");
+      if (host.isRinging()) return fail(409, "ringing");
+      const Value *n = b.get("name"), *sz = b.get("size");
+      if (!n || !n->isStr() || n->s.size() < 4 || !iequalsTail(n->s, ".bin")) return fail(400, "type");
+      if (!sz || !sz->isInt(1, OTA_MAX_BYTES)) return fail(400, "size");
+      ota = {true, "upload", 0, "", n->s};
+      host.log("OTA 更新開始：" + n->s + "（" + std::to_string(sz->asInt()) + " bytes）");
+      return ok();
+    }
+    if (method == "GET" && p == "/api/update/status") return ok(otaStatusJson());
     if (method == "POST" && p == "/api/test") {
       const Value *c = b.get("cmd");
       const std::string cmd = c && c->isStr() ? c->s : "";

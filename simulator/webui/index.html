@@ -323,7 +323,8 @@ const STR = {
     title: '更新韌體', current: '目前版本', built: '編譯時間', pick: '選擇電腦編譯好的 .bin 檔', start: '開始更新', hint: '更新失敗時會繼續使用目前版本。鬧鐘響鈴中無法更新。',
     phases: { idle: '', upload: '上傳中…', verify: '驗證中…', reboot: '重新開機中…', done: '更新完成', error: '更新失敗' },
     newVersion: (v) => `已更新為 ${v}`,
-    errors: { size: '檔案大小不符（需小於 1728 KB）', type: '請選擇 .bin 韌體檔', ringing: '鬧鐘響鈴中，請稍後再更新', busy: '已有更新正在進行' },
+    errors: { size: '檔案大小不符（需小於 1728 KB）', type: '請選擇 .bin 韌體檔', ringing: '鬧鐘響鈴中，請稍後再更新', busy: '已有更新正在進行',
+      verify: '不是這台時鐘的韌體或檔案損壞，已保留目前版本', write: '寫入失敗，已保留目前版本', aborted: '上傳中斷，已保留目前版本', setup: '請先完成 Wi-Fi 設定' },
   },
   disp: {
     panes: { clock: '時鐘', interlude: '穿插動畫', works: '作品', tickers: '跑馬燈' },
@@ -1026,16 +1027,34 @@ async function startUpdate() {
   const f = $('updFile').files[0];
   $('updErr').textContent = '';
   if (!f) { $('updErr').textContent = U.errors.type; return; }
-  // 模擬器只送檔名與大小；韌體版直接上傳二進位內容
-  const r = API_MODE === 'http'
-    ? await fetch('/api/update', { method: 'POST', headers: { 'X-Kortlinje-Token': store.get(TOKEN_KEY) || '', 'X-File-Name': encodeURIComponent(f.name) }, body: f })
-        .then((x) => x.json().then((json) => ({ status: x.status, json }))).catch(() => ({ status: 0, json: { error: 'network' } }))
-    : await api('POST', '/api/update', { name: f.name, size: f.size });
-  if (r.status !== 200) { $('updErr').textContent = U.errors[r.json && r.json.error] || errText(r.json && r.json.error); return; }
   $('updGo').disabled = true;
+  // 模擬器只送檔名與大小；韌體版直接上傳二進位內容 (XHR 才拿得到上傳進度，時鐘在上傳期間無法回應查詢)
+  const r = API_MODE === 'http' ? await uploadFirmware(f) : await api('POST', '/api/update', { name: f.name, size: f.size });
+  if (r.status !== 200) {
+    $('updGo').disabled = false;
+    $('updBar').classList.add('hidden');
+    $('updPhase').textContent = '';
+    $('updErr').textContent = U.errors[r.json && r.json.error] || errText(r.json && r.json.error);
+    return;
+  }
   $('updBar').classList.remove('hidden');
   clearInterval(otaTimer);
   otaTimer = setInterval(pollUpdate, 500);
+}
+function uploadFirmware(f) {
+  return new Promise((resolve) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', '/api/update');
+    x.setRequestHeader('X-Kortlinje-Token', store.get(TOKEN_KEY) || '');
+    x.setRequestHeader('X-File-Name', encodeURIComponent(f.name));
+    $('updBar').classList.remove('hidden');
+    $('updBar').value = 0;
+    $('updPhase').textContent = STR.upd.phases.upload;
+    x.upload.onprogress = (e) => { if (e.lengthComputable) $('updBar').value = Math.round(e.loaded / e.total * 100); };
+    x.onload = () => { let json = {}; try { json = JSON.parse(x.responseText); } catch (e) { /* 忽略 */ } resolve({ status: x.status, json }); };
+    x.onerror = x.onabort = () => resolve({ status: 0, json: { error: 'network' } });
+    x.send(f);
+  });
 }
 async function pollUpdate() {
   const U = STR.upd;

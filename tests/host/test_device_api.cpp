@@ -39,6 +39,8 @@ struct TestHost : DeviceApi::Host {
   void fileRemove(const char *p) override { files.erase(p); }
   Value mon;   // 空 = 沒有怪獸
   bool monster(Value &out) override { if (mon.isNull()) return false; out = mon; return true; }
+  bool ringing = false;
+  bool isRinging() override { return ringing; }
 };
 
 static std::string replaceAll(std::string s, const std::string &from, const std::string &to) {
@@ -107,6 +109,47 @@ int main() {
     const DeviceApi::Response r = api.handle("GET", "/api/monster", "", "");
     total++;
     if (r.status != 200 || !MiniJson::equal(r.json, host.mon)) { fails++; printf("✗ monster passthrough\n"); }
+  }
+  // OTA 進度 (韌體依實際寫入回報)：upload → verify → reboot → (重開機) done；失敗 → error 並可重試；響鈴中拒絕
+  {
+    TestHost host;
+    MiniJson::parse(API_SETTINGS0, host.settings);
+    AlarmSchedule::Scheduler alarms;
+    DeviceApi::Api api(host, alarms);
+    api.begin();
+    auto status = [&]() { return MiniJson::dump(api.handle("GET", "/api/update/status", "", "").json); };
+    auto check = [&](bool cond, const char *what) { total++; if (!cond) { fails++; printf("✗ ota %s (status %s)\n", what, status().c_str()); } };
+    // 不帶 token 會被擋，這裡直接用 hook 之前先配對一台
+    host.store.clear();
+    std::string tok;
+    {
+      api.handle("POST", "/api/pair/start", "", "");
+      DeviceApi::Response r = api.handle("POST", "/api/pair/confirm", "{\"code\":\"" + host.code + "\",\"name\":\"t\"}", "");
+      tok = r.json.get("token")->s;
+    }
+    auto st = [&]() { return MiniJson::dump(api.handle("GET", "/api/update/status", "", tok).json); };
+    const char *body = "{\"name\":\"fw.bin\",\"size\":1000}";
+    check(api.handle("POST", "/api/update", body, tok).status == 200, "start");
+    check(api.otaActive(), "active");
+    api.otaProgress(42);
+    check(st() == "{\"phase\":\"upload\",\"pct\":42,\"error\":null}", "progress");
+    check(api.handle("POST", "/api/update", body, tok).json.get("error")->s == "busy", "busy while uploading");
+    api.otaVerify();
+    check(st() == "{\"phase\":\"verify\",\"pct\":100,\"error\":null}", "verify");
+    api.otaReboot();
+    check(st() == "{\"phase\":\"reboot\",\"pct\":100,\"error\":null}", "reboot");
+    DeviceApi::Api after(host, alarms);
+    after.begin();
+    after.otaBooted("fw.bin");
+    check(MiniJson::dump(after.handle("GET", "/api/update/status", "", tok).json) == "{\"phase\":\"done\",\"pct\":100,\"error\":null}", "done after reboot");
+    check(after.handle("POST", "/api/update", body, tok).status == 200, "can update again after done");
+    after.otaFail("verify");
+    check(MiniJson::dump(after.handle("GET", "/api/update/status", "", tok).json) == "{\"phase\":\"error\",\"pct\":0,\"error\":\"verify\"}", "error");
+    check(after.handle("POST", "/api/update", body, tok).status == 200, "retry after error");
+    after.otaFail("aborted");
+    host.ringing = true;
+    check(after.handle("POST", "/api/update", body, tok).json.get("error")->s == "ringing", "ringing");
+    (void)status;
   }
   printf("device_api: %d/%d passed\n", total - fails, total);
   return fails ? 1 : 0;
