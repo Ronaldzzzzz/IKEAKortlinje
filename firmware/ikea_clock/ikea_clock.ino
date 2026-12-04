@@ -905,6 +905,10 @@ void setup() {
 void loop() {
   const uint32_t ms = millis();
 
+  // 顯示晶片定期重設 (每秒一顆輪流)：被雜訊 / 瞬間掉電打成關顯示時自動恢復
+  static uint32_t refreshMs = 0;
+  if (ms - refreshMs >= 1000) { refreshMs = ms; display.refreshStep(); }
+
   const Key k = keys.poll(ms);
   if (k != KEY_NONE) {
     Serial.printf("key %s\n", keyName(k));

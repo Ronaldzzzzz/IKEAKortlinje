@@ -99,6 +99,18 @@ public:
   }
   uint8_t brightness() const { return level; }
 
+  // 定期重設：每次呼叫只重送一顆晶片 (資料指令 0x40 + 完整 RAM + 顯示控制)，三顆輪流。
+  // show() 只送有變動的 RAM，不會再送 0x40 / 顯示控制；晶片若被雜訊或瞬間掉電打成「關顯示」
+  // (VK1640 上電預設)，畫面會一直黑到重開機。主程式每秒呼叫一次 → 每顆晶片最多 3 秒內恢復。
+  // 一顆約 19 位元組 ≈ 6 ms (TICK_US = 20)。
+  void refreshStep() {
+    const int c = refreshChip;
+    refreshChip = (refreshChip + 1) % CHIPS;
+    command(c, 0x40);
+    writeRam(c);
+    command(c, controlByte());
+  }
+
   void setPower(bool on) {
     powered = on;
     for (int c = 0; c < CHIPS; c++) command(c, controlByte());
@@ -110,6 +122,7 @@ private:
   uint8_t sent[CHIPS][16];
   uint8_t level = 7;
   bool powered = true;
+  int refreshChip = 0;
 
   uint8_t controlByte() const { return powered ? (uint8_t)(0x88 | level) : (uint8_t)0x80; }
 
