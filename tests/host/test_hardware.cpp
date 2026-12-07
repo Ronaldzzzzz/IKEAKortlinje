@@ -108,6 +108,35 @@ static void testDisplayProtocol() {
   d.setPower(true);
   chips = replay();
   check(chips[2].frames.size() == 1 && chips[2].frames[0] == std::vector<uint8_t>{0x8A}, "power on restores brightness");
+
+  // 定期重設：每次只重送一顆晶片 (0x40 + 完整 RAM + 顯示控制)，輪流 0 → 1 → 2 → 0
+  // 晶片被雜訊或瞬間掉電打成「關顯示」時，幾秒內自動恢復
+  for (int round = 0; round < 4; round++) {
+    d.refreshStep();
+    chips = replay();
+    const int want = round % 3;
+    for (int c = 0; c < 3; c++) {
+      const auto &f = chips[c].frames;
+      if (c != want) { check(f.empty(), "refreshStep: other chips untouched"); continue; }
+      check(f.size() == 3, "refreshStep: 3 frames to the chip");
+      if (f.size() != 3) continue;
+      check(f[0] == std::vector<uint8_t>{0x40}, "refreshStep: data command 0x40");
+      check(f[1].size() == 17 && f[1][0] == 0xC0, "refreshStep: full RAM from 0xC0");
+      check(f[2] == std::vector<uint8_t>{0x8A}, "refreshStep: display control keeps brightness 2");
+    }
+  }
+  d.setIndicator(IND_AL1, true);
+  d.show(); replay();
+  d.refreshStep(); d.refreshStep(); replay();          // 晶片 1、晶片 2
+  d.refreshStep(); chips = replay();                   // 晶片 0
+  d.refreshStep(); chips = replay();                   // 晶片 1
+  check(chips[1].frames.size() == 3 && chips[1].frames[1][1 + ((al1 & 0x7F) >> 3)] == (1 << (al1 & 7)),
+        "refreshStep resends current RAM (indicator kept)");
+  d.setPower(false); replay();
+  d.refreshStep(); chips = replay();
+  check(chips[2].frames.size() == 3 && chips[2].frames[2] == std::vector<uint8_t>{0x80},
+        "refreshStep keeps display off while powered off");
+  d.setPower(true); replay();
   g_logPins = false;
 }
 
