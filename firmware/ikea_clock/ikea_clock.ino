@@ -327,6 +327,7 @@ static const Value *wxPlace() { const Value *w = settings.get("weather"); return
 static void wxTick(uint32_t ms) {
   if (wxJob.done) {
     wxJob.done = false;
+    Serial.printf("[wx] %s heap=%u\n", wxJob.ok ? "ok" : "fail", (unsigned)ESP.getFreeHeap());   // 診斷
     if (wxJob.ok) { wxNow = wxJob.w; wxUpdated = time(nullptr); wxNextTry = ms + WX_EVERY_MS; }
     else { wxNextTry = ms + WX_RETRY_MS; logLine("天氣更新失敗，5 分鐘後重試"); }
   }
@@ -712,8 +713,10 @@ static void printStatus() {
                 (unsigned)Buttons::readAvg(PIN_REAR), keys.rear.idle, keyName(keys.held()));
   if (climate.valid) Serial.printf("U6=%d.%dC %u%%  ", climate.tenthsC / 10, abs(climate.tenthsC % 10), climate.humidity);
   else Serial.print("U6=----  ");
-  Serial.printf("light=%umV(%s)  lvl=%u  heap=%u  net=%s%s ip=%s time=%s\n", (unsigned)photocell.lastMv,
-                photocell.detected ? "lit" : "dark", level, (unsigned)ESP.getFreeHeap(),
+  // heap = 目前可用 / min = 開機以來最低 / blk = 最大連續區塊 (診斷記憶體洩漏與碎片)；up = 開機分鐘數
+  Serial.printf("light=%umV(%s)  lvl=%u  heap=%u min=%u blk=%u up=%lum  net=%s%s ip=%s time=%s\n", (unsigned)photocell.lastMv,
+                photocell.detected ? "lit" : "dark", level, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap(),
+                (unsigned)ESP.getMaxAllocHeap(), (unsigned long)(millis() / 60000),
                 net.logic.mode == NetSetup::AP ? "AP-" : "STA", net.logic.mode == NetSetup::AP ? (net.logic.reason == NetSetup::NEW ? "new" : "lost") : "",
                 net.ip().c_str(), net.timeValid() ? "ok" : "-");
 }

@@ -194,6 +194,7 @@ private:
     if (e == ARDUINO_EVENT_WIFI_STA_GOT_IP) { evConnected = true; return; }
     if (e != ARDUINO_EVENT_WIFI_STA_DISCONNECTED) return;
     const uint8_t r = info.wifi_sta_disconnected.reason;
+    Serial.printf("[net] disconnected reason=%u heap=%u\n", (unsigned)r, (unsigned)ESP.getFreeHeap());   // 診斷：斷線原因與當下記憶體
     if (r == WIFI_REASON_ASSOC_LEAVE) return;            // 自己呼叫 WiFi.begin 換網路時的斷線，不算失敗
     NetSetup::Error err = NetSetup::ERR_NONE;
     if (r == WIFI_REASON_NO_AP_FOUND) err = NetSetup::ERR_NOTFOUND;
@@ -206,7 +207,7 @@ private:
   }
 
   void onOnline() {
-    Serial.printf("[net] online %s  ip=%s\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str());
+    Serial.printf("[net] online %s  ip=%s heap=%u\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), (unsigned)ESP.getFreeHeap());
     if (!ntpStarted) {
       sntp_set_time_sync_notification_cb([](struct timeval *) { ntpSynced() = true; });
       configTzTime(tzInfo, "pool.ntp.org", "time.google.com", "time.cloudflare.com");
