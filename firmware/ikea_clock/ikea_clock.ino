@@ -1033,13 +1033,6 @@ void loop() {
   if (Serial.available()) {
     const int c = Serial.read();
     if (c == 'f') { Serial.println("forget Wi-Fi, restarting"); net.forget(); delay(200); ESP.restart(); }
-    if (c == 'L') {                                // 測試：塞 100 行記錄 (長度與實際的穿插記錄相近)，重現記錄區變滿
-      static const char *const FILL[4] = {"穿插動畫：鬧鐘・俄羅斯方塊（排程）", "穿插動畫結束（播完）", "穿插動畫：怪獸提醒（怪獸需要照顧）", "穿插動畫：頻譜（整點）"};
-      static uint32_t filled = 0;
-      for (int i = 0; i < 100; i++, filled++) logBuf.add((uint32_t)time(nullptr), FILL[filled % 4]);
-      Serial.printf("[test] filled %u lines  heap=%u min=%u blk=%u\n", (unsigned)filled, (unsigned)ESP.getFreeHeap(),
-                    (unsigned)ESP.getMinFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
-    }
   }
 
   // 野生挑戰上門 (時鐘畫面)：立即插播怪獸提醒 (中斷一般穿插動畫)，每次挑戰只播一次

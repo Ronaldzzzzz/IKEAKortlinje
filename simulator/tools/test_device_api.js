@@ -194,18 +194,32 @@ test('settingsValidate', () => {
 });
 
 test('logRing', () => {
+  // 上限以實際佔用估算：每行 UTF-8 位元組 + LOG_LINE_OVERHEAD
   const log = DeviceApi.createLog(16384);
-  for (let i = 0; i < 400; i++) log.add(1000 + i, 'x'.repeat(50) + i);
-  const all = log.since(0);
-  const chars = all.lines.reduce((n, l) => n + l.text.length, 0);
-  assert.ok(chars <= 16384, 'chars ' + chars);
-  for (let i = 1; i < all.lines.length; i++) assert.equal(all.lines[i].seq, all.lines[i - 1].seq + 1);
-  assert.equal(all.next, 400);
-  assert.deepEqual(log.since(398).lines.map((l) => l.seq), [399, 400]);
+  const cost = (t) => Buffer.byteLength(t, 'utf8') + DeviceApi.LOG_LINE_OVERHEAD;
+  for (let i = 0; i < 400; i++) log.add(1000 + i, '穿插動畫：鬧鐘・俄羅斯方塊（排程）' + i);
+  const page = (n) => log.since(n);
+  // 逐批拿完 (一次最多 LOG_PAGE 行)
+  const got = [];
+  let next = 0;
+  for (let k = 0; k < 10; k++) { const r = page(next); got.push(...r.lines); if (!r.lines.length) break; assert.ok(r.lines.length <= DeviceApi.LOG_PAGE); next = r.next; }
+  assert.equal(DeviceApi.LOG_PAGE, 100);
+  const bytes = got.reduce((n, l) => n + cost(l.text), 0);
+  assert.ok(bytes <= 16384, 'bytes ' + bytes);
+  assert.ok(got.length > 150 && got.length < 250, 'lines ' + got.length);
+  for (let i = 1; i < got.length; i++) assert.equal(got[i].seq, got[i - 1].seq + 1);
+  assert.equal(got[got.length - 1].seq, 400);
+  const first = page(0);
+  assert.equal(first.lines.length, 100);
+  assert.equal(first.next, first.lines[99].seq, 'next = last returned seq when more remain');
+  assert.equal(page(398).next, 400);
+  assert.deepEqual(page(398).lines.map((l) => l.seq), [399, 400]);
+  assert.deepEqual(page(400), { lines: [], next: 400 });
   const { h, api } = mk();
   h.logSince = (n) => log.since(n);
   const tok = pair(h, api);
   assert.deepEqual(call(api, 'GET', '/api/log?since=399', null, tok).json.lines.map((l) => l.seq), [400]);
+  assert.equal(call(api, 'GET', '/api/log', null, tok).json.lines.length, 100);
 });
 
 test('testCommands', () => {
