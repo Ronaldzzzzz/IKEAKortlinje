@@ -293,14 +293,18 @@ L.push(`static const uint32_t TICKER_HASHES[] = {${tkHashes.join(', ')}};`);
 L.push('static const TickerRun TICKER_RUNS[] = {', ...tkRuns, '};');
 // 固定時刻：每秒狀態 = '0' + (能播 1 | 夜間 2 | 夜間不播 4)；跑兩天
 {
-  const list = [{ id: 1, at: '07:30' }, { id: 2, at: null }, { id: 4, at: '07:30' }, { id: 5, at: '23:10' }, { id: 3, at: '12:59' }];
+  // 23:50 測跨午夜補播；第二天 07:40 模擬一次紀錄遺失的重開機 (07:30 那兩則在 30 分鐘內 → 補播)
+  const list = [{ id: 1, at: '07:30' }, { id: 2, at: null }, { id: 4, at: '07:30' }, { id: 5, at: '23:10' }, { id: 3, at: '12:59' }, { id: 6, at: '23:50' }];
   let lcg2 = 777;
   const r2 = () => { lcg2 = (Math.imul(lcg2, 1103515245) + 12345) >>> 0; return lcg2 >>> 16; };
-  const st = I.createTickerClock(), ctxs = [], plays = [];
+  let st = I.createTickerClock();
+  const ctxs = [], plays = [];
   let v = 1;
-  const start = day0 + 6 * 3600;
+  const start = day0 + 6 * 3600, reboot = 86400 + 100 * 60;   // start + 1 天 1 小時 40 分 = 第二天 07:40
   for (let t = 0; t < 2 * 86400; t += 1) {
+    if (t === reboot) st = I.createTickerClock();
     if (r2() % 600 === 0) v = r2() % 8;
+    if (t >= reboot - 11 * 60 && t < reboot + 60) v = 1;          // 07:29 ~ 07:40 能播：07:30 播過、重開機後再補一次
     const sec = start + t, mod = Math.floor(sec / 60) % 1440, night = mod >= 23 * 60 || mod < 7 * 60;
     const c = (v & 1) | (night ? 2 : 0) | (v & 4);
     ctxs.push(String(c));
@@ -309,6 +313,7 @@ L.push('static const TickerRun TICKER_RUNS[] = {', ...tkRuns, '};');
   }
   L.push(`static const TickerTimeItem TICKER_TIMES[] = {${list.map((x) => `{${x.id}, ${x.at ? +x.at.slice(0, 2) * 60 + +x.at.slice(3) : -1}}`).join(', ')}};`);
   L.push(`static const int64_t TICKER_TIME_START = ${start}LL;`);
+  L.push(`static const int TICKER_TIME_REBOOT = ${reboot};`);
   L.push(`static const char TICKER_TIME_CTX[] = "${ctxs.join('')}";`);
   L.push(`static const char TICKER_TIME_PLAYS[] = "${plays.join(' ')}";`);
 }

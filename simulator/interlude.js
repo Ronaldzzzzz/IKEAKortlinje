@@ -823,18 +823,23 @@
       },
     };
   }
-  // 固定時刻：每秒呼叫。list = [{ id, at: 'HH:MM' | null }]；st = createTickerClock()；ctx = { canPlay, night, nightQuiet }
-  // 到該分鐘播一次 (每天)；不能播就等，但只補到該小時結束；夜間不播時略過。一次只回傳一則
-  function createTickerClock() { return { last: {} }; }
+  // 固定時刻：每秒呼叫。list = [{ id, at: 'HH:MM' | null }]；st = createTickerClock(saved)；ctx = { canPlay, night, nightQuiet }
+  // 到該分鐘播一次 (每天)；不能播就等，但只補到設定時刻後 30 分鐘 (可跨整點 / 午夜)；夜間不播時略過。一次只回傳一則
+  // st.last[id] = 這次時刻的「當地分鐘數」(哪一天的哪個時刻)，已播或已略過；改變時 st.dirty = true，呼叫端存檔 (重開機不重播)
+  const TICKER_CATCHUP_MIN = 30;
+  function createTickerClock(saved) { return { last: Object.assign({}, saved || {}), dirty: false }; }
   function tickerTimeTick(list, st, localSec, ctx) {
-    const day = Math.floor(localSec / 86400), mod = Math.floor(localSec / 60) % 1440;
+    const nowMin = Math.floor(localSec / 60), mod = ((nowMin % 1440) + 1440) % 1440;
     for (const it of list) {
-      if (!it.at || st.last[it.id] === day) continue;
+      if (!it.at) continue;
       const atMin = +it.at.slice(0, 2) * 60 + +it.at.slice(3, 5);
-      if (mod < atMin || Math.floor(mod / 60) !== Math.floor(atMin / 60)) continue;
-      if (ctx.night && ctx.nightQuiet) { st.last[it.id] = day; continue; }
+      const after = (mod - atMin + 1440) % 1440;              // 設定時刻後第幾分鐘
+      if (after >= TICKER_CATCHUP_MIN) continue;
+      const occ = nowMin - after;                             // 這次時刻 (當地分鐘數)
+      if (st.last[it.id] === occ) continue;
+      if (ctx.night && ctx.nightQuiet) { st.last[it.id] = occ; st.dirty = true; continue; }
       if (!ctx.canPlay) return null;
-      st.last[it.id] = day;
+      st.last[it.id] = occ; st.dirty = true;
       return `ticker:${it.id}`;
     }
     return null;

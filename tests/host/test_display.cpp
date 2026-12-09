@@ -336,6 +336,7 @@ int main() {
     for (int i = 0; i < nItems; i++) items[i] = {(uint16_t)TICKER_TIMES[i].id, (int16_t)TICKER_TIMES[i].atMin};
     std::string plays;
     for (int t = 0; TICKER_TIME_CTX[t]; t++) {
+      if (t == TICKER_TIME_REBOOT) st = Interlude::TickerClock();   // 重開機且紀錄遺失
       const int c = TICKER_TIME_CTX[t] - '0';
       const int id = Interlude::tickerTimeTick(items, nItems, st, TICKER_TIME_START + t, {(c & 1) != 0, (c & 2) != 0, (c & 4) != 0});
       if (id >= 0) { if (!plays.empty()) plays += ' '; plays += std::to_string(t) + ":" + std::to_string(id - Interlude::TICKER_BASE); }

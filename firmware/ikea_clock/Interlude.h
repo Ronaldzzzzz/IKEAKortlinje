@@ -990,23 +990,35 @@ private:
   uint32_t elapsed_ = 0, duration_ = 0;
 };
 
-// 固定時刻：每秒呼叫。到該分鐘播一次 (每天)；不能播就等，但只補到該小時結束；夜間不播時略過。回傳 TICKER_BASE + id 或 -1
+// 固定時刻：每秒呼叫。到該分鐘播一次 (每天)；不能播就等，但只補到設定時刻後 30 分鐘 (可跨整點 / 午夜)；夜間不播時略過。
+// 回傳 TICKER_BASE + id 或 -1。st.occ = 這次時刻的當地分鐘數 (已播或已略過)；改變時 dirty = true，主程式存進 NVS (重開機不重播)
+static const int TICKER_CATCHUP_MIN = 30;
 struct TickerTime { uint16_t id; int16_t atMin; };            // atMin = -1 表示沒設定
-struct TickerClock { int n = 0; uint16_t id[8]; int64_t day[8]; };
+struct TickerClock { int32_t n = 0; uint16_t id[8] = {}; int64_t occ[8] = {}; bool dirty = false; };
 struct TickerCtx { bool canPlay, night, nightQuiet; };
 inline int tickerTimeTick(const TickerTime *list, int nList, TickerClock &st, int64_t localSec, const TickerCtx &ctx) {
-  const int64_t day = localSec / 86400;
-  const int mod = (int)((localSec / 60) % 1440);
+  const int64_t nowMin = localSec / 60;
+  const int mod = (int)(((nowMin % 1440) + 1440) % 1440);
   for (int i = 0; i < nList; i++) {
     const TickerTime &it = list[i];
     if (it.atMin < 0) continue;
+    const int after = (mod - it.atMin + 1440) % 1440;             // 設定時刻後第幾分鐘
+    if (after >= TICKER_CATCHUP_MIN) continue;
+    const int64_t occ = nowMin - after;                           // 這次時刻 (當地分鐘數)
     int slot = -1;
     for (int k = 0; k < st.n; k++) if (st.id[k] == it.id) slot = k;
-    if (slot >= 0 && st.day[slot] == day) continue;
-    if (mod < it.atMin || mod / 60 != it.atMin / 60) continue;
+    if (slot >= 0 && st.occ[slot] == occ) continue;
     if (!(ctx.night && ctx.nightQuiet) && !ctx.canPlay) return -1;
-    if (slot < 0) { if (st.n >= 8) continue; slot = st.n++; st.id[slot] = it.id; }
-    st.day[slot] = day;
+    if (slot < 0) {
+      if (st.n < 8) slot = st.n++;
+      else {                                                      // 滿了：換掉最舊的 (通常是已刪除的跑馬燈)
+        slot = 0;
+        for (int k = 1; k < 8; k++) if (st.occ[k] < st.occ[slot]) slot = k;
+      }
+      st.id[slot] = it.id;
+    }
+    st.occ[slot] = occ;
+    st.dirty = true;
     if (ctx.night && ctx.nightQuiet) continue;
     return TICKER_BASE + it.id;
   }

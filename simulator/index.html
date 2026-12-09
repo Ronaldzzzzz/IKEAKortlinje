@@ -4424,7 +4424,9 @@
       const need = monStage() > 0 && monHasNeed();
       if (Interlude.petReminderTick(on, petRem, localSec, { need, sleeping: monSleeping(), canPlay: !interludePlayer && !pairing })) startInterlude('petCall', '怪獸需要照顧');
     }
-    const tickerClock = Interlude.createTickerClock();
+    // 固定時刻的「已播」紀錄存檔：重新整理 (= 重開機) 不重播，30 分鐘內沒播過才補播
+    const TICKER_CLOCK_KEY = 'kortlinje_ticker_clock_v1';
+    const tickerClock = Interlude.createTickerClock((() => { try { return JSON.parse(localStorage.getItem(TICKER_CLOCK_KEY) || '{}'); } catch (e) { return {}; } })());
     function interludeTick(localSec) {
       petClockTick(localSec);
       if (localSec === ilLastSec) return;
@@ -4435,6 +4437,12 @@
       const pairing = pairCode && pairCode.untilMs > performance.now();
       const tid = Interlude.tickerTimeTick(DEVICE.tickers(), tickerClock, localSec,
         { canPlay: !interludePlayer && !pairing, night: isNightDim(localSec), nightQuiet: SIM_SETTINGS.interlude.nightQuiet });
+      if (tickerClock.dirty) {
+        tickerClock.dirty = false;
+        const keep = {};
+        for (const t of DEVICE.tickers()) if (tickerClock.last[t.id] !== undefined) keep[t.id] = tickerClock.last[t.id];
+        try { localStorage.setItem(TICKER_CLOCK_KEY, JSON.stringify(keep)); } catch (e) { /* 忽略 */ }
+      }
       if (tid) { startInterlude(tid, '固定時刻'); updateInterludeUi(localSec); return; }
       const id = Interlude.scheduleTick(SIM_SETTINGS.interlude, ilSched, localSec,
         { canPlay: !busy, night: isNightDim(localSec), hasMonster: !!MON, works: DEVICE.works().map((w) => w.id), tickers: DEVICE.tickers().map((t) => t.id) }, ilRng);
