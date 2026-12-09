@@ -34,6 +34,8 @@
 #include <sys/time.h>
 #include "esp_system.h"
 #include "esp_random.h"
+#include "esp_heap_caps.h"
+#include "esp_attr.h"
 #include "esp_ota_ops.h"
 #include "nvs.h"
 #include <Preferences.h>
@@ -71,6 +73,10 @@ static uint8_t frame[ClockFace::N];
 static ClockFace::Style style = ClockFace::HYBRID;
 static uint8_t level = 5;                      // 顯示亮度 0..7 = 設定的 brightness 1..8
 static esp_reset_reason_t resetWhy;
+// 當機前的記憶體快照：放在重開機不清除的 RTC 記憶體，每 2 秒更新；不正常重開 (PANIC / 看門狗) 後寫進記錄
+struct CrashTrace { uint32_t magic, upSec, heap, minHeap, blk; };
+static const uint32_t TRACE_MAGIC = 0x4B4C4D31;   // "KLM1"
+RTC_NOINIT_ATTR static CrashTrace rtcTrace;
 static uint32_t ntpLast = 0;
 
 // ---------- 設定 (JSON 存 NVS；鍵與模擬器 SIM_SETTINGS 相同，鬧鐘全域設定另存在 AlarmSchedule) ----------
@@ -707,6 +713,7 @@ static void pushFrame() {
 }
 
 static void printStatus() {
+  rtcTrace = {TRACE_MAGIC, millis() / 1000, ESP.getFreeHeap(), ESP.getMinFreeHeap(), ESP.getMaxAllocHeap()};
   const ClockFace::Time t = now();
   Serial.printf("%02d:%02d:%02d  top=%4u(idle %4d) rear=%4u(idle %4d) held=%s  ",
                 t.h, t.m, t.s, (unsigned)Buttons::readAvg(PIN_TOP), keys.top.idle,
@@ -854,8 +861,18 @@ void setup() {
   api.begin();
   net.authorizer = [](const String &token) { return api.authorize(token.c_str()) >= 0; };
   net.apiHandler = [](const String &method, const String &path, const String &body, const String &token, String &json) {
+    // 診斷：/api/log 從開始處理到 JSON 字串組好為止，可用記憶體最低掉到多少
+    const bool isLog = path.startsWith("/api/log");
+    const uint32_t before = ESP.getFreeHeap();
+    if (isLog) heap_caps_monitor_local_minimum_free_size_start();
     DeviceApi::Response r = api.handle(method.c_str(), path.c_str(), body.c_str(), token.c_str());
     json = MiniJson::dump(r.json).c_str();
+    if (isLog) {
+      const uint32_t low = heap_caps_get_minimum_free_size(MALLOC_CAP_DEFAULT);
+      heap_caps_monitor_local_minimum_free_size_stop();
+      Serial.printf("[api] %s status=%d json=%u heap=%u low=%u (used %u)\n", path.c_str(), r.status, (unsigned)json.length(),
+                    (unsigned)before, (unsigned)low, (unsigned)(before - low));
+    }
     return r.status;
   };
   // OTA：WebServer 把 .bin 一段段交給 Update；檢查與狀態都在 DeviceApi (與模擬器相同)
@@ -901,6 +918,14 @@ void setup() {
     return r.status;
   };
   apiHost.log("時鐘開機");
+  if (rtcTrace.magic == TRACE_MAGIC && (resetWhy == ESP_RST_PANIC || resetWhy == ESP_RST_INT_WDT || resetWhy == ESP_RST_TASK_WDT ||
+                                         resetWhy == ESP_RST_WDT)) {
+    char b[160];
+    snprintf(b, sizeof(b), "上次當機前：可用 %u KB、最低 %u KB、最大區塊 %u KB、已開機 %u 分", (unsigned)(rtcTrace.heap / 1024),
+             (unsigned)(rtcTrace.minHeap / 1024), (unsigned)(rtcTrace.blk / 1024), (unsigned)(rtcTrace.upSec / 60));
+    apiHost.log(b);
+  }
+  rtcTrace.magic = 0;
   if (apiHost.prefs.isKey("otaName")) {           // 上一次 OTA 完成後的第一次開機
     api.otaBooted(apiHost.prefs.getString("otaName", "").c_str());
     apiHost.prefs.remove("otaName");
@@ -1008,6 +1033,13 @@ void loop() {
   if (Serial.available()) {
     const int c = Serial.read();
     if (c == 'f') { Serial.println("forget Wi-Fi, restarting"); net.forget(); delay(200); ESP.restart(); }
+    if (c == 'L') {                                // 測試：塞 100 行記錄 (長度與實際的穿插記錄相近)，重現記錄區變滿
+      static const char *const FILL[4] = {"穿插動畫：鬧鐘・俄羅斯方塊（排程）", "穿插動畫結束（播完）", "穿插動畫：怪獸提醒（怪獸需要照顧）", "穿插動畫：頻譜（整點）"};
+      static uint32_t filled = 0;
+      for (int i = 0; i < 100; i++, filled++) logBuf.add((uint32_t)time(nullptr), FILL[filled % 4]);
+      Serial.printf("[test] filled %u lines  heap=%u min=%u blk=%u\n", (unsigned)filled, (unsigned)ESP.getFreeHeap(),
+                    (unsigned)ESP.getMinFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+    }
   }
 
   // 野生挑戰上門 (時鐘畫面)：立即插播怪獸提醒 (中斷一般穿插動畫)，每次挑戰只播一次
