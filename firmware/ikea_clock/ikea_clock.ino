@@ -296,7 +296,9 @@ static bool wxGet(const char *path, std::string &body) {
   body = resp.substr(h + 4);
   return true;
 }
-static void wxTask(void *) {
+// 抓資料與解析放在獨立函式：body 與 JSON 在函式返回時釋放。
+// 直接寫在 wxTask 裡會漏記憶體：vTaskDelete(nullptr) 不會返回，區域變數的解構子永遠不會執行
+static void wxFetch() {
   wxJob.ok = false;
   std::string body;
   if (wxGet(wxJob.path, body)) {
@@ -314,6 +316,9 @@ static void wxTask(void *) {
       }
     }
   }
+}
+static void wxTask(void *) {
+  wxFetch();
   wxJob.done = true;
   wxJob.running = false;
   vTaskDelete(nullptr);
