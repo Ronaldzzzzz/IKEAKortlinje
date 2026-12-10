@@ -54,7 +54,7 @@
 #include "RetroAlarms.h"
 #include "Tamagotchi.h"
 
-static const char *FW_VERSION = "v0.3";   // 發佈時改成版本號並打 git tag；之後的開發版寫下一版加 -dev (見 CLAUDE.md)
+static const char *FW_VERSION = "v0.4-dev";   // 發佈時改成版本號並打 git tag；之後的開發版寫下一版加 -dev (見 CLAUDE.md)
 
 using namespace Kortlinje;
 
