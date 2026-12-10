@@ -6,12 +6,12 @@ Add a tiny **Seeed XIAO ESP32-C6** to IKEA's KORTLINJE dot-matrix LED alarm cloc
 
 This project was inspired by kobebeefg's [`ikea-clock-lab`](https://github.com/kobebeefg/ikea-clock-lab) and draws on the hardware research in [`VIPnytt/Kortlinje`](https://github.com/VIPnytt/Kortlinje); in the end I decided to build it again my own way.
 
-> **Status**: every feature can already be tried in the browser first. The clock has been fully modded, and the main firmware is being ported step by step:
+> **Status**: latest firmware **[v0.3](https://github.com/Ronaldzzzzz/IKEAKortlinje/releases/latest)** (2026-12-10). Every feature can be tried in the browser first; the clock has been fully modded and the main firmware runs stably for long periods:
 >
 > | Status | Features |
 > |:--|:--|
-> | ✅ Works on the clock | Clock styles, brightness, all 8 buttons, buzzer, temperature / humidity, Wi-Fi setup hotspot and automatic time sync, phone settings page and pairing, alarms (themed animations, snooze, twist ending, missed-alarm hint), interlude animations, doodles and custom animations, tickers, pixel monster |
-> | 🚧 Being ported | Wireless updates (done, awaiting a check on the clock), automatic dimming by ambient light |
+> | ✅ Works on the clock | Clock styles, brightness, all 8 buttons, buzzer, temperature / humidity, Wi-Fi setup hotspot and automatic time sync, phone settings page and pairing, alarms (themed animations, snooze, twist ending, missed-alarm hint), interlude animations, doodles and custom animations, tickers, pixel monster, weather, wireless updates |
+> | 🚧 Being ported | Automatic dimming by ambient light (waiting on hardware) |
 
 Beyond the clock itself, it adds plenty of animations and effects: when the alarm goes off it plays one of 13 pixel animations paying tribute to classic games, and the rest of the time it is home to an original pixel monster you can raise.
 
@@ -38,7 +38,7 @@ See the **[screen gallery](docs/GALLERY.en.md)** for animated previews of what r
 * **Weather and indoor climate**: in clock mode, press the top SNOOZE button to step through the date, the weekday, the weather (icon, temperature and today's chance of rain) and the indoor temperature / humidity. Weather comes from Open-Meteo; just search for your city on the settings page, no sign-up needed.
 * **Silent mode**: hold the top ALARM button for 2 seconds (or switch it on the settings page) and nothing makes a sound except the boot beep and alarms; the side ZZ lamp stays on as a reminder.
 * **Phone settings page**: open it in any browser on the same Wi-Fi to manage alarms, check on the monster, and set brightness and time zone. No app to install. The first time, pair by typing the 6-digit code shown on the clock; there is no password.
-* **Wireless updates (OTA)**: once the case is closed, later updates go over Wi-Fi: upload them on the **Update** tab of the settings page, so you never open it again. If an update fails, the clock keeps running the current version.
+* **Wireless updates (OTA)**: once the case is closed, later updates go over Wi-Fi: upload them on the **Update** tab of the settings page, so you never open it again. If an update fails, the clock keeps running the current version. Firmware files (`.bin`, with SHA-256 checksums) are on [Releases](https://github.com/Ronaldzzzzz/IKEAKortlinje/releases/latest).
 
 ## Try it in the browser (no hardware needed)
 
@@ -91,7 +91,7 @@ This project is developed with the help of AI (Anthropic Claude): the spec discu
 * **Unofficial project**: this project is not affiliated with, endorsed or sponsored by IKEA. KORTLINJE is the name of an IKEA product.
 * **Game tributes**: the alarm themes are original 42×9 dot-matrix tributes to classic games and use no original assets. Game names mentioned here (such as Pac-Man, Super Mario, Pokémon, Space Invaders, Tetris, Flappy Bird and the Chrome offline dinosaur game) and related trademarks belong to their respective owners, who are not connected to this project. The pixel monsters are entirely original.
 * **Modify at your own risk**: opening the case and soldering voids the warranty and can damage the device or cause electric shock, short circuits or burns. Work with the power disconnected and judge your own skills and the risks. The author accepts no liability for any loss resulting from following this project.
-* The firmware is still in development; no release has been published yet.
+* The firmware is still in active development; see the [CHANGELOG](CHANGELOG.md) (in Chinese) for what changed in each version.
 
 ## License
 

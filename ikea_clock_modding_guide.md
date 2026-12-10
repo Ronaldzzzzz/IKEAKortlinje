@@ -7,7 +7,7 @@
 想要接線最少的做法，可以參考 [`Pixel-Propeller/FLYGLINJE`](https://github.com/Pixel-Propeller/FLYGLINJE)（ESP32 DevKit，[接線說明](https://github.com/Pixel-Propeller/FLYGLINJE/blob/main/docs/wiring.md)）：保留 `U3`、顯示線直接接 ESP32、外接溫濕度模組，沒有光感。和本指南的差異見第五步「要不要用電位轉換模組」。
 
 > [!IMPORTANT]
-> **實機驗證進度**：我在自己的機器上已焊接完成，並用硬體測試韌體（`firmware/hwtest/`）確認顯示、8 顆按鍵、蜂鳴器、溫濕度與 Wi-Fi 都正常；光感的上拉電阻待補裝驗證。正式韌體的時鐘、配網、鬧鐘、手機設定頁、作品 / 跑馬燈與怪獸模式已在實機上運作，無線更新已完成、待實機確認。本文中標示「我的機器實測」的數值僅供參考，各批次可能不同。照片都是改裝時拍的；圖上的編號與標籤對照各圖下方的表格。上游的接線圖請直接對照 [VIPnytt wiki](https://github.com/VIPnytt/Kortlinje/wiki)。改裝風險請見 `README.md` 的免責聲明。
+> **實機驗證進度**：我在自己的機器上已焊接完成，並用硬體測試韌體（`firmware/hwtest/`）確認顯示、8 顆按鍵、蜂鳴器、溫濕度與 Wi-Fi 都正常；光感的上拉電阻待補裝驗證。正式韌體的時鐘、配網、鬧鐘、手機設定頁、作品 / 跑馬燈與怪獸模式已在實機上運作，無線更新也已在實機上使用。本文中標示「我的機器實測」的數值僅供參考，各批次可能不同。照片都是改裝時拍的；圖上的編號與標籤對照各圖下方的表格。上游的接線圖請直接對照 [VIPnytt wiki](https://github.com/VIPnytt/Kortlinje/wiki)。改裝風險請見 `README.md` 的免責聲明。
 
 ---
 
