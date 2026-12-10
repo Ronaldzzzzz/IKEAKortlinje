@@ -39,17 +39,25 @@
     (root.crypto || globalThis.crypto).getRandomValues(a);
     return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
   }
-  // Log 環形緩衝：以字元數近似 bytes，超過上限從最舊的丟掉；seq 從 1 遞增
+  // Log 環形緩衝：上限以實際佔用估算 (每行 UTF-8 位元組 + LOG_LINE_OVERHEAD)，超過從最舊的丟掉；seq 從 1 遞增
+  // since(n) 一次最多回 LOG_PAGE 行；next = 這次最後一行的 seq (沒有更多時就是最新的 seq)
+  const LOG_LINE_OVERHEAD = 48, LOG_PAGE = 100;
+  const utf8Len = (t) => { let n = 0; for (const ch of t) { const c = ch.codePointAt(0); n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; } return n; };
   function createLog(limit) {
     const lines = [];
-    let seq = 0, chars = 0;
+    let seq = 0, bytes = 0;
+    const cost = (l) => utf8Len(l.text) + LOG_LINE_OVERHEAD;
     return {
       add(t, text) {
-        lines.push({ seq: ++seq, t, text });
-        chars += text.length;
-        while (chars > limit && lines.length > 1) chars -= lines.shift().text.length;
+        const l = { seq: ++seq, t, text };
+        lines.push(l);
+        bytes += cost(l);
+        while (bytes > limit && lines.length > 1) bytes -= cost(lines.shift());
       },
-      since(n) { return { lines: lines.filter((l) => l.seq > n), next: seq }; },
+      since(n) {
+        const out = lines.filter((l) => l.seq > n).slice(0, LOG_PAGE);
+        return { lines: out, next: out.length === LOG_PAGE ? out[LOG_PAGE - 1].seq : seq };
+      },
     };
   }
 
@@ -503,7 +511,7 @@
     return { handle, cancelPair, works: () => works, tickers: () => tickers };
   }
 
-  const api = { create, createLog, validateSettings, validateDisplay, THEMES, CLOCK_STYLES };
+  const api = { create, createLog, LOG_LINE_OVERHEAD, LOG_PAGE, validateSettings, validateDisplay, THEMES, CLOCK_STYLES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DeviceApi = api;
 })(typeof window !== 'undefined' ? window : globalThis);

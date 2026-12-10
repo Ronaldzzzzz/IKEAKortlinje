@@ -73,6 +73,7 @@ int main() {
       if (kind == "ap") { host.ap = s.tok != 0; continue; }
       host.t += s.dt;
       if (kind == "key") { api.cancelPair("按鍵"); continue; }
+      if (kind == "logs") { for (int k = 0; k < s.tok; k++) host.logBuf.add(host.t, "測試 \"引號\" \\ 行" + std::to_string(k)); continue; }
       const std::string body = replaceAll(replaceAll(s.body, "\"$code\"", "\"" + host.code + "\""), "\"$key\"", "\"" + key + "\"");
       const std::string token = s.tok == -1 ? "" : s.tok == -2 ? "deadbeefdeadbeefdeadbeefdeadbeef" : (s.tok < (int)toks.size() ? toks[s.tok] : "");
       DeviceApi::Response r = api.handle(s.method, s.path, body, token);

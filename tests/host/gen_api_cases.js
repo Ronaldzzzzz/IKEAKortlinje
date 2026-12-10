@@ -55,6 +55,8 @@ function run(steps) {
     const [kind] = s;
     if (kind === 'ap') { ap = s[1]; out.push({ kind, method: '', path: '', body: '', tok: s[1] ? 1 : 0, dt: 0, status: 0, json: '' }); continue; }
     if (kind === 'key') { now += s[1]; api.cancelPair('按鍵'); out.push({ kind, method: '', path: '', body: '', tok: 0, dt: s[1], status: 0, json: '' }); continue; }
+    // logs：直接寫 N 行記錄 (含中文、引號、反斜線)，測記錄區上限與 /api/log 分批
+    if (kind === 'logs') { for (let i = 0; i < s[1]; i++) LOG.add(now, `測試 "引號" \\ 行${i}`); out.push({ kind, method: '', path: '', body: '', tok: s[1], dt: 0, status: 0, json: '' }); continue; }
     const [, method, p, body, tok, dt = 0] = s;
     now += dt;
     const bodyText = body == null ? '' : JSON.stringify(body);
@@ -163,6 +165,15 @@ const cases = {
     ['req', 'GET', '/api/log', null, 1],
     ['req', 'GET', '/api/log?since=5', null, 1],
     ['req', 'GET', '/api/log?x=1&since=3', null, 1],
+  ],
+  log_paging: [
+    ...pairSteps('PC'),
+    ['logs', 450],
+    ['req', 'GET', '/api/log', null, 0],
+    ['req', 'GET', '/api/log?since=300', null, 0],
+    ['req', 'GET', '/api/log?since=420', null, 0],
+    ['req', 'GET', '/api/log?since=452', null, 0],
+    ['req', 'GET', '/api/log?since=999', null, 0],
   ],
   cancel_expire: [
     ['req', 'POST', '/api/pair/start', null, null],

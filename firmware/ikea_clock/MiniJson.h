@@ -14,7 +14,8 @@
 
 namespace MiniJson {
 
-enum Type : uint8_t { T_NULL, T_BOOL, T_NUM, T_STR, T_ARR, T_OBJ };
+// T_RAW：已經組好的 JSON 文字 (s)，輸出時原樣放入；用在大量資料 (例如記錄)，省下逐項建物件的記憶體
+enum Type : uint8_t { T_NULL, T_BOOL, T_NUM, T_STR, T_ARR, T_OBJ, T_RAW };
 
 struct Value {
   Type type = T_NULL;
@@ -31,6 +32,7 @@ struct Value {
   static Value str(const std::string &v) { Value x; x.type = T_STR; x.s = v; return x; }
   static Value array() { Value x; x.type = T_ARR; return x; }
   static Value object() { Value x; x.type = T_OBJ; return x; }
+  static Value raw(std::string json) { Value x; x.type = T_RAW; x.s = std::move(json); return x; }
 
   bool isNull() const { return type == T_NULL; }
   bool isBool() const { return type == T_BOOL; }
@@ -103,6 +105,7 @@ inline void dump(std::string &o, const Value &v) {
     case T_BOOL: o += v.b ? "true" : "false"; break;
     case T_NUM: o += numberToString(v.n); break;
     case T_STR: dumpString(o, v.s); break;
+    case T_RAW: o += v.s; break;
     case T_ARR:
       o += '[';
       for (size_t i = 0; i < v.arr.size(); i++) { if (i) o += ','; dump(o, v.arr[i]); }
@@ -263,6 +266,12 @@ inline bool parse(const std::string &t, Value &out) { return parse(t.data(), t.s
 
 // 深度比較 (物件不看鍵的順序)
 inline bool equal(const Value &a, const Value &b) {
+  if (a.type == T_RAW || b.type == T_RAW) {         // 已組好的 JSON：解析後再比 (只有測試會用到)
+    Value pa, pb;
+    if (a.type == T_RAW) { if (!parse(a.s, pa)) return false; } else pa = a;
+    if (b.type == T_RAW) { if (!parse(b.s, pb)) return false; } else pb = b;
+    return equal(pa, pb);
+  }
   if (a.type != b.type) return false;
   switch (a.type) {
     case T_NULL: return true;
@@ -277,6 +286,7 @@ inline bool equal(const Value &a, const Value &b) {
       if (a.obj.size() != b.obj.size()) return false;
       for (const auto &p : a.obj) { const Value *o = b.get(p.first.c_str()); if (!o || !equal(p.second, *o)) return false; }
       return true;
+    case T_RAW: return false;
   }
   return false;
 }

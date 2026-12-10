@@ -34,6 +34,8 @@
 #include <sys/time.h>
 #include "esp_system.h"
 #include "esp_random.h"
+#include "esp_heap_caps.h"
+#include "esp_attr.h"
 #include "esp_ota_ops.h"
 #include "nvs.h"
 #include <Preferences.h>
@@ -71,6 +73,10 @@ static uint8_t frame[ClockFace::N];
 static ClockFace::Style style = ClockFace::HYBRID;
 static uint8_t level = 5;                      // 顯示亮度 0..7 = 設定的 brightness 1..8
 static esp_reset_reason_t resetWhy;
+// 當機前的記憶體快照：放在重開機不清除的 RTC 記憶體，每 2 秒更新；不正常重開 (PANIC / 看門狗) 後寫進記錄
+struct CrashTrace { uint32_t magic, upSec, heap, minHeap, blk; };
+static const uint32_t TRACE_MAGIC = 0x4B4C4D31;   // "KLM1"
+RTC_NOINIT_ATTR static CrashTrace rtcTrace;
 static uint32_t ntpLast = 0;
 
 // ---------- 設定 (JSON 存 NVS；鍵與模擬器 SIM_SETTINGS 相同，鬧鐘全域設定另存在 AlarmSchedule) ----------
@@ -296,7 +302,9 @@ static bool wxGet(const char *path, std::string &body) {
   body = resp.substr(h + 4);
   return true;
 }
-static void wxTask(void *) {
+// 抓資料與解析放在獨立函式：body 與 JSON 在函式返回時釋放。
+// 直接寫在 wxTask 裡會漏記憶體：vTaskDelete(nullptr) 不會返回，區域變數的解構子永遠不會執行
+static void wxFetch() {
   wxJob.ok = false;
   std::string body;
   if (wxGet(wxJob.path, body)) {
@@ -314,6 +322,9 @@ static void wxTask(void *) {
       }
     }
   }
+}
+static void wxTask(void *) {
+  wxFetch();
   wxJob.done = true;
   wxJob.running = false;
   vTaskDelete(nullptr);
@@ -322,6 +333,7 @@ static const Value *wxPlace() { const Value *w = settings.get("weather"); return
 static void wxTick(uint32_t ms) {
   if (wxJob.done) {
     wxJob.done = false;
+    Serial.printf("[wx] %s heap=%u\n", wxJob.ok ? "ok" : "fail", (unsigned)ESP.getFreeHeap());   // 診斷
     if (wxJob.ok) { wxNow = wxJob.w; wxUpdated = time(nullptr); wxNextTry = ms + WX_EVERY_MS; }
     else { wxNextTry = ms + WX_RETRY_MS; logLine("天氣更新失敗，5 分鐘後重試"); }
   }
@@ -701,14 +713,17 @@ static void pushFrame() {
 }
 
 static void printStatus() {
+  rtcTrace = {TRACE_MAGIC, millis() / 1000, ESP.getFreeHeap(), ESP.getMinFreeHeap(), ESP.getMaxAllocHeap()};
   const ClockFace::Time t = now();
   Serial.printf("%02d:%02d:%02d  top=%4u(idle %4d) rear=%4u(idle %4d) held=%s  ",
                 t.h, t.m, t.s, (unsigned)Buttons::readAvg(PIN_TOP), keys.top.idle,
                 (unsigned)Buttons::readAvg(PIN_REAR), keys.rear.idle, keyName(keys.held()));
   if (climate.valid) Serial.printf("U6=%d.%dC %u%%  ", climate.tenthsC / 10, abs(climate.tenthsC % 10), climate.humidity);
   else Serial.print("U6=----  ");
-  Serial.printf("light=%umV(%s)  lvl=%u  heap=%u  net=%s%s ip=%s time=%s\n", (unsigned)photocell.lastMv,
-                photocell.detected ? "lit" : "dark", level, (unsigned)ESP.getFreeHeap(),
+  // heap = 目前可用 / min = 開機以來最低 / blk = 最大連續區塊 (診斷記憶體洩漏與碎片)；up = 開機分鐘數
+  Serial.printf("light=%umV(%s)  lvl=%u  heap=%u min=%u blk=%u up=%lum  net=%s%s ip=%s time=%s\n", (unsigned)photocell.lastMv,
+                photocell.detected ? "lit" : "dark", level, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap(),
+                (unsigned)ESP.getMaxAllocHeap(), (unsigned long)(millis() / 60000),
                 net.logic.mode == NetSetup::AP ? "AP-" : "STA", net.logic.mode == NetSetup::AP ? (net.logic.reason == NetSetup::NEW ? "new" : "lost") : "",
                 net.ip().c_str(), net.timeValid() ? "ok" : "-");
 }
@@ -846,8 +861,18 @@ void setup() {
   api.begin();
   net.authorizer = [](const String &token) { return api.authorize(token.c_str()) >= 0; };
   net.apiHandler = [](const String &method, const String &path, const String &body, const String &token, String &json) {
+    // 診斷：/api/log 從開始處理到 JSON 字串組好為止，可用記憶體最低掉到多少
+    const bool isLog = path.startsWith("/api/log");
+    const uint32_t before = ESP.getFreeHeap();
+    if (isLog) heap_caps_monitor_local_minimum_free_size_start();
     DeviceApi::Response r = api.handle(method.c_str(), path.c_str(), body.c_str(), token.c_str());
     json = MiniJson::dump(r.json).c_str();
+    if (isLog) {
+      const uint32_t low = heap_caps_get_minimum_free_size(MALLOC_CAP_DEFAULT);
+      heap_caps_monitor_local_minimum_free_size_stop();
+      Serial.printf("[api] %s status=%d json=%u heap=%u low=%u (used %u)\n", path.c_str(), r.status, (unsigned)json.length(),
+                    (unsigned)before, (unsigned)low, (unsigned)(before - low));
+    }
     return r.status;
   };
   // OTA：WebServer 把 .bin 一段段交給 Update；檢查與狀態都在 DeviceApi (與模擬器相同)
@@ -893,6 +918,14 @@ void setup() {
     return r.status;
   };
   apiHost.log("時鐘開機");
+  if (rtcTrace.magic == TRACE_MAGIC && (resetWhy == ESP_RST_PANIC || resetWhy == ESP_RST_INT_WDT || resetWhy == ESP_RST_TASK_WDT ||
+                                         resetWhy == ESP_RST_WDT)) {
+    char b[160];
+    snprintf(b, sizeof(b), "上次當機前：可用 %u KB、最低 %u KB、最大區塊 %u KB、已開機 %u 分", (unsigned)(rtcTrace.heap / 1024),
+             (unsigned)(rtcTrace.minHeap / 1024), (unsigned)(rtcTrace.blk / 1024), (unsigned)(rtcTrace.upSec / 60));
+    apiHost.log(b);
+  }
+  rtcTrace.magic = 0;
   if (apiHost.prefs.isKey("otaName")) {           // 上一次 OTA 完成後的第一次開機
     api.otaBooted(apiHost.prefs.getString("otaName", "").c_str());
     apiHost.prefs.remove("otaName");

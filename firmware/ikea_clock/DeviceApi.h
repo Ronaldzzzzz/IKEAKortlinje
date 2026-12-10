@@ -48,30 +48,43 @@ inline Response ok() { Value v = Value::object(); v.set("ok", Value::boolean(tru
 inline Response fail(int status, const char *err) { Value v = Value::object(); v.set("error", Value::str(err)); return {status, v}; }
 
 // ---------- Log 環形緩衝 (createLog)：以 UTF-16 字元數近似，超過上限從最舊的丟掉；seq 從 1 遞增 ----------
+// 記錄環形緩衝 (模擬器 createLog)：上限以實際佔用估算 = 每行 UTF-8 位元組 + LOG_LINE_OVERHEAD；seq 從 1 遞增
+// since(n) 一次最多回 LOG_PAGE 行，直接組出 JSON 文字 (逐行建 Value 物件時 300 行就要 240 KB 以上，實機當機)
+static const size_t LOG_LINE_OVERHEAD = 48, LOG_PAGE = 100;
 class LogBuffer {
 public:
   explicit LogBuffer(size_t limit) : limit(limit) {}
   void add(uint32_t t, const std::string &text) {
     lines.push_back({++seq, t, text});
-    chars += MiniJson::utf16Len(text);
-    while (chars > limit && lines.size() > 1) { chars -= MiniJson::utf16Len(lines.front().text); lines.erase(lines.begin()); }
+    bytes += text.size() + LOG_LINE_OVERHEAD;
+    size_t drop = 0;
+    while (bytes > limit && lines.size() - drop > 1) { bytes -= lines[drop].text.size() + LOG_LINE_OVERHEAD; drop++; }
+    if (drop) lines.erase(lines.begin(), lines.begin() + drop);
   }
   Value since(uint32_t n) const {
-    Value o = Value::object(), arr = Value::array();
+    std::string a = "[";
+    size_t count = 0;
+    uint32_t last = 0;
     for (const Line &l : lines) {
       if (l.seq <= n) continue;
-      Value x = Value::object();
-      x.set("seq", Value::num(l.seq)); x.set("t", Value::num(l.t)); x.set("text", Value::str(l.text));
-      arr.push(x);
+      if (count == LOG_PAGE) break;
+      if (count++) a += ',';
+      a += "{\"seq\":"; a += std::to_string(l.seq);
+      a += ",\"t\":"; a += std::to_string(l.t);
+      a += ",\"text\":"; MiniJson::dumpString(a, l.text);
+      a += '}';
+      last = l.seq;
     }
-    o.set("lines", arr);
-    o.set("next", Value::num(seq));
+    a += ']';
+    Value o = Value::object();
+    o.set("lines", Value::raw(std::move(a)));
+    o.set("next", Value::num(count == LOG_PAGE ? last : seq));
     return o;
   }
 private:
   struct Line { uint32_t seq, t; std::string text; };
   std::vector<Line> lines;
-  size_t limit, chars = 0;
+  size_t limit, bytes = 0;
   uint32_t seq = 0;
 };
 
