@@ -54,7 +54,7 @@
 #include "RetroAlarms.h"
 #include "Tamagotchi.h"
 
-static const char *FW_VERSION = "v0.3-dev";   // 發佈時改成版本號並打 git tag；之後的開發版寫下一版加 -dev (見 CLAUDE.md)
+static const char *FW_VERSION = "v0.3";   // 發佈時改成版本號並打 git tag；之後的開發版寫下一版加 -dev (見 CLAUDE.md)
 
 using namespace Kortlinje;
 
@@ -930,6 +930,9 @@ void setup() {
     api.otaBooted(apiHost.prefs.getString("otaName", "").c_str());
     apiHost.prefs.remove("otaName");
   }
+  // 跑馬燈固定時刻的「已播」紀錄 (重開機不重播；30 分鐘內沒播過才補播)
+  if (apiHost.prefs.getBytesLength("tkClock") == sizeof(tickerClock)) apiHost.prefs.getBytes("tkClock", &tickerClock, sizeof(tickerClock));
+  tickerClock.dirty = false;
 
   beep(2000, 60);
   if (resetWhy == ESP_RST_BROWNOUT) { delay(100); beep(600, 400); }
@@ -1076,6 +1079,15 @@ void loop() {
       }
       for (const DeviceApi::Api::WorkMeta &w : api.works()) if (nw < DeviceApi::MAX_WORKS) wids[nw++] = (uint16_t)w.id;
       const int tid = Interlude::tickerTimeTick(tt, nt, tickerClock, localSec, {!ilActive() && !pairing, night, schedCfg.nightQuiet});
+      if (tickerClock.dirty) {                       // 存檔前去掉已刪除的跑馬燈
+        tickerClock.dirty = false;
+        Interlude::TickerClock keep;
+        for (int k = 0; k < tickerClock.n; k++)
+          for (int i = 0; i < nt; i++)
+            if (tids[i] == tickerClock.id[k]) { keep.id[keep.n] = tickerClock.id[k]; keep.occ[keep.n++] = tickerClock.occ[k]; break; }
+        tickerClock = keep;
+        apiHost.prefs.putBytes("tkClock", &tickerClock, sizeof(tickerClock));
+      }
       if (tid >= 0) ilStartCode(tid, "固定時刻");
       else {
         // 主畫面是作品時不穿插 (主次對調)

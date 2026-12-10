@@ -312,9 +312,9 @@ const S1 = strip(50, 9, (x, y) => (x < 20 && y === 4) || (x >= 30 && x % 4 === 0
 { const plays = simulate(Object.assign({}, cfg, { ids: ['ticker:2'], hourly: false }), 6 * 3600, () => Object.assign({}, ctx, { tickers: [2] }));
   check(plays.length > 0 && plays.every((p) => p.id === 'ticker:2'), 'schedule: plays tickers in the list');
   check(simulate(Object.assign({}, cfg, { ids: ['ticker:2'], hourly: false }), 6 * 3600, () => Object.assign({}, ctx, { tickers: [] })).length === 0, 'schedule: skips deleted tickers'); }
-// 固定時刻：到該分鐘播一次；不能播就補，但只補到該小時結束；夜間不播時略過
+// 固定時刻：到該分鐘播一次；不能播就補，但只補到設定時刻後 30 分鐘；夜間不播時略過；紀錄可存檔 (重開機不重播)
 { const day = 20000 * 86400, at = (h, m) => day + h * 3600 + m * 60;
-  const run = (from, to, ctxAt, list) => { const st = I.createTickerClock(), out = []; for (let t = from; t < to; t++) { const id = I.tickerTimeTick(list, st, t, ctxAt(t)); if (id) out.push([t, id]); } return out; };
+  const run = (from, to, ctxAt, list, st0) => { const st = st0 || I.createTickerClock(), out = []; for (let t = from; t < to; t++) { const id = I.tickerTimeTick(list, st, t, ctxAt(t)); if (id) out.push([t, id]); } return out; };
   const list = [{ id: 1, at: '07:30' }, { id: 2, at: null }, { id: 4, at: '07:30' }];
   const free = () => ({ canPlay: true, night: false, nightQuiet: true });
   const r1 = run(at(7, 0), at(9, 0), free, list);
@@ -324,8 +324,25 @@ const S1 = strip(50, 9, (x, y) => (x < 20 && y === 4) || (x >= 30 && x % 4 === 0
   check(r2.length === 2 && r2[1][0] === at(31, 30), `ticker time: once per day (${r2.map((x) => x[0] - day)})`);
   const r3 = run(at(7, 0), at(9, 0), (t) => ({ canPlay: t >= at(7, 41), night: false, nightQuiet: true }), [{ id: 1, at: '07:30' }]);
   check(r3.length === 1 && r3[0][0] === at(7, 41), 'ticker time: catches up when it can play');
-  const r4 = run(at(7, 0), at(9, 0), (t) => ({ canPlay: t >= at(8, 5), night: false, nightQuiet: true }), [{ id: 1, at: '07:30' }]);
-  check(r4.length === 0, 'ticker time: no catch-up after the hour ends');
+  const r4 = run(at(7, 0), at(9, 0), (t) => ({ canPlay: t >= at(8, 0), night: false, nightQuiet: true }), [{ id: 1, at: '07:30' }]);
+  check(r4.length === 0, 'ticker time: no catch-up 30 minutes after');
+  const r4b = run(at(7, 0), at(9, 0), (t) => ({ canPlay: t >= at(7, 59) + 59, night: false, nightQuiet: true }), [{ id: 1, at: '07:30' }]);
+  check(r4b.length === 1 && r4b[0][0] === at(7, 59) + 59, 'ticker time: catches up until minute 29 after');
+  const r4c = run(at(7, 0), at(9, 0), (t) => ({ canPlay: t >= at(8, 10), night: false, nightQuiet: true }), [{ id: 1, at: '07:50' }]);
+  check(r4c.length === 1 && r4c[0][0] === at(8, 10), 'ticker time: catch-up crosses the hour');
+  const r4d = run(at(23, 40), at(24, 30), (t) => ({ canPlay: t >= at(24, 10), night: false, nightQuiet: true }), [{ id: 1, at: '23:50' }]);
+  check(r4d.length === 1 && r4d[0][0] === at(24, 10), 'ticker time: catch-up crosses midnight');
+  // 重開機：新的紀錄 (沒播過) 在 30 分鐘內補播；之後不補；存檔的紀錄還原後不重播
+  const r7 = run(at(7, 45), at(9, 0), free, [{ id: 1, at: '07:30' }]);
+  check(r7.length === 1 && r7[0][0] === at(7, 45), 'ticker time: boot within 30 minutes plays once');
+  check(run(at(8, 5), at(9, 0), free, [{ id: 1, at: '07:30' }]).length === 0, 'ticker time: boot after 30 minutes skips');
+  const st8 = I.createTickerClock();
+  run(at(7, 0), at(7, 40), free, [{ id: 1, at: '07:30' }], st8);
+  check(st8.dirty === true, 'ticker time: marks the record dirty after playing');
+  const saved = JSON.parse(JSON.stringify(st8.last)), st9 = I.createTickerClock(saved);
+  check(run(at(7, 45), at(9, 0), free, [{ id: 1, at: '07:30' }], st9).length === 0, 'ticker time: restored record does not replay after boot');
+  const r10 = run(at(7, 45), at(9, 0), free, [{ id: 1, at: '07:50' }], I.createTickerClock(saved));
+  check(r10.length === 1 && r10[0][0] === at(7, 50), 'ticker time: changed time plays again the same day');
   const r5 = run(at(23, 0), at(24, 0), () => ({ canPlay: true, night: true, nightQuiet: true }), [{ id: 1, at: '23:30' }]);
   const r6 = run(at(23, 0), at(24, 0), () => ({ canPlay: true, night: true, nightQuiet: false }), [{ id: 1, at: '23:30' }]);
   check(r5.length === 0 && r6.length === 1, 'ticker time: night quiet skips it'); }
